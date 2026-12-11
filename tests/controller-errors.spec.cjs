@@ -564,3 +564,42 @@ test('favourites are shared, searchable, playable and removable across players',
     await expect(page.locator('#player-1-favouriteCount')).toHaveText('(0)');
     await expect(page.locator('#player-panel-1 [data-action="favourite"]')).toBeEnabled();
 });
+test('remote skips and scrubs without polling interrupting a drag',async({page})=>{
+    const current={...player('1'),seekable:true,elapsed:60000,duration:3600000,queueLength:1};
+    const actions=[];
+    let reads=0;
+    await page.route('http://pippy.test/**',async route=>{
+        const request=route.request(),url=new URL(request.url());
+        if(url.pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
+        if(url.pathname==='/session/state'){
+            reads++;
+            return route.fulfill({json:stateResponse({players:[current],recentUrls:[],recentUrlNames:{},debugEnabled:false})});
+        }
+        actions.push(url.pathname);
+        if(url.pathname.endsWith('/seek'))current.elapsed=Number(new URLSearchParams(request.postData()).get('positionMs'));
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    const buttons=page.locator('.playback button');
+    await expect(buttons).toHaveCount(12);
+    for(let i=6;i<12;i++)await buttons.nth(i).click();
+    expect(actions).toEqual(['backward-60','backward-30','backward','forward','forward-30','forward-60'].map(s=>'/session/players/1/skip-'+s));
+    const slider=page.getByRole('slider',{name:'Playback position'});
+    await expect(slider).toHaveAttribute('aria-valuetext','1:00 of 1:00:00');
+    await slider.click();
+    await expect.poll(()=>current.elapsed).toBeCloseTo(1800000,-4);
+    const {x,y,width}=await slider.boundingBox();
+    await page.mouse.move(x+width/2,y+22);
+    await page.mouse.down();
+    await page.mouse.move(x+width*0.8,y+22);
+    const target=Number(await slider.inputValue()),before=reads;
+    expect(target).toBeGreaterThan(2700000);
+    await expect.poll(()=>reads).toBeGreaterThan(before);
+    await expect(slider).toHaveValue(String(target));
+    expect(actions).toHaveLength(7);
+    await page.mouse.up();
+    await expect.poll(()=>current.elapsed).toBe(target);
+    current.seekable=false;
+    await expect(slider).toBeDisabled();
+    await expect(buttons.last()).toBeDisabled();
+});

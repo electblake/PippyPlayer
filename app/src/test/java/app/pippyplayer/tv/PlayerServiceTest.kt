@@ -109,7 +109,13 @@ class PlayerServiceTest {
             assertEquals(-20, second.getInt("cropBottom"))
             assertEquals(-30, second.getInt("cropLeft"))
             request("/players/1/play", "POST")
-            request("/players/1/skip-forward", "POST")
+            for (direction in listOf("backward", "forward")) {
+                for (suffix in listOf("", "-30", "-60")) {
+                    request("/players/1/skip-$direction$suffix", "POST")
+                }
+            }
+            request("/players/1/seek", "POST", "positionMs=15000")
+            assertTrue(first.has("duration"))
             assertFalse(JSONObject(request("/state")).getJSONArray("players").getJSONObject(0).getBoolean("visible"))
             java.net.ServerSocket(0).use { sourceServer ->
                 sourceServer.soTimeout = 10000

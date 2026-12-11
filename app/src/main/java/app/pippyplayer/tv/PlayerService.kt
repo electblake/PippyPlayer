@@ -148,12 +148,20 @@ class PlayerService : Service() {
                         withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).stop() }
                         call.respondText("OK")
                     }
-                    post("/skip-backward") {
-                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).skip(-10_000L) }
-                        call.respondText("OK")
+                    for (seconds in listOf(10, 30, 60)) {
+                        val suffix = if (seconds == 10) "" else "-$seconds"
+                        post("/skip-backward$suffix") {
+                            withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).skip(-seconds * 1000L) }
+                            call.respondText("OK")
+                        }
+                        post("/skip-forward$suffix") {
+                            withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).skip(seconds * 1000L) }
+                            call.respondText("OK")
+                        }
                     }
-                    post("/skip-forward") {
-                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).skip(10_000L) }
+                    post("/seek") {
+                        val positionMs = call.receiveParameters().getAll("positionMs")!!.single().toLong()
+                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).seek(positionMs) }
                         call.respondText("OK")
                     }
                     post("/toggle-visibility") {

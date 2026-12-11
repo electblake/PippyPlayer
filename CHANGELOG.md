@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added a remote scrubber that shows elapsed and total time and lets you tap or drag to seek.
+- Added remote buttons to skip forward or backward by 30 seconds or 1 minute.
+
+### Changed
+
+- Grouped all skip buttons in the last row of the remote playback controls.
+
 ## [0.19.2] - 2026-11-15
 
 ### Added

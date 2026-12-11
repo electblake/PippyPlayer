@@ -235,6 +235,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("width", layout.width).put("height", layout.height)
             .put("debugText", debugText)
             .put("elapsed", player.currentPosition)
+            .put("duration", player.duration)
 
     fun favourite() {
         val entry = queue.current
@@ -282,9 +283,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
     fun next() { if (queue.hasNext) { player.seekToNextMediaItem(); resume() } }
     fun previous() { if (queue.hasPrevious) { player.seekToPreviousMediaItem(); resume() } }
-    fun skip(offset: Long) {
+    fun skip(offset: Long) = seek(player.currentPosition + offset)
+    fun seek(positionMs: Long) {
         if (player.isCurrentMediaItemSeekable && player.duration != C.TIME_UNSET) {
-            player.seekTo((player.currentPosition + offset).coerceIn(0L, player.duration))
+            player.seekTo(positionMs.coerceIn(0L, player.duration))
         }
     }
     fun toggleVisibility() {
