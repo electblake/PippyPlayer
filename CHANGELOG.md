@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-11
+
 ### Added
 
 - Added a remote scrubber that shows elapsed and total time and lets you tap or drag to seek.
