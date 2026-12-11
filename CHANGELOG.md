@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added the `$build-this`, `$launch-this`, and `$release-this` project skills to build PippyPlayer, open the live emulator remote, and publish releases.
+
 ## [0.20.0] - 2026-12-11
 
 ### Added

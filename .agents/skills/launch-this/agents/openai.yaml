@@ -1,0 +1,3 @@
+interface:
+  display_name: "Launch This"
+  short_description: "Start Android TV and open the live PippyPlayer remote"
