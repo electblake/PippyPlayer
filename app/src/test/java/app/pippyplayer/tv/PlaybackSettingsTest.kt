@@ -23,6 +23,21 @@ class PlaybackSettingsTest {
         }
     }
 
+    @Test fun originalStashTabAndHistoryBecomeDlnaOnly() {
+        context.getSharedPreferences("player_1", Context.MODE_PRIVATE).edit()
+            .putString("type", "STASH").putString("name", "Living room").commit()
+        context.getSharedPreferences("playback", Context.MODE_PRIVATE).edit()
+            .putInt("settingsSchemaVersion", 1)
+            .putString("recentUrls.STASH", """["tags/7"]""")
+            .putString("recentUrlNames.STASH", """{"tags/7":"Seven"}""").commit()
+        assertEquals(PlayerType.STASH_DLNA, shared.player("1").type)
+        assertEquals("Living room", shared.player("1").name)
+        val dlna = shared.history(PlayerType.STASH_DLNA)
+        assertEquals(listOf("tags/7"), dlna.recentUrls)
+        assertEquals("Seven", dlna.recentUrlNames.getString("tags/7"))
+        assertTrue(shared.history(PlayerType.STASH_API).recentUrls.isEmpty())
+    }
+
     @Test fun playersPersistIndependentSettingsAndShareServerAndHistory() {
         val first = shared.player("1")
         assertEquals(listOf("1"), shared.playerIds)
@@ -36,14 +51,14 @@ class PlaybackSettingsTest {
         shared.upnpServer = "http://first.test"
         first.saveNetworkCacheMs(5000)
         first.lastPlayedUrl = "https://first.test/video"
-        shared.recordPlayedUrl("https://first.test/video")
+        shared.history(PlayerType.DEFAULT).recordPlayedUrl("https://first.test/video")
         second.volume = 78
         second.saveLayout(Position.BOTTOM_LEFT, 25, 2f)
         shared.upnpServer = "http://second.test"
         second.saveNetworkCacheMs(2000)
         second.lastPlayedUrl = "https://second.test/video"
-        shared.recordPlayedUrl("https://second.test/video")
-        shared.nameRecentUrl("https://first.test/video", "Shared name")
+        shared.history(PlayerType.DEFAULT).recordPlayedUrl("https://second.test/video")
+        shared.history(PlayerType.DEFAULT).nameRecentUrl("https://first.test/video", "Shared name")
         val reopened = shared.player("1")
         assertEquals(12, reopened.volume)
         assertEquals(45, reopened.size)
@@ -59,7 +74,7 @@ class PlaybackSettingsTest {
         assertEquals(78, shared.player("2").volume)
         assertEquals(PlaylistSort.DEFAULT, second.sorting)
         assertFalse(second.repeatOne)
-        assertEquals("Shared name", shared.recentUrlNames.getString("https://first.test/video"))
+        assertEquals("Shared name", shared.history(PlayerType.DEFAULT).recentUrlNames.getString("https://first.test/video"))
     }
 
     @Test fun newPlayersUseFreePositionsAndDeletedPositionsCanBeReused() {
@@ -86,8 +101,9 @@ class PlaybackSettingsTest {
         assertEquals(PlaylistSort.NAME, settings.sorting)
         assertEquals("https://stash.test/performers/1", settings.lastPlayedUrl)
         assertEquals("upnp://saved-server.test:9999/ctl?ObjectID=performers/1",
-            MediaSource.resolveUrl(settings.lastPlayedUrl, shared.upnpServer))
-        assertEquals(listOf(settings.lastPlayedUrl), shared.recentUrls)
+            StashDlnaVideoProvider.resolveUrl(settings.lastPlayedUrl, shared.upnpServer))
+        shared.history(PlayerType.DEFAULT).importLegacy()
+        assertEquals(listOf(settings.lastPlayedUrl), shared.history(PlayerType.DEFAULT).recentUrls)
         shared.addPlayer()
         assertEquals("http://saved-server.test:9999", shared.upnpServer)
     }
@@ -133,12 +149,12 @@ class PlaybackSettingsTest {
         first.volume = 12
         second.volume = 78
         second.lastPlayedUrl = "https://shared.test/video"
-        shared.recordPlayedUrl("https://shared.test/video")
+        shared.history(PlayerType.DEFAULT).recordPlayedUrl("https://shared.test/video")
         shared.removePlayer(secondId)
         assertEquals(listOf("1"), shared.playerIds)
         assertEquals(12, first.volume)
         assertThrows(NoSuchElementException::class.java) { shared.player(secondId) }
-        assertEquals(listOf("https://shared.test/video"), shared.recentUrls)
+        assertEquals(listOf("https://shared.test/video"), shared.history(PlayerType.DEFAULT).recentUrls)
         shared.removePlayer("1")
         assertEquals(emptyList<String>(), PlaybackSettings(context).playerIds)
         assertEquals("3", shared.addPlayer())
@@ -146,7 +162,7 @@ class PlaybackSettingsTest {
     }
 
     @Test fun newInstallationHasNoHistory() {
-        assertEquals(emptyList<String>(), PlaybackSettings(context).recentUrls)
+        assertEquals(emptyList<String>(), PlaybackSettings(context).history(PlayerType.DEFAULT).recentUrls)
     }
 
     @Test fun displayNamesPersistWithoutChangingUrlsOrHistoryOrder() {
@@ -154,40 +170,40 @@ class PlaybackSettingsTest {
         val second = "performer:Example"
         val settings = shared.player("1")
         settings.lastPlayedUrl = first
-        shared.recordPlayedUrl(first)
+        shared.history(PlayerType.DEFAULT).recordPlayedUrl(first)
         settings.lastPlayedUrl = second
-        shared.recordPlayedUrl(second)
-        shared.nameRecentUrl(first, "My favourites 片")
+        shared.history(PlayerType.DEFAULT).recordPlayedUrl(second)
+        shared.history(PlayerType.DEFAULT).nameRecentUrl(first, "My favourites ç‰‡")
         val reopened = shared.player("1")
-        assertEquals("My favourites 片", shared.recentUrlNames.getString(first))
-        assertEquals(listOf(second, first), shared.recentUrls)
+        assertEquals("My favourites ç‰‡", shared.history(PlayerType.DEFAULT).recentUrlNames.getString(first))
+        assertEquals(listOf(second, first), shared.history(PlayerType.DEFAULT).recentUrls)
         assertEquals(second, reopened.lastPlayedUrl)
         reopened.lastPlayedUrl = first
-        shared.recordPlayedUrl(first)
-        assertEquals("My favourites 片", PlaybackSettings(context).recentUrlNames.getString(first))
+        shared.history(PlayerType.DEFAULT).recordPlayedUrl(first)
+        assertEquals("My favourites ç‰‡", PlaybackSettings(context).history(PlayerType.DEFAULT).recentUrlNames.getString(first))
         assertEquals(first, reopened.lastPlayedUrl)
-        shared.nameRecentUrl(first, "Renamed")
-        assertEquals("Renamed", PlaybackSettings(context).recentUrlNames.getString(first))
-        shared.nameRecentUrl(first, "")
-        assertFalse(PlaybackSettings(context).recentUrlNames.has(first))
-        assertEquals(listOf(first, second), shared.recentUrls)
+        shared.history(PlayerType.DEFAULT).nameRecentUrl(first, "Renamed")
+        assertEquals("Renamed", PlaybackSettings(context).history(PlayerType.DEFAULT).recentUrlNames.getString(first))
+        shared.history(PlayerType.DEFAULT).nameRecentUrl(first, "")
+        assertFalse(PlaybackSettings(context).history(PlayerType.DEFAULT).recentUrlNames.has(first))
+        assertEquals(listOf(first, second), shared.history(PlayerType.DEFAULT).recentUrls)
     }
 
     @Test fun deletingRecentUrlPersistsWithoutChangingPlayback() {
         val first = "https://media.test/first"
         val second = "https://media.test/second"
-        shared.recordPlayedUrl(first)
-        shared.recordPlayedUrl(second)
-        shared.nameRecentUrl(first, "First")
-        shared.nameRecentUrl(second, "Second")
+        shared.history(PlayerType.DEFAULT).recordPlayedUrl(first)
+        shared.history(PlayerType.DEFAULT).recordPlayedUrl(second)
+        shared.history(PlayerType.DEFAULT).nameRecentUrl(first, "First")
+        shared.history(PlayerType.DEFAULT).nameRecentUrl(second, "Second")
         shared.player("1").lastPlayedUrl = first
 
-        shared.removeRecentUrl(first)
+        shared.history(PlayerType.DEFAULT).removeRecentUrl(first)
 
         val reopened = PlaybackSettings(context)
-        assertEquals(listOf(second), reopened.recentUrls)
-        assertFalse(reopened.recentUrlNames.has(first))
-        assertEquals("Second", reopened.recentUrlNames.getString(second))
+        assertEquals(listOf(second), reopened.history(PlayerType.DEFAULT).recentUrls)
+        assertFalse(reopened.history(PlayerType.DEFAULT).recentUrlNames.has(first))
+        assertEquals("Second", reopened.history(PlayerType.DEFAULT).recentUrlNames.getString(second))
         assertEquals(first, reopened.player("1").lastPlayedUrl)
     }
 
@@ -199,7 +215,7 @@ class PlaybackSettingsTest {
         shared.upnpServer = "http://server.test"
         reopened.saveNetworkCacheMs(5000)
         reopened.lastPlayedUrl = "https://media.test/video.mp4"
-        shared.recordPlayedUrl("https://media.test/video.mp4")
+        shared.history(PlayerType.DEFAULT).recordPlayedUrl("https://media.test/video.mp4")
         assertEquals(23, shared.player("1").volume)
         reopened.volume = 0
         assertEquals(0, shared.player("1").volume)
@@ -207,25 +223,25 @@ class PlaybackSettingsTest {
 
     @Test fun historyPersistsAcrossSettingsInstancesAndReplayMovesUrlToFront() {
         val settings = shared.player("1")
-        val first = "https://media.test/video?q=one&name=\"A\"#片"
+        val first = "https://media.test/video?q=one&name=\"A\"#ç‰‡"
         val second = "performer:Example"
         shared.upnpServer = "http://server.test"
         settings.saveNetworkCacheMs(5000)
         settings.lastPlayedUrl = first
-        shared.recordPlayedUrl(first)
+        shared.history(PlayerType.DEFAULT).recordPlayedUrl(first)
         settings.lastPlayedUrl = second
-        shared.recordPlayedUrl(second)
-        assertEquals(listOf(second, first), PlaybackSettings(context).recentUrls)
+        shared.history(PlayerType.DEFAULT).recordPlayedUrl(second)
+        assertEquals(listOf(second, first), PlaybackSettings(context).history(PlayerType.DEFAULT).recentUrls)
         shared.player("1").lastPlayedUrl = first
-        shared.recordPlayedUrl(first)
+        shared.history(PlayerType.DEFAULT).recordPlayedUrl(first)
 
         val reopened = shared.player("1")
-        assertEquals(listOf(first, second), shared.recentUrls)
+        assertEquals(listOf(first, second), shared.history(PlayerType.DEFAULT).recentUrls)
         assertEquals(first, reopened.lastPlayedUrl)
         assertEquals("http://server.test", shared.upnpServer)
         assertEquals(5000, reopened.networkCacheMs)
         shared.upnpServer = "http://new-server.test"
         reopened.saveNetworkCacheMs(3000)
-        assertEquals(listOf(first, second), PlaybackSettings(context).recentUrls)
+        assertEquals(listOf(first, second), PlaybackSettings(context).history(PlayerType.DEFAULT).recentUrls)
     }
 }

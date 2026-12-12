@@ -23,6 +23,7 @@ class SharedUpnpServerTest {
         }
     }
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     @Test fun bothPlayersLoadStashPerformerSourcesThroughTheSameActualSoapEndpoint() {
         ServerSocket(0).use { server ->
             server.soTimeout = 10000
@@ -31,7 +32,8 @@ class SharedUpnpServerTest {
             context.getSharedPreferences("playback", Context.MODE_PRIVATE).edit()
                 .putString("upnpServer", serverUrl).commit()
             val first = PlaybackSettings(context)
-            first.addPlayer()
+            first.playlistCacheHours = 0
+            val ids = List(2) { first.addPlayer(PlayerType.STASH_DLNA) }
             val second = PlaybackSettings(context)
             val requests = mutableListOf<Pair<String, String>>()
             val responder = thread {
@@ -46,7 +48,7 @@ class SharedUpnpServerTest {
                         requests.add(requestLine to body)
                         val contents = if (body.contains("<BrowseFlag>BrowseMetadata</BrowseFlag>"))
                             "<container id=\"performers/5649\"/>"
-                        else """<item id="video"><dc:title>Test video</dc:title><u:class>object.item.videoItem</u:class><res protocolInfo="http-get:*:video/mp4:*">/video.mp4</res></item>"""
+                        else """<item id="video"><dc:title>Test video</dc:title><u:class>object.item.videoItem</u:class><res protocolInfo="http-get:*:video/mp4:*">http://127.0.0.1:1/video.mp4</res></item>"""
                         val didl = """<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:u="urn:schemas-upnp-org:metadata-1-0/upnp/">$contents</DIDL-Lite>"""
                         val escaped = didl.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                         val response = """<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><BrowseResponse><Result>$escaped</Result><NumberReturned>1</NumberReturned><TotalMatches>1</TotalMatches></BrowseResponse></s:Body></s:Envelope>""".toByteArray()
@@ -54,12 +56,18 @@ class SharedUpnpServerTest {
                     }
                 }
             }
-            for (settings in listOf(first, second)) {
-                val request = SourceRequest()
-                val entries = kotlinx.coroutines.runBlocking { request.load("https://stash.test/performers/5649/scenes", settings.upnpServer) }
-                assertEquals(listOf("$serverUrl/video.mp4"), entries.map { it.uri })
-                assertNull(request.error)
+            val resources = PlaybackResources(context)
+            val url = "https://stash.test/performers/5649/scenes"
+            for (id in ids) {
+                val runtime = PlayerRuntime(context, id, second, resources)
+                kotlinx.coroutines.runBlocking { runtime.loadSource(url, "play-$id") }
+                assertEquals("http://127.0.0.1:1/video.mp4", runtime.queue.current!!.uri)
+                assertNull(runtime.sourceRequest.error)
+                runtime.release()
             }
+            resources.release()
+            assertEquals(listOf(url), first.history(PlayerType.STASH_DLNA).recentUrls)
+            assertTrue(first.history(PlayerType.DEFAULT).recentUrls.isEmpty())
             responder.join()
             assertEquals(4, requests.size)
             assertTrue(requests.all { it.first == "POST /ctl HTTP/1.1" })

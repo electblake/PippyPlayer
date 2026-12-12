@@ -17,14 +17,16 @@ import org.json.JSONObject
 /** Stores parsed playlist metadata only; video bytes and player settings are not cached here. */
 internal class PlaylistCache(
     private val directory: File,
-    private val fetch: (String) -> LoadedPlaylist = MediaSource::read,
+    private val type: PlayerType,
+    private val fetch: (String) -> LoadedPlaylist = { type.provider.read(it) },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    constructor(context: Context) : this(File(context.cacheDir, "playlists-v1"))
+    constructor(context: Context, type: PlayerType = PlayerType.DEFAULT, apiKey: String = "") :
+        this(File(context.cacheDir, "playlists-v1"), type, { type.provider.read(it, apiKey) })
 
     suspend fun load(url: String, server: String, hours: Int): List<PlaylistEntry> {
-        val resolved = MediaSource.resolveUrl(url, server)
-        val key = MessageDigest.getInstance("SHA-256").digest(resolved.toByteArray(Charsets.UTF_8))
+        val resolved = type.provider.resolveUrl(url, server)
+        val key = MessageDigest.getInstance("SHA-256").digest((type.name + ":" + resolved).toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
         val file = File(directory, "$key.json")
         return sources[(file.absolutePath.hashCode() and Int.MAX_VALUE) % sources.size].withLock {

@@ -1,6 +1,6 @@
 # Stash GraphQL reference
 
-This reference describes schema and query patterns for general use. Schema excerpts were captured on 2026-11-15; inspect the target installation for version-specific differences. PippyPlayer's source resolver does not currently fetch GraphQL metadata.
+This reference describes schema and query patterns for general use. Schema excerpts were captured on 2026-11-15; inspect the target installation for version-specific differences. Stash API Player uses the [Stash GraphQL endpoint](https://docs.stashapp.cc/api/) at the page origin plus `/graphql`. It uses `findScenes` with scene IDs or a collection criterion and queues `paths.stream` for each scene.
 
 ## Access and privacy
 

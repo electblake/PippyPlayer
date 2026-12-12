@@ -12,6 +12,7 @@ import android.widget.TextView
 import android.widget.Spinner
 import android.widget.ArrayAdapter
 import android.widget.AdapterView
+import java.net.URI
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,21 +44,39 @@ class SettingsActivity : Activity() {
             content.addView(this)
         }
         label("Setting", 24f)
-        val serverLabel = label("UPnP server URL (shared by all players)")
-        val server = EditText(this).apply {
+        fun serverField(title: String, keyboard: Int) = EditText(this).apply {
             id = View.generateViewId()
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            inputType = keyboard
             setSingleLine(true)
-            setText(shared.upnpServer)
-            contentDescription = "UPnP server URL"
+            contentDescription = title
+            label(title).labelFor = id
+            content.addView(this)
         }
-        serverLabel.labelFor = server.id
-        content.addView(server)
-        label("Set the server once for all players. Paste a supported Stash page URL into the remote’s video URL field and press Play.", 16f)
+        label("Stash API", 20f)
+        label("Leave blank for an open server. The key is sent to the server in the Stash API URL. Only use trusted links and remotes.", 16f)
+        val apiKey = serverField("API key (optional)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        apiKey.isSaveEnabled = false
+        apiKey.setText(shared.stashApiKey)
         content.addView(Button(this).apply {
-            text = "Save shared server"
+            text = getString(R.string.save_stash_api_key)
             setOnClickListener {
-                shared.upnpServer = server.text.toString().trim()
+                shared.stashApiKey = apiKey.text.toString().trim()
+                finish()
+            }
+        })
+        label("DLNA server", 20f)
+        label("Shared by all Stash DLNA players. Enter the IP address or hostname without a protocol.", 16f)
+        val saved = URI(shared.upnpServer)
+        val server = serverField("Server address", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        server.setText(saved.host)
+        val port = serverField("Port", InputType.TYPE_CLASS_NUMBER)
+        if (saved.port != -1) port.setText(saved.port.toString())
+        content.addView(Button(this).apply {
+            text = getString(R.string.save_dlna_server)
+            setOnClickListener {
+                val host = server.text.toString().trim()
+                val portNumber = if (port.text.isEmpty()) -1 else port.text.toString().toInt()
+                shared.upnpServer = if (host.isEmpty()) "" else URI("upnp", null, host, portNumber, null, null, null).toString()
                 finish()
             }
         })
@@ -92,6 +111,19 @@ class SettingsActivity : Activity() {
                 }
             }
         })
+        label("Import recent URLs", 20f)
+        label("Copy the original list and its names into a shared player history. Existing entries stay first.")
+        val importStatus = label("")
+        for (type in PlayerType.entries) {
+            content.addView(Button(this).apply {
+                text = getString(R.string.recent_import, type.label)
+                setOnClickListener {
+                    val history = shared.history(type)
+                    history.importLegacy()
+                    importStatus.text = getString(R.string.recent_count, type.label, history.recentUrls.size)
+                }
+            })
+        }
         label("Player buffer settings", 20f)
         if (playerIds.isEmpty()) label("Add a player from the remote to configure playback settings.", 16f)
         val playerSelector = Spinner(this).apply {
@@ -110,7 +142,7 @@ class SettingsActivity : Activity() {
         }
         cacheLabel.labelFor = cache.id
         content.addView(cache)
-        label("Wait for this much buffered video after a delivery stall. Restart PippyPlayer's service to apply changes. Players share a 32 MiB sample budget. Forward buffering targets 10–20 seconds within each active player’s share. Only a single active player preloads its next video, up to 3 seconds.", 16f)
+        label("Wait for this much buffered video after a delivery stall. Restart PippyPlayer's service to apply changes. Players share a 32 MiB sample budget. Forward buffering targets 10Ã¢â‚¬â€œ20 seconds within each active playerÃ¢â‚¬â„¢s share. Only a single active player preloads its next video, up to 3 seconds.", 16f)
         playerSelector.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>, view: View?, position: Int, id: Long) {
                 settings = shared.player(playerIds[position])
@@ -127,13 +159,13 @@ class SettingsActivity : Activity() {
             }
         })
         label("Device info", 20f)
-        val deviceInfo = label("Reading device information…", 14f).apply { setTextIsSelectable(true) }
+        val deviceInfo = label("Reading device informationÃ¢â‚¬Â¦", 14f).apply { setTextIsSelectable(true) }
         scope.launch {
             val report = withContext(Dispatchers.IO) { DeviceInfo.report(this@SettingsActivity) }
             deviceInfo.text = report
             DiagnosticLog.write(this@SettingsActivity, "DEVICE_INFO\n$report")
         }
         setContentView(ScrollView(this).apply { addView(content) })
-        server.requestFocus()
+        apiKey.requestFocus()
     }
 }

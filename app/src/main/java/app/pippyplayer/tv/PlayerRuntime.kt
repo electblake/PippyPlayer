@@ -32,11 +32,13 @@ import java.util.concurrent.atomic.AtomicLong
 @androidx.annotation.OptIn(UnstableApi::class)
 internal class PlayerRuntime(context: android.content.Context, val id: String, private val shared: PlaybackSettings,
     private val playbackResources: PlaybackResources,
+    val settings: PlayerSettings = shared.player(id),
     val sourceRequest: SourceRequest = SourceRequest { url, server ->
         if (url == "favourites:") shared.favourites
-        else PlaylistCache(context).load(url, server, shared.playlistCacheHours)
+        else PlaylistCache(context, settings.type, shared.stashApiKey).load(url, server, shared.playlistCacheHours)
     }) : android.content.ContextWrapper(context) {
-    val settings = shared.player(id)
+    val type = settings.type
+    val history = shared.history(type)
     private var playWhenLoaded = true
     private var showWhenLoaded = true
     var size = settings.size
@@ -210,7 +212,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         setDebugEnabled(PlayerState.debugEnabled)
     }
     fun snapshot(): JSONObject =
-        JSONObject().put("id", id).put("name", settings.name).put("url", settings.lastPlayedUrl).put("size", size)
+        JSONObject().put("id", id).put("type", type.name).put("name", settings.name).put("url", settings.lastPlayedUrl).put("size", size)
             .put("zoom", zoom).put("volume", volume)
             .put("queueLength", queue.count)
             .put("favourite", queue.count > 0 && shared.favourites.any { it.uri == queue.current.uri })
@@ -252,7 +254,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             if (favouriteUri != null) queue.select(queue.entries.indexOfFirst { it.uri == favouriteUri })
             loadQueue()
             settings.lastPlayedUrl = url
-            if (url != "favourites:") shared.recordPlayedUrl(url)
+            if (url != "favourites:") history.recordPlayedUrl(url)
             DiagnosticLog.write(this, "player=$id SOURCE loaded count=${queue.count}")
         }
     }

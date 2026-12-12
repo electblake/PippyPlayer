@@ -33,8 +33,13 @@ class PlayerService : Service() {
                 get("/state") {
                     val state = withContext(Dispatchers.Main) {
                         JSONObject().put("revision", ++stateRevision).put("players", JSONArray(players.values.map { it.snapshot() }))
-                            .put("recentUrls", JSONArray(shared.recentUrls))
-                            .put("recentUrlNames", shared.recentUrlNames)
+                            .put("histories", JSONObject().apply {
+                                for (type in players.values.map { it.type }.distinct()) {
+                                    val history = shared.history(type)
+                                    put(type.name, JSONObject().put("recentUrls", JSONArray(history.recentUrls))
+                                        .put("recentUrlNames", history.recentUrlNames))
+                                }
+                            })
                             .put("favourites", shared.favouritesJson())
                             .put("debugEnabled", PlayerState.debugEnabled).toString()
                     }
@@ -46,27 +51,16 @@ class PlayerService : Service() {
                     call.respondText(logs, ContentType.Text.Plain)
                 }
                 post("/players") {
+                    val type = PlayerType.valueOf(call.receiveParameters().getAll("type")!!.single())
                     val state = withContext(Dispatchers.Main) {
-                        val id = shared.addPlayer()
+                        val id = shared.addPlayer(type)
                         addPlayer(id).snapshot().toString()
                     }
                     call.respondText(state, ContentType.Application.Json)
                 }
-                post("/recent-url-delete") {
-                    val url = call.receiveParameters().getAll("url")!!.single()
-                    withContext(Dispatchers.Main) { shared.removeRecentUrl(url) }
-                    call.respondText("OK")
-                }
                 post("/favourite-delete") {
                     val uri = call.receiveParameters().getAll("uri")!!.single()
                     withContext(Dispatchers.Main) { shared.removeFavourite(uri) }
-                    call.respondText("OK")
-                }
-                post("/recent-url-name") {
-                    val fields = call.receiveParameters()
-                    val url = fields.getAll("url")!!.single()
-                    val name = fields.getAll("name")!!.single()
-                    withContext(Dispatchers.Main) { shared.nameRecentUrl(url, name) }
                     call.respondText("OK")
                 }
                 post("/playlist-cache/clear") {
@@ -80,6 +74,18 @@ class PlayerService : Service() {
                     call.respondText("OK")
                 }
                 route("/players/{playerId}") {
+                    post("/recent-url-delete") {
+                        val url = call.receiveParameters().getAll("url")!!.single()
+                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).history.removeRecentUrl(url) }
+                        call.respondText("OK")
+                    }
+                    post("/recent-url-name") {
+                        val fields = call.receiveParameters()
+                        val url = fields.getAll("url")!!.single()
+                        val name = fields.getAll("name")!!.single()
+                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).history.nameRecentUrl(url, name) }
+                        call.respondText("OK")
+                    }
                     delete {
                         val id = call.parameters["playerId"]!!
                         withContext(Dispatchers.Main) {

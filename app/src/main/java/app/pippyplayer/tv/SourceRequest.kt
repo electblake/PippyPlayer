@@ -11,10 +11,12 @@ import kotlinx.coroutines.runInterruptible
 
 /** One source operation per player. All state and commit callbacks belong to the main dispatcher. */
 class SourceRequest(
-    private val fetch: suspend (String, String) -> List<PlaylistEntry> = { url, server ->
-        runInterruptible(Dispatchers.IO) { MediaSource.load(url, server) }
-    }
+    private val fetch: suspend (String, String) -> List<PlaylistEntry>
 ) {
+    internal constructor(provider: VideoProvider) : this({ url, server ->
+        runInterruptible(Dispatchers.IO) { provider.read(provider.resolveUrl(url, server)).entries }
+    })
+
     private var active: Job? = null
     var revision = 0L
         private set

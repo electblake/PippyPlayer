@@ -6,6 +6,9 @@ import androidx.core.content.edit
 /** Persistent settings belonging to one registered player; shared settings live in PlaybackSettings. */
 class PlayerSettings internal constructor(context: Context, val id: String) {
     private val preferences = context.getSharedPreferences("player_$id", Context.MODE_PRIVATE)
+    var type: PlayerType
+        get() = PlayerType.valueOf(preferences.getString("type", PlayerType.DEFAULT.name)!!)
+        internal set(value) { preferences.edit { putString("type", value.name) } }
     var name: String
         get() = preferences.getString("name", "Player $id")!!
         set(value) {

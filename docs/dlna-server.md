@@ -62,7 +62,7 @@ For a stream check, use an actual returned video URL, send `Range: bytes=0-1023`
 
 ## Application implementation
 
-- [Resolver](../app/src/main/java/app/pippyplayer/tv/MediaSource.kt)
+- [Resolver](../app/src/main/java/app/pippyplayer/tv/VideoProvider.kt)
 - [DLNA loader and parser](../app/src/main/java/app/pippyplayer/tv/DlnaPlaylist.kt)
 - [Playlist metadata cache](../app/src/main/java/app/pippyplayer/tv/PlaylistCache.kt)
 - [Resolver tests](../app/src/test/java/app/pippyplayer/tv/MediaSourceTest.kt)

@@ -32,23 +32,48 @@ class SettingsActivityTest {
     private fun descendants(view: View): List<View> = listOf(view) +
         if (view is ViewGroup) (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) } else emptyList()
 
+    @Test fun optionalApiKeyIsIndependentOfDlnaAndCanBeCleared() {
+        val settings = PlaybackSettings(context)
+        settings.upnpServer = "upnp://dlna.test:1338"
+        for (value in listOf("sample-key", "")) {
+            Robolectric.buildActivity(SettingsActivity::class.java).setup().use { controller ->
+                val views = descendants(controller.get().window.decorView)
+                val field = views.filterIsInstance<EditText>().single { it.contentDescription == "API key (optional)" }
+                assertEquals(settings.stashApiKey, field.text.toString())
+                field.setText(value)
+                views.filterIsInstance<Button>().single { it.text == "Save API key" }.performClick()
+                assertEquals(value, PlaybackSettings(context).stashApiKey)
+                assertEquals("upnp://dlna.test:1338", settings.upnpServer)
+            }
+        }
+    }
+
     @Test fun changingSelectedPlayerDoesNotReplaceTheSharedServerInput() {
         val settings = PlaybackSettings(context)
         settings.upnpServer = "http://saved.test"
         settings.player(settings.addPlayer()).name = "Kitchen TV"
         Robolectric.buildActivity(SettingsActivity::class.java).setup().use { controller ->
             val views = descendants(controller.get().window.decorView)
-            val server = views.filterIsInstance<EditText>().single { it.contentDescription == "UPnP server URL" }
-            server.setText("http://new.test")
+            val server = views.filterIsInstance<EditText>().single { it.contentDescription == "Server address" }
+            val port = views.filterIsInstance<EditText>().single { it.contentDescription == "Port" }
+            assertEquals("saved.test", server.text.toString())
+            assertEquals("", port.text.toString())
+            server.setText("new.test")
+            port.setText("4321")
             val selector = views.filterIsInstance<Spinner>().single()
             assertEquals("Player 1", selector.adapter.getItem(0))
             assertEquals("Kitchen TV", selector.adapter.getItem(1))
             selector.setSelection(1)
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals("http://new.test", server.text.toString())
-            views.filterIsInstance<Button>().single { it.text == "Save shared server" }.performClick()
-            assertEquals("http://new.test", PlaybackSettings(context).upnpServer)
-            assertEquals("http://new.test", PlaybackSettings(context).upnpServer)
+            assertEquals("new.test", server.text.toString())
+            assertEquals("4321", port.text.toString())
+            views.filterIsInstance<Button>().single { it.text == "Save DLNA server" }.performClick()
+            assertEquals("upnp://new.test:4321", PlaybackSettings(context).upnpServer)
+        }
+        Robolectric.buildActivity(SettingsActivity::class.java).setup().use { controller ->
+            val fields = descendants(controller.get().window.decorView).filterIsInstance<EditText>()
+            assertEquals("new.test", fields.single { it.contentDescription == "Server address" }.text.toString())
+            assertEquals("4321", fields.single { it.contentDescription == "Port" }.text.toString())
         }
     }
 
@@ -67,17 +92,41 @@ class SettingsActivityTest {
         }
     }
 
+    @Test fun migrationButtonsMergeOriginalHistoryIndependentlyAndKeepNewNames() {
+        context.getSharedPreferences("playback", Context.MODE_PRIVATE).edit()
+            .putString("recentUrls", """["a","b","c"]""")
+            .putString("recentUrlNames", """{"a":"Old","b":"Named"}""").commit()
+        val shared = PlaybackSettings(context)
+        val stash = shared.history(PlayerType.STASH_DLNA)
+        stash.recordPlayedUrl("b")
+        stash.recordPlayedUrl("a")
+        stash.recordPlayedUrl("new")
+        stash.nameRecentUrl("a", "Updated")
+        Robolectric.buildActivity(SettingsActivity::class.java).setup().use { controller ->
+            val buttons = descendants(controller.get().window.decorView).filterIsInstance<Button>()
+            repeat(2) { buttons.single { it.text == "Migrate recent URLs to Stash DLNA Player" }.performClick() }
+            assertEquals(listOf("new", "a", "b", "c"), stash.recentUrls)
+            assertEquals("Updated", stash.recentUrlNames.getString("a"))
+            assertEquals("Named", stash.recentUrlNames.getString("b"))
+            val direct = PlaybackSettings(context).history(PlayerType.DEFAULT)
+            assertTrue(direct.recentUrls.isEmpty())
+            buttons.single { it.text == "Migrate recent URLs to Default Player" }.performClick()
+            assertEquals(listOf("a", "b", "c"), direct.recentUrls)
+            assertEquals("Old", direct.recentUrlNames.getString("a"))
+            assertEquals("Updated", stash.recentUrlNames.getString("a"))
+        }
+    }
+
     @Test fun sharedServerCanBeSavedWithoutAnyPlayers() {
         PlaybackSettings(context).removePlayer("1")
         Robolectric.buildActivity(SettingsActivity::class.java).setup().use { controller ->
             val views = descendants(controller.get().window.decorView)
-            views.filterIsInstance<EditText>().single { it.contentDescription == "UPnP server URL" }
-                .setText("http://shared.test")
-            val save = views.filterIsInstance<Button>().single { it.text == "Save shared server" }
+            views.filterIsInstance<EditText>().single { it.contentDescription == "Server address" }
+                .setText("shared.test")
+            val save = views.filterIsInstance<Button>().single { it.text == "Save DLNA server" }
             assertTrue(save.isEnabled)
             save.performClick()
-            val settings = PlaybackSettings(context)
-            assertEquals("http://shared.test", PlaybackSettings(context).upnpServer)
+            assertEquals("upnp://shared.test", PlaybackSettings(context).upnpServer)
         }
     }
 }

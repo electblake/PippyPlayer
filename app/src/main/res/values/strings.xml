@@ -15,4 +15,8 @@
     <string name="crash_copy">Copy crash log</string>
     <string name="crash_copied">Crash log copied</string>
     <string name="crash_reopen">Dismiss and reopen</string>
+    <string name="recent_import">Migrate recent URLs to %1$s</string>
+    <string name="recent_count">%1$s recent URLs: %2$d</string>
+    <string name="save_dlna_server">Save DLNA server</string>
+    <string name="save_stash_api_key">Save API key</string>
 </resources>

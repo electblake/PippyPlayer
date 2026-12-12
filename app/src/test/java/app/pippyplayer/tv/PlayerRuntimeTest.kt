@@ -46,7 +46,7 @@ class PlayerRuntimeTest {
         second.loadSource("favourites:", "faves", a.uri)
         assertEquals(listOf(b, a), second.queue.entries)
         assertEquals(a, second.queue.current)
-        assertEquals(emptyList<String>(), shared.recentUrls)
+        assertEquals(emptyList<String>(), shared.history(PlayerType.DEFAULT).recentUrls)
         second.previous()
         assertEquals(b, second.queue.current)
         shared.removeFavourite(b.uri)
@@ -103,7 +103,7 @@ class PlayerRuntimeTest {
     @Test fun stopDuringSourceLoadingCannotRestartPlaybackWhenTheResultArrives() = runBlocking {
         val shared = PlaybackSettings(context)
         val gate = CompletableDeferred<List<PlaylistEntry>>()
-        val runtime = PlayerRuntime(context, "1", shared, resources, SourceRequest { _, _ -> gate.await() })
+        val runtime = PlayerRuntime(context, "1", shared, resources, sourceRequest = SourceRequest { _, _ -> gate.await() })
         val pending = async(start = CoroutineStart.UNDISPATCHED) { runtime.loadSource("old", "request") }
         runtime.stop()
         gate.complete(listOf(PlaylistEntry("http://media.test/video.mp4", null)))
@@ -113,7 +113,7 @@ class PlayerRuntimeTest {
         assertEquals(View.GONE, runtime.window.visibility)
         assertFalse(runtime.sourceRequest.loading)
         assertEquals("", runtime.settings.lastPlayedUrl)
-        assertTrue(shared.recentUrls.isEmpty())
+        assertTrue(shared.history(PlayerType.DEFAULT).recentUrls.isEmpty())
         runtime.release()
     }
 
@@ -121,7 +121,7 @@ class PlayerRuntimeTest {
         val shared = PlaybackSettings(context)
         val secondId = shared.addPlayer()
         val gate = CompletableDeferred<List<PlaylistEntry>>()
-        val first = PlayerRuntime(context, "1", shared, resources, SourceRequest { _, _ -> gate.await() })
+        val first = PlayerRuntime(context, "1", shared, resources, sourceRequest = SourceRequest { _, _ -> gate.await() })
         val second = PlayerRuntime(context, secondId, shared, resources)
         second.configure(Position.TOP_LEFT, 45, 1.5f, 72)
         val pending = async(start = CoroutineStart.UNDISPATCHED) { first.loadSource("old", "request") }
@@ -158,7 +158,7 @@ class PlayerRuntimeTest {
 
     @Test fun emptySourcesAndResumeWithoutMediaDoNotShowBlackWindows() = runBlocking {
         val shared = PlaybackSettings(context)
-        val runtime = PlayerRuntime(context, "1", shared, resources, SourceRequest { _, _ -> emptyList() })
+        val runtime = PlayerRuntime(context, "1", shared, resources, sourceRequest = SourceRequest { _, _ -> emptyList() })
         runtime.resume()
         assertEquals(View.GONE, runtime.window.visibility)
         runtime.loadSource("empty", "request")
@@ -276,7 +276,7 @@ class PlayerRuntimeTest {
     @Test fun pauseAndHideDuringALoadRemainInEffectWhenTheSourceCompletes() = runBlocking {
         val shared = PlaybackSettings(context)
         var gate = CompletableDeferred<List<PlaylistEntry>>()
-        val runtime = PlayerRuntime(context, "1", shared, resources, SourceRequest { _, _ -> gate.await() })
+        val runtime = PlayerRuntime(context, "1", shared, resources, sourceRequest = SourceRequest { _, _ -> gate.await() })
         val entries = listOf(PlaylistEntry("http://127.0.0.1:1/video.mp4", "Video"))
         val first = async(start = CoroutineStart.UNDISPATCHED) { runtime.loadSource("one", "one") }
         runtime.pause()

@@ -17,14 +17,14 @@ class SourceRequestTest {
                         "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
                 }
             }
-            val request = SourceRequest()
+            val request = SourceRequest(DefaultVideoProvider)
             val failure = assertThrows(IOException::class.java) {
                 kotlinx.coroutines.runBlocking { request.load("http://127.0.0.1:${server.localPort}/video", "") }
             }
             responder.join()
             assertEquals(failure.stackTraceToString(), request.error)
             assertTrue(request.error!!.contains("500"))
-            assertNull(SourceRequest().error)
+            assertNull(SourceRequest(DefaultVideoProvider).error)
             kotlinx.coroutines.runBlocking { request.load("rtsp://media.test/video", "") }
             assertNull(request.error)
         }

@@ -2,17 +2,23 @@
 
 For installation-specific endpoints, sample IDs, and read-only queries, see the [media server reference index](media-server-reference.md).
 
-Paste a video, M3U/M3U8, or DLNA `upnp://` URL and press **Play on TV**. The source format is detected automatically. DLNA folders include all nested videos in server order. Videos play in order and stop after the last item. **Previous** and **Next** change items; the controller shows the current title and item number. Hosted playlists support relative URLs and optional `#EXTINF` titles. HLS manifests remain a single stream. Playlist text uses UTF-8.
+Use **Default Player** for video and M3U/M3U8 URLs. Use **Stash DLNA Player** for Stash pages and DLNA `upnp://` URLs. Paste the URL and press **Play**. DLNA folders include all nested videos in server order. Videos play in order and stop after the last item. **Previous** and **Next** change items; the controller shows the current title and item number. Hosted playlists support relative URLs and optional `#EXTINF` titles. HLS manifests remain a single stream. Playlist text uses UTF-8.
 
-## Stash page URLs
+## Stash API Player
 
-Set the **UPnP server URL** once under **Playback settings** in the Android app. In the phone remote, paste a Stash page URL into **Video URL** and press **Play**. Android translates the URL, browses the configured server, loads the returned playlist, and starts playback. There is no separate parsing step or UPnP form on the remote.
+Select **+** and choose **Stash API Player**. Paste a full Stash scene or collection URL such as `https://stash.example/performers/7/scenes?sortby=date` and press **Play**. The player queries `/graphql` on the same scheme, host and port. It requests scenes in pages, honors `sortby` and `sortdir`, and plays the stream URLs returned by Stash. Each play fetches a fresh list.
 
-Supported page paths are `/scenes/{id}` and `/{collection}/{id}` with an optional `/scenes` suffix, where collection is `performers`, `studios`, `tags`, `movies`, or `groups`, and IDs are numeric. Trailing slashes are accepted. The hostname is not hardcoded. Page query parameters and fragments are not forwarded: the mapped object ID is the path without its trailing `/scenes`, and the configured server must support that object ID under `/ctl`. Direct stream, playlist, and explicit `upnp://` URLs continue to work unchanged.
+For an open server leave **Setting → Stash API → API key** blank. For authentication, save the key on the TV. Only use trusted remotes and trusted Stash URLs because the configured key is sent to the origin in the submitted URL.
+
+## Stash DLNA Player
+
+Under **Setting** in the Android app, enter the DLNA **Server address** without a protocol, enter the **Port** separately, and select **Save DLNA server**. In the phone remote, paste a Stash page URL into **Stash DLNA URL** and press **Play**. Android translates the URL, browses the configured server, loads the returned playlist, and starts playback. There is no separate parsing step or UPnP form on the remote.
+
+Supported page paths are `/scenes/{id}` and `/{collection}/{id}` with an optional `/scenes` suffix, where collection is `performers`, `studios`, `tags`, `movies`, or `groups`, and IDs are numeric. Trailing slashes are accepted. The hostname is not hardcoded. Page query parameters and fragments are not forwarded: the mapped object ID is the path without its trailing `/scenes`, and the configured server must support that object ID under `/ctl`. Explicit `upnp://` URLs use the server specified in the URL.
 
 The last loaded source is retained on Android and restored in the remote after reloads, Stop, and app restarts. Press Play to load it again.
 
-Bare paths with illustrative IDs such as `tags/123/scenes` and `/performers/456/scenes` can also be entered directly in Video URL. Only the path identifies the DLNA collection.
+Bare paths with illustrative IDs such as `tags/123/scenes` and `/performers/456/scenes` can also be entered directly in Stash DLNA URL. Only the path identifies the DLNA collection.
 
 ## Sorting
 

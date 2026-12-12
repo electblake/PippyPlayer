@@ -40,19 +40,43 @@ class PlaybackSettings(private val context: Context) {
             }
             shared.edit(commit = true) { putInt("settingsSchemaVersion", 1) }
         }
+        if (shared.getInt("settingsSchemaVersion", 0) == 1) {
+            for (id in playerIds) {
+                val prefs = context.getSharedPreferences("player_$id", Context.MODE_PRIVATE)
+                if (prefs.getString("type", null) == "STASH") {
+                    prefs.edit(commit = true) { putString("type", PlayerType.STASH_DLNA.name) }
+                }
+            }
+            shared.edit(commit = true) {
+                for (key in listOf("recentUrls", "recentUrlNames")) {
+                    if (shared.contains("$key.STASH")) {
+                        putString("$key.STASH_DLNA", shared.getString("$key.STASH", null))
+                        remove("$key.STASH")
+                    }
+                }
+                putInt("settingsSchemaVersion", 2)
+            }
+        }
     }
+
+    var stashApiKey: String
+        get() = shared.getString("stashApiKey", "")!!
+        set(value) { shared.edit { putString("stashApiKey", value) } }
 
     val playerIds: List<String> get() {
         val ids = JSONArray(shared.getString("players", "[\"1\"]")!!)
         return List(ids.length()) { ids.getString(it) }
     }
-    fun addPlayer(): String {
+    fun addPlayer(type: PlayerType = PlayerType.DEFAULT): String {
         val ids = playerIds
         val occupied = ids.map { player(it).position }.toSet()
         val position = Position.entries.reversed().first { it !in occupied }
         val nextId = shared.getInt("nextPlayerId", 2)
         val id = nextId.toString()
-        PlayerSettings(context, id).saveLayout(position, 30, 1f)
+        PlayerSettings(context, id).apply {
+            this.type = type
+            saveLayout(position, 30, 1f)
+        }
         shared.edit {
             putString("players", JSONArray(ids + id).toString())
             putInt("nextPlayerId", nextId + 1)
@@ -66,35 +90,7 @@ class PlaybackSettings(private val context: Context) {
     var upnpServer: String
         get() = shared.getString("upnpServer", "")!!
         set(value) { shared.edit { putString("upnpServer", value) } }
-    val recentUrls: List<String>
-        get() {
-            val urls = JSONArray(shared.getString("recentUrls", "[]")!!)
-            return List(urls.length()) { urls.getString(it) }
-        }
-
-    val recentUrlNames: JSONObject
-        get() = JSONObject(shared.getString("recentUrlNames", "{}")!!)
-
-    fun nameRecentUrl(url: String, name: String) {
-        val names = recentUrlNames
-        if (name.isEmpty()) names.remove(url) else names.put(url, name)
-        shared.edit { putString("recentUrlNames", names.toString()) }
-    }
-
-    fun removeRecentUrl(url: String) {
-        val urls = recentUrls.filterNot { it == url }
-        val names = recentUrlNames
-        names.remove(url)
-        shared.edit {
-            putString("recentUrls", JSONArray(urls).toString())
-            putString("recentUrlNames", names.toString())
-        }
-    }
-
-    fun recordPlayedUrl(url: String) {
-        val urls = listOf(url) + recentUrls.filterNot { it == url }
-        shared.edit { putString("recentUrls", JSONArray(urls).toString()) }
-    }
+    fun history(type: PlayerType) = RecentHistory(shared, type)
 
     val favourites: List<PlaylistEntry>
         get() {

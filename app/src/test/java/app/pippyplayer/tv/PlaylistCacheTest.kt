@@ -21,16 +21,16 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 class PlaylistCacheTest {
     @get:Rule val folder = TemporaryFolder()
-    private val entries = listOf(PlaylistEntry("https://media.test/a", "Name 片", 42.5, "video/mp4"))
+    private val entries = listOf(PlaylistEntry("https://media.test/a", "Name ç‰‡", 42.5, "video/mp4"))
 
     @Test fun diskCacheSurvivesNewInstancesAndExpiresAtConfiguredDuration() = runBlocking {
         val directory = folder.newFolder()
         var time = 0L
         var requests = 0
         val fetch: (String) -> LoadedPlaylist = { requests++; LoadedPlaylist(entries, true) }
-        val first = PlaylistCache(directory, fetch) { time }
+        val first = PlaylistCache(directory, PlayerType.STASH_DLNA, fetch) { time }
         assertEquals(entries, first.load("performers/1", "http://server.test:1338", 2))
-        val reopened = PlaylistCache(directory, fetch) { time }
+        val reopened = PlaylistCache(directory, PlayerType.STASH_DLNA, fetch) { time }
         time = 7_199_999
         assertEquals(entries, reopened.load("https://stash.test/performers/1/scenes", "http://server.test:1338", 2))
         assertEquals(1, requests)
@@ -52,9 +52,9 @@ class PlaylistCacheTest {
             release.await()
             LoadedPlaylist(entries, true)
         }
-        val first = async(Dispatchers.Default) { PlaylistCache(directory, fetch).load("http://media.test/list.m3u", "", 24) }
+        val first = async(Dispatchers.Default) { PlaylistCache(directory, PlayerType.DEFAULT, fetch).load("http://media.test/list.m3u", "", 24) }
         withContext(Dispatchers.IO) { entered.await() }
-        val second = async(Dispatchers.Default) { PlaylistCache(directory, fetch).load("http://media.test/list.m3u", "", 24) }
+        val second = async(Dispatchers.Default) { PlaylistCache(directory, PlayerType.DEFAULT, fetch).load("http://media.test/list.m3u", "", 24) }
         release.countDown()
         assertEquals(entries, first.await())
         assertEquals(entries, second.await())
@@ -65,7 +65,7 @@ class PlaylistCacheTest {
         val directory = folder.newFolder()
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
-        val cache = PlaylistCache(directory, {
+        val cache = PlaylistCache(directory, PlayerType.DEFAULT, {
             entered.countDown()
             release.await()
             LoadedPlaylist(entries, true)
@@ -73,10 +73,10 @@ class PlaylistCacheTest {
         val shared = PlaybackSettings(RuntimeEnvironment.getApplication())
         shared.upnpServer = "http://saved.test"
         shared.playlistCacheHours = 5
-        shared.recordPlayedUrl("http://saved.test/list")
-        shared.nameRecentUrl("http://saved.test/list", "Saved name")
-        val history = shared.recentUrls
-        val names = shared.recentUrlNames.toString()
+        shared.history(PlayerType.DEFAULT).recordPlayedUrl("http://saved.test/list")
+        shared.history(PlayerType.DEFAULT).nameRecentUrl("http://saved.test/list", "Saved name")
+        val history = shared.history(PlayerType.DEFAULT).recentUrls
+        val names = shared.history(PlayerType.DEFAULT).recentUrlNames.toString()
         val players = shared.playerIds
         val pending = async(Dispatchers.Default) { cache.load("http://media.test/list.m3u", "", 24) }
         withContext(Dispatchers.IO) { entered.await() }
@@ -86,15 +86,15 @@ class PlaylistCacheTest {
         assertTrue(directory.listFiles()!!.isEmpty())
         assertEquals("http://saved.test", shared.upnpServer)
         assertEquals(5, PlaybackSettings(RuntimeEnvironment.getApplication()).playlistCacheHours)
-        assertEquals(history, shared.recentUrls)
-        assertEquals(names, shared.recentUrlNames.toString())
+        assertEquals(history, shared.history(PlayerType.DEFAULT).recentUrls)
+        assertEquals(names, shared.history(PlayerType.DEFAULT).recentUrlNames.toString())
         assertEquals(players, shared.playerIds)
     }
 
     @Test fun zeroDurationAndNonPlaylistSourcesDoNotCacheAndClearForcesRefetch() = runBlocking {
         val directory = File(folder.root, "cache")
         var requests = 0
-        val cache = PlaylistCache(directory, { requests++; LoadedPlaylist(entries, true) })
+        val cache = PlaylistCache(directory, PlayerType.DEFAULT, { requests++; LoadedPlaylist(entries, true) })
         repeat(2) { cache.load("http://media.test/list.m3u", "", 0) }
         assertEquals(2, requests)
         assertFalse(directory.exists())
@@ -103,7 +103,7 @@ class PlaylistCacheTest {
         cache.clear()
         cache.load("http://media.test/list.m3u", "", 24)
         assertEquals(4, requests)
-        val direct = PlaylistCache(directory, { requests++; LoadedPlaylist(entries, false) })
+        val direct = PlaylistCache(directory, PlayerType.DEFAULT, { requests++; LoadedPlaylist(entries, false) })
         repeat(2) { direct.load("http://media.test/video", "", 24) }
         assertEquals(6, requests)
     }

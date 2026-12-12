@@ -5,8 +5,8 @@ const path=require('node:path');
 test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
-const stateResponse=state=>({favourites:[],...state,revision:++responseRevision});
-const player=id=>({favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,volume:50,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',debugText:''});
+const stateResponse=({recentUrls,recentUrlNames,...state})=>({favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
+const player=id=>({type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,volume:50,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',debugText:''});
 
 test('source error survives polling, layout changes, tab switches and reload until the next source attempt',async({page})=>{
     const state={players:[player('1'),player('2')],recentUrls:[],recentUrlNames:{},debugEnabled:false};
@@ -374,7 +374,7 @@ test('recent URLs delete after the pencil, retain focus and stay deleted across 
         const request=route.request(),url=new URL(request.url());
         if(url.pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
         if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
-        if(url.pathname==='/session/recent-url-delete'){
+        if(url.pathname==='/session/players/1/recent-url-delete'){
             expect(request.method()).toBe('POST');
             deleted=new URLSearchParams(request.postData()).get('url');
             state.recentUrls=state.recentUrls.filter(url=>url!==deleted);
@@ -602,4 +602,52 @@ test('remote skips and scrubs without polling interrupting a drag',async({page})
     current.seekable=false;
     await expect(slider).toBeDisabled();
     await expect(buttons.last()).toBeDisabled();
+});
+
+test('adding players selects their source, color and shared history by type',async({page})=>{
+    const state={players:[],debugEnabled:false,histories:{
+        DEFAULT:{recentUrls:['https://media.test/a'],recentUrlNames:{}},
+        STASH_API:{recentUrls:[],recentUrlNames:{}},
+        STASH_DLNA:{recentUrls:['scenes/7'],recentUrlNames:{'scenes/7':'Scene seven'}}
+    }};
+    await page.route('http://pippy.test/**',async route=>{
+        const req=route.request(), url=new URL(req.url());
+        if(url.pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
+        if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
+        if(url.pathname==='/session/players'){
+            const type=new URLSearchParams(req.postData()).get('type');
+            const added={...player(String(state.players.length+1)),type};
+            state.players.push(added);
+            return route.fulfill({json:added});
+        }
+        if(url.pathname==='/session/players/2/recent-url-name'){
+            const fields=new URLSearchParams(req.postData());
+            state.histories.STASH_DLNA.recentUrlNames[fields.get('url')]=fields.get('name');
+            return route.fulfill({body:'OK'});
+        }
+    });
+    await page.goto('http://pippy.test/session');
+    for(const name of ['Default Player','Stash DLNA Player','Stash DLNA Player']){
+        await page.locator('#addPlayer').click();
+        await page.getByRole('dialog').getByText(name).click();
+        await expect(page.getByRole('tabpanel').locator('.player-kind')).toHaveText(name);
+        await expect(page.getByRole('tab',{selected:true})).toHaveText('Player '+state.players.length);
+    }
+    await expect(page.locator('#player-selector-3')).toHaveCSS('background-color','rgb(107, 76, 58)');
+    await expect(page.locator('#player-panel-3 .primary')).toHaveCSS('background-color','rgb(107, 76, 58)');
+    await expect(page.locator('#player-3-url')).toHaveAccessibleName('Stash DLNA URL');
+    await page.locator('#player-selector-2').click();
+    await page.locator('#player-2-recentSources summary').click();
+    page.once('dialog',dialog=>dialog.accept('Updated'));
+    await page.locator('#player-2-recentUrls .recent-edit').click();
+    await expect(page.locator('#player-3-recentUrls .recent-select')).toHaveText('Updated');
+    await page.locator('#player-selector-1').click();
+    await expect(page.locator('#player-panel-1 .primary')).toHaveCSS('background-color','rgb(32, 92, 153)');
+    await expect(page.locator('#player-1-recentUrls .recent-select')).toHaveText('https://media.test/a');
+    await expect(page.locator('#player-1-url')).toHaveAccessibleName('Video URL');
+    await page.locator('#addPlayer').click();
+    await page.getByRole('dialog').getByText('Stash API Player').click();
+    await expect(page.locator('#player-4-url')).toHaveAccessibleName('Stash API URL');
+    await expect(page.locator('#player-4-recentCount')).toHaveText('(0)');
+    await expect(page.locator('#player-selector-4')).toHaveCSS('background-color','rgb(140, 74, 21)');
 });
