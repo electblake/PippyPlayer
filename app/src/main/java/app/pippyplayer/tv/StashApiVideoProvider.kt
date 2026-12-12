@@ -49,7 +49,14 @@ internal object StashApiVideoProvider : VideoProvider {
         } else {
             val field = collections.single { it == kind }
             val criterion = JSONObject().put("modifier", "INCLUDES").put("value", ids)
-            variables.put("criteria", JSONObject().put(field, criterion))
+            val criteria = JSONObject().put(field, criterion)
+            variables.put("criteria", criteria)
+            page.getQueryParameter("savedFilter")?.let { filterId ->
+                val saved = savedVariables(endpoint, filterId, apiKey)
+                val savedFilter = saved.getJSONObject("filter")
+                if (savedFilter.has("q")) filter.put("q", savedFilter.get("q"))
+                return playlist(endpoint, saved.put("filter", filter), apiKey, page.getQueryParameter("orientation"), criteria)
+            }
         }
 
         return playlist(endpoint, variables, apiKey, page.getQueryParameter("orientation"))
@@ -104,26 +111,36 @@ internal object StashApiVideoProvider : VideoProvider {
         return filters
     }
 
-    fun savedScenes(endpoint: URI, page: Uri, apiKey: String): LoadedPlaylist {
+    fun savedScenes(endpoint: URI, page: Uri, apiKey: String): LoadedPlaylist =
+        playlist(endpoint, savedVariables(endpoint, page.path!!, apiKey), apiKey, page.getQueryParameter("orientation"))
+
+    private fun savedVariables(endpoint: URI, id: String, apiKey: String): JSONObject {
         val query = """
             query SceneFilter(${'$'}id: ID!) {
                 findSavedFilter(id: ${'$'}id) { find_filter { q sort direction } object_filter }
             }
         """
-        val saved = graphql(endpoint, query, JSONObject().put("id", page.path), apiKey).getJSONObject("findSavedFilter")
+        val saved = graphql(endpoint, query, JSONObject().put("id", id), apiKey).getJSONObject("findSavedFilter")
         val filter = if (saved.isNull("find_filter")) JSONObject() else saved.getJSONObject("find_filter")
         if (filter.opt("sort") == "random") filter.put("sort", "random_${kotlin.random.Random.nextInt(100_000_000)}")
         val variables = JSONObject().put("filter", filter)
         if (!saved.isNull("object_filter")) {
             variables.put("criteria", sceneCriteria(saved.getJSONObject("object_filter")))
         }
-        return playlist(endpoint, variables, apiKey, page.getQueryParameter("orientation"))
+        return variables
     }
 
-    private fun playlist(endpoint: URI, variables: JSONObject, apiKey: String, orientation: String?): LoadedPlaylist {
+    private fun playlist(
+        endpoint: URI, variables: JSONObject, apiKey: String, orientation: String?, collection: JSONObject? = null
+    ): LoadedPlaylist {
         if (orientation != null) {
             if (!variables.has("criteria")) variables.put("criteria", JSONObject())
             variables.getJSONObject("criteria").put("orientation", JSONObject().put("value", JSONArray().put(orientation)))
+        }
+        if (collection != null) {
+            // Keep the saved expression intact even when both sides constrain the same field.
+            if (variables.has("criteria")) collection.put("AND", variables.getJSONObject("criteria"))
+            variables.put("criteria", collection)
         }
         val filter = variables.getJSONObject("filter").put("per_page", PAGE_SIZE)
         val entries = mutableListOf<PlaylistEntry>()

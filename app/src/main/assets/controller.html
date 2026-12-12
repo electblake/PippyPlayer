@@ -208,32 +208,16 @@ function selectPlayer(id,focus=false){
 const stashSearch={
     STASH_SCENES:{path:'/stash/scene-filters',label:'Saved scene filter',items:'saved scene filters'},
     STASH_PERFORMER:{path:'/stash/performers',label:'Performer name',items:'performers',collection:true},
-    STASH_TAG:{path:'/stash/tags',label:'Tag name',items:'tags',collection:true}
+    STASH_TAG:{path:'/stash/tags',label:'Tag name',items:'tags',collection:true,filters:true}
 };
 function mountStashSearch(form,source,config,play){
     source.type='hidden';
     form.querySelector('.primary').hidden=true;
-    const search=document.createElement('input');
-    search.type='search';search.className='stash-search';search.autocomplete='off';search.placeholder='Filter by name (optional)';
-    search.id=source.id+'-search';
-    const label=form.querySelector('label');
-    label.htmlFor=search.id;label.textContent=config.label;
-    const results=document.createElement('div');
-    results.className='suggestions';results.setAttribute('aria-live','polite');
-    const browse=document.createElement('button');
-    browse.type='button';browse.className='stash-browse';browse.textContent='Browse '+config.items;
-    const hint=document.createElement('p');
-    hint.textContent='Select a name to start playback.';
-    const error=document.createElement('div');
-    error.setAttribute('role','alert');
-    error.hidden=true;
-    error.className='stash-error';
-    label.before(browse,hint);
-    source.after(search,error,results);
-    const request=path=>sharedRequest(path,undefined,error);
+    let saved,filterPicker,clear;
+    const primary=mountPicker(source,form.querySelector('label'),config,false,item=>select(item),()=>{selected=undefined;});
     const orientationLabel=document.createElement('label');
     orientationLabel.innerHTML='<span>Orientation</span><select><option value="">Use filter default</option><option value="PORTRAIT">Portrait</option><option value="LANDSCAPE">Landscape</option></select>';
-    results.after(orientationLabel);
+    primary.results.after(orientationLabel);
     const orientation=orientationLabel.querySelector('select');
     let selected,field,direction,override='';
     function reflectOrientation(item){
@@ -241,7 +225,7 @@ function mountStashSearch(form,source,config,play){
     }
     orientation.onchange=()=>{
         override=orientation.value;
-        if(!override)reflectOrientation(selected);
+        if(!override)reflectOrientation(config.collection?saved:selected);
         if(selected)playSelection();
     };
     function playSelection(){
@@ -249,6 +233,7 @@ function mountStashSearch(form,source,config,play){
         if(config.collection){
             params.set('sortby',field.value);
             params.set('sortdir',direction.value);
+            if(saved)params.set('savedFilter',saved.id);
         }
         if(override)params.set('orientation',override);
         play(encodeURIComponent(selected.id)+(params.size?'?'+params:''),selected.name);
@@ -262,10 +247,80 @@ function mountStashSearch(form,source,config,play){
             <option value="duration">Duration</option><option value="rating">Rating</option>
         </select></label>
         <label>Direction<select><option value="desc">Descending</option><option value="asc">Ascending</option></select></label>`;
-        browse.before(order);
+        primary.browse.before(order);
         [field,direction]=order.querySelectorAll('select');
         order.onchange=()=>{if(selected)playSelection();};
     }
+    if(config.filters){
+        const label=document.createElement('label');
+        const anchor=document.createElement('div');
+        anchor.id=source.id+'-filter';
+        primary.results.after(label,anchor);
+        filterPicker=mountPicker(anchor,label,stashSearch.STASH_SCENES,true,item=>changeFilter(item));
+        clear=document.createElement('button');
+        clear.type='button';
+        clear.hidden=true;
+        clear.onclick=()=>changeFilter(undefined);
+        filterPicker.results.after(clear);
+    }
+    function changeFilter(item){
+        saved=item;
+        filterPicker.select(item);
+        clear.hidden=!item;
+        if(item)clear.textContent='Clear filter: '+item.name;
+        override='';
+        reflectOrientation(item);
+        if(selected)playSelection();
+    }
+    function select(item){
+        if(!config.collection){
+            override='';
+            reflectOrientation(item);
+        }
+        selected=item;
+        playSelection();
+    }
+    return async (source,name)=>{
+        const [id,query]=source.split('?');
+        const params=new URLSearchParams(query);
+        if(config.collection){
+            field.value=params.get('sortby');
+            direction.value=params.get('sortdir');
+        }
+        const item={id:decodeURIComponent(id),name};
+        primary.select(item);
+        selected=item;
+        override=params.get('orientation')||'';
+        const filterId=params.get('savedFilter');
+        if(config.filters){
+            saved=filterId?await filterPicker.find(filterId):undefined;
+            filterPicker.select(saved);
+            clear.hidden=!saved;
+            if(saved)clear.textContent='Clear filter: '+saved.name;
+        }
+        if(override)orientation.value=override;
+        else reflectOrientation(config.collection?saved:await primary.find(item.id));
+        if(selected===item)playSelection();
+    };
+}
+function mountPicker(anchor,label,config,optional,onSelect,onEdit){
+    const search=document.createElement('input');
+    search.type='search';search.className='stash-search';search.autocomplete='off';search.placeholder='Filter by name (optional)';
+    search.id=anchor.id+'-search';
+    label.htmlFor=search.id;label.textContent=config.label;
+    const results=document.createElement('div');
+    results.className='suggestions';results.setAttribute('aria-live','polite');
+    const browse=document.createElement('button');
+    browse.type='button';browse.className='stash-browse';browse.textContent='Browse '+config.items;
+    const hint=document.createElement('p');
+    hint.textContent=optional?'Optional. Choose a saved filter to narrow the playlist.':'Select a name to start playback.';
+    const error=document.createElement('div');
+    error.setAttribute('role','alert');
+    error.hidden=true;
+    error.className='stash-error';
+    label.before(browse,hint);
+    anchor.after(search,error,results);
+    const request=path=>sharedRequest(path,undefined,error);
     let revision=0;
     function dismiss(){
         search.focus();
@@ -296,7 +351,7 @@ function mountStashSearch(form,source,config,play){
     search.oninput=updateResults;
     async function updateResults(){
         const current=++revision;
-        selected=undefined;
+        if(config.collection)onEdit();
         clearTimeout(timer);
         results.textContent='Loading '+config.items+'…';
         error.hidden=true;
@@ -338,7 +393,7 @@ function mountStashSearch(form,source,config,play){
     function choiceButton(item){
         const button=document.createElement('button');
         button.type='button';button.textContent=item.name;
-        button.onclick=()=>select(item);
+        button.onclick=()=>{select(item);onSelect(item);};
         return button;
     }
     function render(current,matches){
@@ -346,30 +401,19 @@ function mountStashSearch(form,source,config,play){
         results.replaceChildren(...matches.map(choiceButton));
         if(!matches.length)results.textContent=search.value.trim()?'No matches':'No '+config.items+' found.';
     }
-    function select(item,replay){
+    function select(item){
         revision++;
         clearTimeout(timer);
         error.hidden=true;
         results.replaceChildren();
         choices=undefined;
-        if(replay||!config.collection){
-            override=replay?.get('orientation')||'';
-            if(override)orientation.value=override;
-            else reflectOrientation(item);
-        }
-        selected=item;
-        search.value=item.name;
-        playSelection();
+        search.value=item?item.name:'';
     }
-    return (source,name)=>{
-        const [id,query]=source.split('?');
-        const params=new URLSearchParams(query);
-        if(config.collection){
-            field.value=params.get('sortby');
-            direction.value=params.get('sortdir');
-        }
-        select({id:decodeURIComponent(id),name},params);
-    };
+    async function find(id){
+        const items=await request(config.path).then(response=>response.json());
+        return items.find(item=>item.id===id);
+    }
+    return {select,find,browse,results};
 }
 function mountPlayer(initial){
     const panel=document.querySelector('#playerTemplate').content.firstElementChild.cloneNode(true);

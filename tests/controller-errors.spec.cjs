@@ -19,6 +19,7 @@ for(const type of ['STASH_TAG','STASH_PERFORMER','STASH_SCENES']){
             if(url.pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
             if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
             if(url.pathname.startsWith('/session/stash/'))searches.push(url.pathname);
+            if(url.pathname==='/session/stash/scene-filters')return route.fulfill({json:[{id:'42',name:'Sample & Co'}]});
             const body=new URLSearchParams(request.postData());
             if(url.pathname==='/session/players/1/source')plays.push([body.get('url'),body.get('selectionName')]);
             if(url.pathname==='/session/players/2/recent-url-delete'){
@@ -36,7 +37,7 @@ for(const type of ['STASH_TAG','STASH_PERFORMER','STASH_SCENES']){
         await search.fill('PLE');
         await panel.getByRole('button',{name:'Sample & Co',exact:true}).click();
         await expect.poll(()=>plays.slice()).toEqual([[source,'Sample & Co']]);
-        await expect(panel.locator('.stash-search')).toHaveValue('Sample & Co');
+        await expect(panel.locator('.stash-search').first()).toHaveValue('Sample & Co');
         if(type!=='STASH_SCENES'){
             await expect(panel.getByLabel('Sort scenes by')).toHaveValue('title');
             await expect(panel.getByRole('combobox',{name:'Direction'})).toHaveValue('asc');
@@ -47,7 +48,7 @@ for(const type of ['STASH_TAG','STASH_PERFORMER','STASH_SCENES']){
         await expect(panel.getByText('Recent selections (0)')).toBeVisible();
         await page.locator('#player-selector-1').click();
         await expect(panel.getByText('Recent selections (0)')).toBeVisible();
-        expect(searches).toEqual([]);
+        expect(searches).toEqual(type==='STASH_SCENES'?['/session/stash/scene-filters']:[]);
     });
 }
 
@@ -103,7 +104,7 @@ for(const kind of ['Performer','Tag']){
         await expect.poll(()=>sources[3]).toBe('9?sortby=title&sortdir=asc&orientation=LANDSCAPE');
         await search.fill('Missing');
         await page.getByLabel('Sort scenes by').selectOption('date');
-        await expect(page.getByRole('tabpanel').locator('.suggestions')).toHaveText('No matches');
+        await expect(page.getByRole('tabpanel').locator('.suggestions').first()).toHaveText('No matches');
         expect(sources).toHaveLength(4);
     });
 }
@@ -920,13 +921,13 @@ for(const [type,collection] of [['STASH_PERFORMER','performers'],['STASH_TAG','t
         await page.goto('http://pippy.test/session');
         const browse=page.getByRole('button',{name:'Browse '+collection});
         await browse.click();
-        await expect(page.locator('.suggestions')).toHaveText('Loading '+collection+'…');
+        await expect(page.locator('.suggestions').first()).toHaveText('Loading '+collection+'…');
         release();
         if(!scenes)await page.getByRole('button',{name:'Load more'}).click();
         await page.getByRole('button',{name:'Second choice'}).click();
         await expect.poll(()=>plays.slice()).toEqual([[scenes?'42':'42?sortby=date&sortdir=desc','Second choice']]);
         await browse.click();
-        await expect(page.locator('.suggestions')).toHaveText('No '+collection+' found.');
+        await expect(page.locator('.suggestions').first()).toHaveText('No '+collection+' found.');
     });
 }
 
@@ -957,3 +958,45 @@ test('Stash stars reflect server ratings across scene changes',async({page})=>{
     players[0].sceneId='7';
     await expect(row).toHaveText('★☆☆☆☆');
 });
+
+for(const kind of ['Tag']){
+    test('Stash '+kind+' combines, switches and clears saved filters per player',async({page})=>{
+        const type='STASH_'+kind.toUpperCase();
+        const players=['1','2'].map(id=>({...player(id),type}));
+        const histories={[type]:{recentUrls:[],recentUrlNames:{}}};
+        const plays=[];
+        await page.route('http://pippy.test/**',route=>{
+            const req=route.request(),url=new URL(req.url());
+            if(url.pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
+            if(url.pathname==='/session/state')return route.fulfill({json:stateResponse({players,histories})});
+            if(url.pathname.endsWith('/scene-filters'))return route.fulfill({json:[{id:'8',name:'Short',orientation:'PORTRAIT'},{id:'9',name:'Long'}]});
+            if(url.pathname.includes('/stash/'))return route.fulfill({json:[{id:'7',name:'Example'}]});
+            if(url.pathname.endsWith('/source'))plays.push(new URLSearchParams(req.postData()).get('url'));
+            return route.fulfill({body:'OK'});
+        });
+        await page.goto('http://pippy.test/session');
+        const panel=page.getByRole('tabpanel'),filter=panel.getByLabel('Saved scene filter',{exact:true});
+        await filter.focus();
+        await expect(panel.getByRole('button',{name:'Long'})).toBeVisible();
+        await filter.fill('sho');
+        await panel.getByRole('button',{name:'Short',exact:true}).click();
+        await expect(panel.getByLabel('Orientation')).toHaveValue('PORTRAIT');
+        expect(plays).toEqual([]);
+        await panel.getByLabel(kind+' name',{exact:true}).fill('Ex');
+        await panel.getByRole('button',{name:'Example'}).click();
+        const base='7?sortby=date&sortdir=desc';
+        await expect.poll(()=>plays[0]).toBe(base+'&savedFilter=8');
+        await panel.getByLabel('Orientation').selectOption('LANDSCAPE');
+        await expect.poll(()=>plays[1]).toBe(base+'&savedFilter=8&orientation=LANDSCAPE');
+        await page.locator('#player-selector-2').click();
+        await expect(filter).toHaveValue('');
+        await page.locator('#player-selector-1').click();
+        await expect(filter).toHaveValue('Short');
+        await filter.fill('lon');
+        await panel.getByRole('button',{name:'Long',exact:true}).click();
+        await expect.poll(()=>plays[2]).toBe(base+'&savedFilter=9');
+        await panel.getByRole('button',{name:'Clear filter: Long'}).click();
+        await expect.poll(()=>plays[3]).toBe(base);
+        await expect(panel.getByLabel(kind+' name',{exact:true})).toHaveValue('Example');
+    });
+}
