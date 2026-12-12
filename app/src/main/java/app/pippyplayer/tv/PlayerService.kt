@@ -51,6 +51,15 @@ class PlayerService : Service() {
                     }
                     call.respondText(filters.toString(), ContentType.Application.Json)
                 }
+                for (collection in StashCollection.entries) {
+                    get("/stash/${collection.field}") {
+                        val name = call.request.queryParameters.getAll("name")!!.single()
+                        val records = withContext(Dispatchers.IO) {
+                            StashApiVideoProvider.matches(shared.stashServer, shared.stashApiKey, collection, name)
+                        }
+                        call.respondText(records.toString(), ContentType.Application.Json)
+                    }
+                }
                 get("/diagnostics") {
                     val logs = withContext(Dispatchers.IO) { DiagnosticLog.tail(this@PlayerService) }
                     call.response.headers.append("Cache-Control", "no-store")

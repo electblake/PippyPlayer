@@ -3,7 +3,9 @@ package app.pippyplayer.tv
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import com.sun.net.httpserver.HttpServer
 import java.net.HttpURLConnection
+import java.net.InetSocketAddress
 import java.net.URI
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
@@ -20,6 +22,31 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class PlayerServiceTest {
+    private fun checkStashSearch(context: Context, get: (String) -> String) {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val settings = PlaybackSettings(context)
+        settings.stashServer = "http://127.0.0.1:${server.address.port}"
+        settings.stashApiKey = "test-key"
+        val searches = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
+        server.createContext("/graphql") { exchange ->
+            val body = JSONObject(exchange.requestBody.bufferedReader().use { it.readText() })
+            searches.add(exchange.requestHeaders.getFirst("ApiKey") to body.getJSONObject("variables").getString("name"))
+            val result = if ("findTags" in body.getString("query")) "findTags" else "findPerformers"
+            val field = result.removePrefix("find").lowercase()
+            val bytes = """{"data":{"$result":{"$field":[{"id":"8","name":"A & B"}]}}}""".toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        for (field in listOf("performers", "tags")) {
+            val record = org.json.JSONArray(get("/stash/$field?name=A+%26")).getJSONObject(0)
+            assertEquals("8", record.getString("id"))
+            assertEquals("A & B", record.getString("name"))
+        }
+        server.stop(0)
+        assertEquals(List(2) { "test-key" to "A &" }, searches)
+    }
+
     @Test fun actualHttpRoutesKeepPlayerConfigurationAndLifecycleIndependent() {
         val context = RuntimeEnvironment.getApplication()
         listOf("playback", "player_1", "player_2").forEach {
@@ -52,6 +79,7 @@ class PlayerServiceTest {
         }
         try {
             assertTrue(request("").contains("playerTemplate"))
+            checkStashSearch(context) { request(it) }
             DiagnosticLog.write(context, "REMOTE diagnostic test")
             assertTrue(request("/diagnostics").contains("REMOTE diagnostic test"))
             val firstState = JSONObject(request("/state"))

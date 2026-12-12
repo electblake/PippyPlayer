@@ -14,7 +14,9 @@ enum class PlayerType(
     DEFAULT("Default Player", DefaultVideoProvider),
     STASH_DLNA("Stash DLNA Player", StashDlnaVideoProvider),
     STASH_API("Stash URL Player", StashApiVideoProvider),
-    STASH_SCENES("Stash Scenes Player", StashScenesVideoProvider, usesStashServer = true)
+    STASH_SCENES("Stash Scenes Player", StashScenesVideoProvider, usesStashServer = true),
+    STASH_PERFORMER("Stash Performer Player", StashCollection.PERFORMER, usesStashServer = true),
+    STASH_TAG("Stash Tag Player", StashCollection.TAG, usesStashServer = true)
 }
 
 internal interface VideoProvider {

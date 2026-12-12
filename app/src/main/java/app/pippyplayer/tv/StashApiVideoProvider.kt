@@ -6,6 +6,21 @@ import java.net.URI
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal enum class StashCollection(val field: String, val search: String, val argument: String) : VideoProvider {
+    PERFORMER("performers", "findPerformers", "performer_filter"),
+    TAG("tags", "findTags", "tag_filter");
+
+    override fun resolveUrl(url: String, serverAddress: String): String {
+        val selection = Uri.parse(url)
+        return Uri.parse(serverAddress).buildUpon()
+            .path("/$field/${selection.path}/scenes")
+            .encodedQuery(selection.encodedQuery)
+            .build().toString()
+    }
+
+    override fun read(url: String, apiKey: String) = StashApiVideoProvider.read(url, apiKey)
+}
+
 internal object StashApiVideoProvider : VideoProvider {
     private const val PAGE_SIZE = 100
     private const val QUERY = """
@@ -38,6 +53,19 @@ internal object StashApiVideoProvider : VideoProvider {
         }
 
         return playlist(endpoint, variables, apiKey)
+    }
+
+    fun matches(server: String, apiKey: String, collection: StashCollection, name: String): JSONArray {
+        val query = """
+            query NameMatches(${'$'}name: String!) {
+                ${collection.search}(
+                    ${collection.argument}: { name: { value: ${'$'}name, modifier: INCLUDES } }
+                    filter: { sort: "name", direction: ASC, per_page: 20 }
+                ) { ${collection.field} { id name } }
+            }
+        """
+        return graphql(URI(server).resolve("/graphql"), query, JSONObject().put("name", name), apiKey)
+            .getJSONObject(collection.search).getJSONArray(collection.field)
     }
 
     fun sceneFilters(server: String, apiKey: String): JSONArray {

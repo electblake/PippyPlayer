@@ -15,6 +15,62 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class StashApiVideoProviderTest {
+    @Test fun partialNameSelectionsMatchSortedCollectionUrlsAcrossPages() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val origin = "http://127.0.0.1:${server.address.port}"
+        val requests = java.util.concurrent.CopyOnWriteArrayList<Pair<String?, JSONObject>>()
+        server.createContext("/graphql") { exchange ->
+            val body = JSONObject(exchange.requestBody.bufferedReader().use { it.readText() })
+            requests.add(exchange.requestHeaders.getFirst("ApiKey") to body)
+            val query = body.getString("query")
+            val data = when {
+                "findPerformers" in query -> """{"findPerformers":{"performers":[{"name":"Sample","id":"37"}]}}"""
+                "findTags" in query -> """{"findTags":{"tags":[{"name":"Sample","id":"58"}]}}"""
+                else -> {
+                    val filter = body.getJSONObject("variables").getJSONObject("filter")
+                    val index = filter.getInt("page")
+                    val id = if (filter.getString("direction") == "ASC") index else 3 - index
+                    """{"findScenes":{"count":2,"scenes":[{"title":"$id","paths":{"stream":"/$id.mp4"},"files":[]}]}}"""
+                }
+            }
+            val bytes = """{"data":$data}""".toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val context = RuntimeEnvironment.getApplication()
+        val urls = PlaylistCache(context, PlayerType.STASH_API, "key")
+        for ((type, field, id) in listOf(Triple(PlayerType.STASH_PERFORMER, "performers", "37"),
+                                        Triple(PlayerType.STASH_TAG, "tags", "58"))) {
+            requests.clear()
+            val records = StashApiVideoProvider.matches(origin, "key", type.provider as StashCollection, "amp")
+            val search = requests.single().second
+            assertEquals("amp", search.getJSONObject("variables").getString("name"))
+            assertTrue("${field.dropLast(1)}_filter: { name:" in search.getString("query"))
+            val record = records.getJSONObject(0)
+            assertEquals("Sample", record.getString("name"))
+            val direction = if (field == "tags") "asc" else "desc"
+            val sort = "sortby=date&sortdir=$direction"
+            val selected = PlaylistCache(context, type, "key").load("${record.getString("id")}?$sort", origin, 24)
+            val pasted = urls.load("$origin/$field/$id/scenes?$sort", "", 24)
+            assertEquals(pasted, selected)
+            assertEquals(if (direction == "asc") listOf("1", "2") else listOf("2", "1"), selected.map { it.title })
+            assertEquals(5, requests.size)
+            assertTrue(requests.all { it.first == "key" })
+            requests.drop(1).forEachIndexed { index, (_, body) ->
+                val variables = body.getJSONObject("variables")
+                val criterion = variables.getJSONObject("criteria").getJSONObject(field)
+                assertEquals("INCLUDES", criterion.getString("modifier"))
+                assertEquals(id, criterion.getJSONArray("value").getString(0))
+                val filter = variables.getJSONObject("filter")
+                assertEquals("date", filter.getString("sort"))
+                assertEquals(direction.uppercase(), filter.getString("direction"))
+                assertEquals(index % 2 + 1, filter.getInt("page"))
+            }
+        }
+        server.stop(0)
+    }
+
     @Test fun sceneCriteriaConvertScalarOptionsAndFolderSelections() {
         val criteria = sceneCriteria(JSONObject("""{
             "folder":{"value":{"items":[{"id":"12"}],"depth":2},"modifier":"INCLUDES"},

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Added Stash Scenes Player to search saved scene filters by name and play matching scenes in the saved order.
+- Added Stash Performer Player and Stash Tag Player to search by partial name and play scenes in the chosen sort order.
 
 ### Changed
 
