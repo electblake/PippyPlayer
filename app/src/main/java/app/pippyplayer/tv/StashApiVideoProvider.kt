@@ -52,7 +52,7 @@ internal object StashApiVideoProvider : VideoProvider {
             variables.put("criteria", JSONObject().put(field, criterion))
         }
 
-        return playlist(endpoint, variables, apiKey)
+        return playlist(endpoint, variables, apiKey, page.getQueryParameter("orientation"))
     }
 
     fun rating(server: String, apiKey: String, id: String, stars: Int?): JSONObject {
@@ -93,27 +93,38 @@ internal object StashApiVideoProvider : VideoProvider {
     }
 
     fun sceneFilters(server: String, apiKey: String): JSONArray {
-        val query = "query SceneFilters { findSavedFilters(mode: SCENES) { id name } }"
-        return graphql(URI(server).resolve("/graphql"), query, JSONObject(), apiKey).getJSONArray("findSavedFilters")
+        val query = "query SceneFilters { findSavedFilters(mode: SCENES) { id name object_filter } }"
+        val filters = graphql(URI(server).resolve("/graphql"), query, JSONObject(), apiKey).getJSONArray("findSavedFilters")
+        for (index in 0 until filters.length()) {
+            val item = filters.getJSONObject(index)
+            val values = item.optJSONObject("object_filter")?.optJSONObject("orientation")?.getJSONArray("value")
+            item.remove("object_filter")
+            if (values?.length() == 1) item.put("orientation", values.getString(0).uppercase())
+        }
+        return filters
     }
 
-    fun savedScenes(endpoint: URI, id: String, apiKey: String): LoadedPlaylist {
+    fun savedScenes(endpoint: URI, page: Uri, apiKey: String): LoadedPlaylist {
         val query = """
             query SceneFilter(${'$'}id: ID!) {
                 findSavedFilter(id: ${'$'}id) { find_filter { q sort direction } object_filter }
             }
         """
-        val saved = graphql(endpoint, query, JSONObject().put("id", id), apiKey).getJSONObject("findSavedFilter")
+        val saved = graphql(endpoint, query, JSONObject().put("id", page.path), apiKey).getJSONObject("findSavedFilter")
         val filter = if (saved.isNull("find_filter")) JSONObject() else saved.getJSONObject("find_filter")
         if (filter.opt("sort") == "random") filter.put("sort", "random_${kotlin.random.Random.nextInt(100_000_000)}")
         val variables = JSONObject().put("filter", filter)
         if (!saved.isNull("object_filter")) {
             variables.put("criteria", sceneCriteria(saved.getJSONObject("object_filter")))
         }
-        return playlist(endpoint, variables, apiKey)
+        return playlist(endpoint, variables, apiKey, page.getQueryParameter("orientation"))
     }
 
-    private fun playlist(endpoint: URI, variables: JSONObject, apiKey: String): LoadedPlaylist {
+    private fun playlist(endpoint: URI, variables: JSONObject, apiKey: String, orientation: String?): LoadedPlaylist {
+        if (orientation != null) {
+            if (!variables.has("criteria")) variables.put("criteria", JSONObject())
+            variables.getJSONObject("criteria").put("orientation", JSONObject().put("value", JSONArray().put(orientation)))
+        }
         val filter = variables.getJSONObject("filter").put("per_page", PAGE_SIZE)
         val entries = mutableListOf<PlaylistEntry>()
         var number = 1

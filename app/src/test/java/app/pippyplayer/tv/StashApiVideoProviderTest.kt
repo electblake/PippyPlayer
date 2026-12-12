@@ -125,10 +125,10 @@ class StashApiVideoProviderTest {
             requests.add(exchange.requestHeaders.getFirst("ApiKey") to body)
             val query = body.getString("query")
             val data = when {
-                "findSavedFilters(mode: SCENES)" in query -> """{"findSavedFilters":[{"id":"42","name":"Sample"}]}"""
+                "findSavedFilters(mode: SCENES)" in query -> """{"findSavedFilters":[{"id":"42","name":"Sample","object_filter":{"orientation":{"value":["Portrait"]}}}]}"""
                 "findSavedFilter(" in query -> """{"findSavedFilter":{
                     "find_filter":{"q":"sample","sort":"date","direction":"DESC"},
-                    "object_filter":{"tags":{"modifier":"INCLUDES_ALL","value":{
+                    "object_filter":{"orientation":{"value":["Portrait"]},"tags":{"modifier":"INCLUDES_ALL","value":{
                         "items":[{"id":"5","label":"A"}],"excluded":[{"id":"7"}],"depth":-1}},
                         "AND":{"organized":{"value":"true","modifier":"EQUALS"},
                             "OR":{"duration":{"modifier":"BETWEEN","value":{"value":10,"value2":20}},
@@ -151,7 +151,8 @@ class StashApiVideoProviderTest {
         assertTrue("findSavedFilters(mode: SCENES)" in requests.single().second.getString("query"))
         assertEquals(listOf("Sample"), List(suggestions.length()) { suggestions.getJSONObject(it).getString("name") })
         val provider = PlaylistCache(RuntimeEnvironment.getApplication(), PlayerType.STASH_SCENES, "key")
-        val entries = provider.load(suggestions.getJSONObject(0).getString("id"), origin, 24)
+        assertEquals("PORTRAIT", suggestions.getJSONObject(0).getString("orientation"))
+        val entries = provider.load("42?orientation=LANDSCAPE", origin, 24)
         server.stop(0)
         val queue = PlaybackQueue().apply { load(entries) }
         assertEquals(listOf(6, 2, 4).map { "$origin/$it.mp4" }, queue.entries.map { it.uri })
@@ -166,6 +167,7 @@ class StashApiVideoProviderTest {
             assertEquals("date", filter.getString("sort"))
             assertEquals("DESC", filter.getString("direction"))
             val criteria = variables.getJSONObject("criteria")
+            assertEquals("[\"LANDSCAPE\"]", criteria.getJSONObject("orientation").getJSONArray("value").toString())
             val tags = criteria.getJSONObject("tags")
             assertEquals("INCLUDES_ALL", tags.getString("modifier"))
             assertEquals(-1, tags.getInt("depth"))

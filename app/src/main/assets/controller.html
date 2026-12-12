@@ -231,11 +231,27 @@ function mountStashSearch(form,source,config,play){
     label.before(browse,hint);
     source.after(search,error,results);
     const request=path=>sharedRequest(path,undefined,error);
-    let selected,field,direction;
+    const orientationLabel=document.createElement('label');
+    orientationLabel.innerHTML='<span>Orientation</span><select><option value="">Use filter default</option><option value="PORTRAIT">Portrait</option><option value="LANDSCAPE">Landscape</option></select>';
+    results.after(orientationLabel);
+    const orientation=orientationLabel.querySelector('select');
+    let selected,field,direction,override='';
+    function reflectOrientation(item){
+        orientation.value=['PORTRAIT','LANDSCAPE'].includes(item?.orientation)?item.orientation:'';
+    }
+    orientation.onchange=()=>{
+        override=orientation.value;
+        if(!override)reflectOrientation(selected);
+        if(selected)playSelection();
+    };
     function playSelection(){
-        if(!config.collection)return play(selected.id,selected.name);
-        const sort=new URLSearchParams({sortby:field.value,sortdir:direction.value});
-        play(encodeURIComponent(selected.id)+'?'+sort,selected.name);
+        const params=new URLSearchParams();
+        if(config.collection){
+            params.set('sortby',field.value);
+            params.set('sortdir',direction.value);
+        }
+        if(override)params.set('orientation',override);
+        play(encodeURIComponent(selected.id)+(params.size?'?'+params:''),selected.name);
     }
     if(config.collection){
         const order=document.createElement('div');
@@ -330,23 +346,29 @@ function mountStashSearch(form,source,config,play){
         results.replaceChildren(...matches.map(choiceButton));
         if(!matches.length)results.textContent=search.value.trim()?'No matches':'No '+config.items+' found.';
     }
-    function select(item){
+    function select(item,replay){
         revision++;
         clearTimeout(timer);
         error.hidden=true;
         results.replaceChildren();
         choices=undefined;
+        if(replay||!config.collection){
+            override=replay?.get('orientation')||'';
+            if(override)orientation.value=override;
+            else reflectOrientation(item);
+        }
         selected=item;
         search.value=item.name;
         playSelection();
     }
     return (source,name)=>{
-        if(!config.collection)return select({id:source,name});
         const [id,query]=source.split('?');
-        const sort=new URLSearchParams(query);
-        field.value=sort.get('sortby');
-        direction.value=sort.get('sortdir');
-        select({id:decodeURIComponent(id),name});
+        const params=new URLSearchParams(query);
+        if(config.collection){
+            field.value=params.get('sortby');
+            direction.value=params.get('sortdir');
+        }
+        select({id:decodeURIComponent(id),name},params);
     };
 }
 function mountPlayer(initial){

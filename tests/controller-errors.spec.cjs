@@ -96,15 +96,20 @@ for(const kind of ['Performer','Tag']){
         await expect.poll(()=>sources.slice()).toEqual(['9?sortby=title&sortdir=desc']);
         await page.getByRole('combobox',{name:'Direction'}).selectOption('asc');
         await expect.poll(()=>sources[1]).toBe('9?sortby=title&sortdir=asc');
+        const orientation=page.getByLabel('Orientation');
+        await orientation.selectOption('PORTRAIT');
+        await expect.poll(()=>sources[2]).toBe('9?sortby=title&sortdir=asc&orientation=PORTRAIT');
+        await orientation.selectOption('LANDSCAPE');
+        await expect.poll(()=>sources[3]).toBe('9?sortby=title&sortdir=asc&orientation=LANDSCAPE');
         await search.fill('Missing');
         await page.getByLabel('Sort scenes by').selectOption('date');
         await expect(page.getByRole('tabpanel').locator('.suggestions')).toHaveText('No matches');
-        expect(sources).toHaveLength(2);
+        expect(sources).toHaveLength(4);
     });
 }
 
 test('saved scene filters scroll to the last selection without typing',async({page})=>{
-    const filters=Array.from({length:60},(_,i)=>({id:String(i+1),name:'Filter '+(i+1)}));
+    const filters=Array.from({length:60},(_,i)=>({id:String(i+1),name:'Filter '+(i+1),orientation:'PORTRAIT'}));
     const state={players:[{...player('1'),type:'STASH_SCENES'}],histories:{STASH_SCENES:{recentUrls:[],recentUrlNames:{}}}};
     const plays=[];
     await page.route('http://pippy.test/**',async route=>{
@@ -134,6 +139,9 @@ test('saved scene filters scroll to the last selection without typing',async({pa
     await buttons.last().click();
     await expect.poll(()=>plays.slice()).toEqual([['60','Filter 60']]);
     await expect(search).toHaveValue('Filter 60');
+    await expect(page.getByLabel('Orientation')).toHaveValue('PORTRAIT');
+    await page.getByLabel('Orientation').selectOption('LANDSCAPE');
+    await expect.poll(()=>plays[1]).toEqual(['60?orientation=LANDSCAPE','Filter 60']);
     await expect(buttons).toHaveCount(0);
 });
 

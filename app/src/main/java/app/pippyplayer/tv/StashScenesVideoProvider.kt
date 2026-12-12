@@ -12,7 +12,7 @@ internal object StashScenesVideoProvider : VideoProvider {
 
     override fun read(url: String, apiKey: String): LoadedPlaylist {
         val source = URI(url)
-        return StashApiVideoProvider.savedScenes(source.resolve("/graphql"), source.fragment, apiKey)
+        return StashApiVideoProvider.savedScenes(source.resolve("/graphql"), source.fragment.toUri(), apiKey)
     }
 }
 
