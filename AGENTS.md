@@ -2,6 +2,11 @@
 
 - Before working in this repository, check repository-local agent instructions and project-local skills first. Prefer `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, and `.agents/skills` in this project over user-home or global defaults.
 
+## Local sessions
+
+- Use [start-this](.agents/skills/start-this/SKILL.md) to run PippyPlayer on the Android TV emulator and open its live remote in the Codex in-app browser.
+- Use [stop-this](.agents/skills/stop-this/SKILL.md) to close the remote and end the local test session.
+
 ## DLNA and Stash server references
 
 - Before working with DLNA or Stash, read the [media server reference index](docs/media-server-reference.md) and the relevant server reference: [DLNA / UPnP](docs/dlna-server.md) or [Stash GraphQL](docs/stash-graphql-server.md).

@@ -1,13 +1,15 @@
 ---
-name: launch-this
+name: start-this
 description: Launch PippyPlayer on the local Android TV emulator and open its live remote in the visible Codex in-app browser. Use for running the app, reopening the remote, or testing the TV and remote together.
 ---
 
-# Launch This
+# Start This
 
 Run PowerShell 7.4+ from the repository root. Use the emulator under ANDROID_HOME. The build SDK in local.properties can be different.
 
-## Select the test emulator
+## Identify and boot the Android TV emulator
+
+Use the local [Android TV configuration](../../../docs/emulator.md) for the StashTV AVD. Check the installed AVDs and connected devices on each launch.
 
 ```powershell
 $adb = "$env:ANDROID_HOME/platform-tools/adb.exe"
@@ -15,12 +17,21 @@ $adb = "$env:ANDROID_HOME/platform-tools/adb.exe"
 & "$env:ANDROID_HOME/emulator/emulator.exe" -list-avds
 ```
 
-Reuse the project's running StashTV emulator. Check its identity with `& $adb -s $serial emu avd name`. For a new temporary session on free port 5554, use the following commands. Match the serial to the actual port.
+For each connected emulator, set `$serial` from the device list and check `& $adb -s $serial emu avd name`. Reuse StashTV when running. If several match, ask which to use. Never target a physical device or another AVD.
+
+When StashTV is stopped, start it on a free even console port. The example uses 5554. Set the serial from the chosen port.
 
 ```powershell
-$serial = 'emulator-5554'
-Start-Process -FilePath "$env:ANDROID_HOME/emulator/emulator.exe" -ArgumentList '-avd StashTV -port 5554 -gpu host -no-snapshot -read-only' -WindowStyle Hidden
+$port = 5554
+$serial = "emulator-$port"
+Start-Process -FilePath "$env:ANDROID_HOME/emulator/emulator.exe" -ArgumentList "-avd StashTV -port $port -gpu host -no-snapshot -read-only" -WindowStyle Hidden
+```
+
+For both new and reused sessions, confirm the selected serial reports StashTV and wait for Android to finish booting before any app commands.
+
+```powershell
 & $adb -s $serial wait-for-device
+& $adb -s $serial emu avd name
 & $adb -s $serial shell getprop sys.boot_completed
 ```
 
@@ -38,7 +49,7 @@ pwsh -NoProfile -File ./scripts/Install-PippyPlayer.ps1 -Serial $serial
 Grant the overlay permission only on the development emulator. Run the [launch helper](scripts/Start-PippyRemote.ps1) for both new and existing sessions.
 
 ```powershell
-pwsh -NoProfile -File ./.agents/skills/launch-this/scripts/Start-PippyRemote.ps1 -Serial $serial
+pwsh -NoProfile -File ./.agents/skills/start-this/scripts/Start-PippyRemote.ps1 -Serial $serial
 ```
 
 The helper opens MainActivity, taps Start PippyPlayer when enabled, reads the displayed URL and reuses or creates a local ADB forward. Use the final loopback URL exactly as printed. Run the helper again after a service restart. Keep session tokens out of project files. See [emulator notes](../../../docs/emulator.md) for phone testing only.
@@ -52,5 +63,7 @@ let remote = await cua.createBrowserTab("iab", "<live loopback URL>", {visible:t
 ```
 
 Verify PippyPlayer Remote loads with the player tabs or the empty player prompt and Add player. Call `await remote.markDeliverable()` and leave the emulator and service running. Report any failed step and its diagnostic.
+
+Report the verified AVD name, serial, boot status and local forwarded port. [Stop This](../stop-this/SKILL.md) shuts down that emulator by default, including a reused instance.
 
 Only add players or play media when requested. For both types, reuse existing tabs and add missing types with **+**. For a requested Stash test, follow the repository media references, enter the supplied **Server address** and **Port** separately in **Setting**, then select **Save DLNA server**. Verify the playback clock advances. A populated queue alone confirms only source loading.

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Stop This"
+  short_description: "Close the remote, stop the app and shut down the TV emulator"
