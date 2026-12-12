@@ -53,7 +53,7 @@ class SettingsActivity : Activity() {
             content.addView(this)
         }
         label("Stash API", 20f)
-        label("Leave blank for an open server. The key is sent to the server in the Stash API URL. Only use trusted links and remotes.", 16f)
+        label("Leave blank for an open server. The key is sent to the server in the Stash URL. Only use trusted links and remotes.", 16f)
         val apiKey = serverField("API key (optional)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         apiKey.isSaveEnabled = false
         apiKey.setText(shared.stashApiKey)

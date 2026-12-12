@@ -18,11 +18,11 @@ Use the **Repeat current video** button (repeat arrows with a **1**) to toggle l
 
 ## Multiple players
 
-The remote opens on **Player 1**. Select **+** and choose a blue **Default Player** for video and playlist URLs, a brown **Stash DLNA Player** for UPnP browsing or an amber **Stash API Player** for full Stash links over GraphQL. Existing Stash tabs retain their settings and history as Stash DLNA players. Each player has its own playback, playlist sorting, repeat, visibility, volume, position, size, and zoom controls. Switching tabs keeps every other player running and preserves unfinished URL input. New players start with default settings; position their windows separately to see them together.
+The remote opens on **Player 1**. Select **+** and choose a blue **Default Player** for video and playlist URLs, a brown **Stash DLNA Player** for UPnP browsing or an amber **Stash URL Player** for full Stash links over GraphQL. Existing Stash tabs retain their settings and history as Stash DLNA players. Each player has its own playback, playlist sorting, repeat, visibility, volume, position, size, and zoom controls. Switching tabs keeps every other player running and preserves unfinished URL input. New players start with default settings; position their windows separately to see them together.
 
 Recent URLs and their display names are shared among players of the same type. Favourites remain shared across all types.
 
-On Google TV, open **Setting** and find **Import recent URLs**. Choose **Migrate recent URLs to Stash API Player**, **Migrate recent URLs to Stash DLNA Player** or **Migrate recent URLs to Default Player**. Each button copies the original list into that type without filtering links. Newer entries stay first, duplicates appear once, and existing display names take priority. You can import into multiple types.
+On Google TV, open **Setting** and find **Import recent URLs**. Choose **Migrate recent URLs to Stash URL Player**, **Migrate recent URLs to Stash DLNA Player** or **Migrate recent URLs to Default Player**. Each button copies the original list into that type without filtering links. Newer entries stay first, duplicates appear once, and existing display names take priority. You can import into multiple types.
 
 The debug checkbox below the player controls applies to all players. Player settings and the player list survive a service restart, but videos must be started again. On the TV’s **Setting** screen, enter the DLNA **Server address** (IP or hostname only) and **Port** separately. Select **Save DLNA server** to apply them to all Stash DLNA players. Choose a player only for its buffer threshold and use **Save player buffer**. Restart the service to apply buffer changes.
 

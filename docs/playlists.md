@@ -4,9 +4,9 @@ For installation-specific endpoints, sample IDs, and read-only queries, see the 
 
 Use **Default Player** for video and M3U/M3U8 URLs. Use **Stash DLNA Player** for Stash pages and DLNA `upnp://` URLs. Paste the URL and press **Play**. DLNA folders include all nested videos in server order. Videos play in order and stop after the last item. **Previous** and **Next** change items; the controller shows the current title and item number. Hosted playlists support relative URLs and optional `#EXTINF` titles. HLS manifests remain a single stream. Playlist text uses UTF-8.
 
-## Stash API Player
+## Stash URL Player
 
-Select **+** and choose **Stash API Player**. Paste a full Stash scene or collection URL such as `https://stash.example/performers/7/scenes?sortby=date` and press **Play**. The player queries `/graphql` on the same scheme, host and port. It requests scenes in pages, honors `sortby` and `sortdir`, and plays the stream URLs returned by Stash. Each play fetches a fresh list.
+Select **+** and choose **Stash URL Player**. Paste a full Stash scene or collection URL such as `https://stash.example/performers/7/scenes?sortby=date` and press **Play**. The player queries `/graphql` on the same scheme, host and port. It requests scenes in pages, honors `sortby` and `sortdir`, and plays the stream URLs returned by Stash. Each play fetches a fresh list.
 
 For an open server leave **Setting → Stash API → API key** blank. For authentication, save the key on the TV. Only use trusted remotes and trusted Stash URLs because the configured key is sent to the origin in the submitted URL.
 

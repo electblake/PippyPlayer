@@ -607,7 +607,7 @@ test('remote skips and scrubs without polling interrupting a drag',async({page})
 test('adding players selects their source, color and shared history by type',async({page})=>{
     const state={players:[],debugEnabled:false,histories:{
         DEFAULT:{recentUrls:['https://media.test/a'],recentUrlNames:{}},
-        STASH_API:{recentUrls:[],recentUrlNames:{}},
+        STASH_API:{recentUrls:['https://stash.example/scenes/9'],recentUrlNames:{}},
         STASH_DLNA:{recentUrls:['scenes/7'],recentUrlNames:{'scenes/7':'Scene seven'}}
     }};
     await page.route('http://pippy.test/**',async route=>{
@@ -646,8 +646,10 @@ test('adding players selects their source, color and shared history by type',asy
     await expect(page.locator('#player-1-recentUrls .recent-select')).toHaveText('https://media.test/a');
     await expect(page.locator('#player-1-url')).toHaveAccessibleName('Video URL');
     await page.locator('#addPlayer').click();
-    await page.getByRole('dialog').getByText('Stash API Player').click();
-    await expect(page.locator('#player-4-url')).toHaveAccessibleName('Stash API URL');
-    await expect(page.locator('#player-4-recentCount')).toHaveText('(0)');
+    await page.getByRole('dialog').getByText('Stash URL Player').click();
+    await expect(page.locator('#player-4-url')).toHaveAccessibleName('Stash URL');
+    await expect(page.locator('#player-panel-4 .player-kind')).toHaveText('Stash URL Player');
+    await page.locator('#player-4-recentSources summary').click();
+    await expect(page.locator('#player-4-recentUrls .recent-select')).toHaveText('https://stash.example/scenes/9');
     await expect(page.locator('#player-selector-4')).toHaveCSS('background-color','rgb(140, 74, 21)');
 });

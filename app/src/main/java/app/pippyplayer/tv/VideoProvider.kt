@@ -9,7 +9,7 @@ internal data class LoadedPlaylist(val entries: List<PlaylistEntry>, val cacheab
 enum class PlayerType(val label: String, internal val provider: VideoProvider) {
     DEFAULT("Default Player", DefaultVideoProvider),
     STASH_DLNA("Stash DLNA Player", StashDlnaVideoProvider),
-    STASH_API("Stash API Player", StashApiVideoProvider)
+    STASH_API("Stash URL Player", StashApiVideoProvider)
 }
 
 internal interface VideoProvider {

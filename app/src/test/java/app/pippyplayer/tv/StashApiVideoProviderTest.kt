@@ -47,7 +47,15 @@ class StashApiVideoProviderTest {
             assertEquals("INCLUDES", criterion.getString("modifier"))
             assertEquals("7", criterion.getJSONArray("value").getString(0))
         }
-        val scenes = PlaylistCache(context, PlayerType.STASH_API).load("$origin/scenes/9", "", 24)
+        context.getSharedPreferences("player_1", Application.MODE_PRIVATE).edit()
+            .putString("type", "STASH_API").commit()
+        context.getSharedPreferences("playback", Application.MODE_PRIVATE).edit()
+            .putString("recentUrls.STASH_API", """["$origin/scenes/9"]""").commit()
+        val settings = PlaybackSettings(context)
+        val type = settings.player("1").type
+        assertEquals("Stash URL Player", type.label)
+        val savedUrl = settings.history(type).recentUrls.single()
+        val scenes = PlaylistCache(context, type).load(savedUrl, "", 24)
         server.stop(0)
         assertEquals(1, scenes.size)
         assertNull(requests.last().first)
