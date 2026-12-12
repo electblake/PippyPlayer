@@ -50,3 +50,6 @@ Desktop.ini
 
 # Local browser test dependency
 /node_modules/
+.agents/references
+!.agents\references\youtube\2026-12-11\SOURCE_URLS.md
+!.agents\references\youtube\2026-12-11\REPOSITORIES.md
