@@ -2,6 +2,10 @@
 
 - Before working in this repository, check repository-local agent instructions and project-local skills first. Prefer `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, and `.agents/skills` in this project over user-home or global defaults.
 
+## Issue tracking
+
+- Always use the PippyPlayer project in Linear for issues. Do not use GitHub Issues.
+
 ## Required project skill naming
 
 - Project-local skills inherit their scope from the repository. Whenever creating or updating one, omit the project name (including PippyPlayer in any capitalization) from its folder, handle, frontmatter name and description, Markdown title, and UI metadata. Apply this rule from the first scaffold, overriding generator defaults.
