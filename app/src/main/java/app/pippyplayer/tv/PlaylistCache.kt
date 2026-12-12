@@ -26,7 +26,8 @@ internal class PlaylistCache(
 
     suspend fun load(url: String, server: String, hours: Int): List<PlaylistEntry> {
         val resolved = type.provider.resolveUrl(url, server)
-        val key = MessageDigest.getInstance("SHA-256").digest((type.name + ":sceneId:" + resolved).toByteArray(Charsets.UTF_8))
+        val namespace = if (type == PlayerType.STASH_DLNA) "STASH_DLNA_V2" else type.name
+        val key = MessageDigest.getInstance("SHA-256").digest(("$namespace:$resolved").toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
         val file = File(directory, "$key.json")
         return sources[(file.absolutePath.hashCode() and Int.MAX_VALUE) % sources.size].withLock {

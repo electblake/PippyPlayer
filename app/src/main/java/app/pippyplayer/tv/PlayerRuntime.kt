@@ -211,8 +211,12 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         player.repeatMode = if (settings.repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         setDebugEnabled(PlayerState.debugEnabled)
     }
-    lateinit var ratingServer: String
-        private set
+    private lateinit var ratingServer: String
+
+    fun activeScene(revision: Long, sceneId: String): Pair<String, String> {
+        val entry = queue.current.takeIf { sourceRequest.revision == revision && it.sceneId == sceneId }!!
+        return ratingServer to entry.sceneId!!
+    }
 
     fun snapshot(): JSONObject =
         JSONObject().put("id", id).put("type", type.name).put("name", settings.name).put("url", settings.lastPlayedUrl).put("size", size)

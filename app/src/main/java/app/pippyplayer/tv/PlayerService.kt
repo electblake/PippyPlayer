@@ -156,7 +156,7 @@ class PlayerService : Service() {
                         val fields = call.receiveParameters()
                         val (server, sceneId) = withContext(Dispatchers.Main) {
                             val player = players.getValue(call.parameters["playerId"]!!)
-                            player.ratingServer to listOfNotNull(player.queue.current.sceneId).single { it == fields["sceneId"] }
+                            player.activeScene(fields["sourceRevision"]!!.toLong(), fields["sceneId"]!!)
                         }
                         val scene = withContext(Dispatchers.IO) {
                             StashApiVideoProvider.rating(server, shared.stashApiKey, sceneId, fields["stars"]?.toInt())

@@ -262,11 +262,14 @@ function mountStashSearch(form,source,config,play){
         clear.onclick=()=>changeFilter(undefined);
         filterPicker.results.after(clear);
     }
-    function changeFilter(item){
+    function showFilter(item){
         saved=item;
         filterPicker.select(item);
         clear.hidden=!item;
         if(item)clear.textContent='Clear filter: '+item.name;
+    }
+    function changeFilter(item){
+        showFilter(item);
         override='';
         reflectOrientation(item);
         if(selected)playSelection();
@@ -289,17 +292,15 @@ function mountStashSearch(form,source,config,play){
         const item={id:decodeURIComponent(id),name};
         primary.select(item);
         selected=item;
-        override=params.get('orientation')||'';
         const filterId=params.get('savedFilter');
-        if(config.collection){
-            saved=filterId?await filterPicker.find(filterId):undefined;
-            filterPicker.select(saved);
-            clear.hidden=!saved;
-            if(saved)clear.textContent='Clear filter: '+saved.name;
-        }
+        const filter=config.collection?(filterId?await filterPicker.find(filterId):undefined):await primary.find(item.id);
+        if(selected!==item)return;
+        if(config.collection)showFilter(filter);
+        else selected=filter;
+        override=params.get('orientation')||'';
         if(override)orientation.value=override;
-        else reflectOrientation(config.collection?saved:await primary.find(item.id));
-        if(selected===item)playSelection();
+        else reflectOrientation(filter);
+        playSelection();
     };
 }
 function mountPicker(anchor,label,config,optional,onSelect,onEdit){
@@ -614,7 +615,7 @@ function displayRating(value,busy){
 }
 async function rate(value){
     const key=ratingKey;
-    const body=new URLSearchParams({sceneId});
+    const body=new URLSearchParams({sceneId,sourceRevision});
     if(value!==undefined)body.set('stars',value);
     for(const star of stars)star.disabled=true;
     const response=await sharedRequest('/players/'+initial.id+'/rating',{method:'POST',body},errorView);
@@ -796,9 +797,8 @@ if(!urlDirty&&document.activeElement!==urlInput){urlInput.value=s.url;}
 labels();
 updateRecentUrls(s.recentUrls,s.recentUrlNames);
 if(stash){
-    const key=JSON.stringify([s.sourceRevision,s.sourceLoading,s.sceneId]);
-    if(key!==ratingKey){
-        ratingKey=key;
+    if(ratingKey?.revision!==s.sourceRevision||ratingKey?.loading!==s.sourceLoading||sceneId!==s.sceneId){
+        ratingKey={revision:s.sourceRevision,loading:s.sourceLoading};
         sceneId=s.sceneId;
         displayRating(0,true);
         if(sceneId&&!s.sourceLoading)rate();
