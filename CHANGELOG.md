@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-12
+
+### Added
+
+- Added optional saved scene filters to Stash Tag and Performer players. Choose a filter before or after selecting a tag or performer, or clear it to restore the full selection.
+- Added Portrait and Landscape choices to the mobile Stash Scenes, Tag and Performer players. Changes apply to playback without editing the saved filter.
+- Added **Test Connection** beside Save in Stash API settings. Test the URL and optional API key before saving.
+
+### Changed
+
+- Replaced Favourites in Stash players with five stars that read and update the playing scene's rating on Stash. For DLNA playback, configure the matching Stash API server in Settings.
+
 ## [0.24.1] - 2026-12-12
 
 ### Fixed
