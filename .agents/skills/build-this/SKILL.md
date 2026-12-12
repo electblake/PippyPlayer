@@ -1,9 +1,9 @@
 ---
 name: build-this
-description: Build PippyPlayer's Android debug APK with its bundled web remote, run unit tests and lint, and fix project build or compilation failures. Use for local PippyPlayer builds and build troubleshooting.
+description: Build the Android debug APK with its bundled web remote, run unit tests and lint, and fix project build or compilation failures. Use for local builds and build troubleshooting.
 ---
 
-# Build PippyPlayer
+# Build This
 
 Run from the repository root on Windows with PowerShell 7.4+, JDK 21 and the Android SDK described in [DEPLOY.md](../../../DEPLOY.md).
 

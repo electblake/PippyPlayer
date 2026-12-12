@@ -1,0 +1,3 @@
+interface:
+  display_name: "Test This"
+  short_description: "Run Android, remote and playback regression checks"

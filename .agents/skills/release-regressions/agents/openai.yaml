@@ -1,0 +1,3 @@
+interface:
+  display_name: "Release Regressions"
+  short_description: "Verify releases and resolve playback regressions"

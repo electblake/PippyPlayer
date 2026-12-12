@@ -1,6 +1,6 @@
 ---
 name: start-this
-description: Launch PippyPlayer on the local Android TV emulator and open its live remote in the visible Codex in-app browser. Use for running the app, reopening the remote, or testing the TV and remote together.
+description: Launch the app on the local Android TV emulator and open its live remote in the visible Codex in-app browser. Use for running the app, reopening the remote, or testing the TV and remote together.
 ---
 
 # Start This

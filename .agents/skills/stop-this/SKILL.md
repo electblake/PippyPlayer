@@ -1,6 +1,6 @@
 ---
 name: stop-this
-description: Close the live remote, stop PippyPlayer and shut down the selected StashTV Android emulator, including reused instances. Use to end a local test session.
+description: Close the live remote, stop the app and shut down the selected StashTV Android emulator, including reused instances. Use to end a local test session.
 ---
 
 # Stop This

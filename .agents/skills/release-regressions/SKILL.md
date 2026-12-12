@@ -1,9 +1,9 @@
 ---
-name: pippyplayer-release-regressions
-description: Verify PippyPlayer releases and published playback regressions. Use when preparing or publishing a PippyPlayer release, after publication, or when investigating a regression in a released APK. Fix confirmed regressions and publish a verified patch in the same task.
+name: release-regressions
+description: Verify releases and published playback regressions. Use when preparing or publishing a release, after publication, or when investigating a regression in a released APK. Fix confirmed regressions and publish a verified patch in the same task.
 ---
 
-# PippyPlayer release regressions
+# Release Regressions
 
 Run from the PippyPlayer repository. Follow [AGENTS.md](../../../AGENTS.md) for GitHub release operations and [DEPLOY.md](../../../DEPLOY.md) for packaging, signing, and upgrade testing.
 
