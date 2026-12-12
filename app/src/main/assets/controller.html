@@ -122,7 +122,7 @@ function selectPlayer(id,focus=false){
     }
 }
 const stashSearch={
-    STASH_SCENES:{path:'/stash/scene-filters',label:'Saved scene filter',placeholder:'Type part of a filter name'},
+    STASH_SCENES:{path:'/stash/scene-filters',label:'Saved scene filter',placeholder:'Browse filters or type part of a name'},
     STASH_PERFORMER:{path:'/stash/performers',label:'Performer name',placeholder:'Type part of a performer name',collection:true},
     STASH_TAG:{path:'/stash/tags',label:'Tag name',placeholder:'Type part of a tag name',collection:true}
 };
@@ -158,9 +158,9 @@ function mountStashSearch(form,source,config,play){
     }
     let revision=0;
     function dismiss(){
+        search.focus();
         revision++;
         results.replaceChildren();
-        search.focus();
     }
     results.onkeydown=event=>{
         if(event.key==='Escape')dismiss();
@@ -176,14 +176,18 @@ function mountStashSearch(form,source,config,play){
         if(event.key==='Escape')dismiss();
     };
     let choices,timer;
-    search.oninput=async()=>{
+    search.onfocus=()=>{
+        if(!config.collection&&!search.value.trim()&&!results.hasChildNodes())updateResults();
+    };
+    search.oninput=updateResults;
+    async function updateResults(){
         const current=++revision;
         selected=undefined;
         clearTimeout(timer);
         results.replaceChildren();
         const query=search.value.trim();
-        if(!query){choices=undefined;return;}
         if(config.collection){
+            if(!query)return;
             timer=setTimeout(async()=>{
                 if(current!==revision)return;
                 const response=await sharedRequest(config.path+'?'+new URLSearchParams({name:query}));
@@ -194,7 +198,7 @@ function mountStashSearch(form,source,config,play){
             const lower=query.toLowerCase();
             render(current,(await choices).filter(item=>item.name.toLowerCase().includes(lower)));
         }
-    };
+    }
     function render(current,matches){
         if(current!==revision)return;
         results.replaceChildren(...matches.map(item=>{

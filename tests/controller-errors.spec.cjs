@@ -103,6 +103,40 @@ for(const kind of ['Performer','Tag']){
     });
 }
 
+test('saved scene filters scroll to the last selection without typing',async({page})=>{
+    const filters=Array.from({length:60},(_,i)=>({id:String(i+1),name:'Filter '+(i+1)}));
+    const state={players:[{...player('1'),type:'STASH_SCENES'}],histories:{STASH_SCENES:{recentUrls:[],recentUrlNames:{}}}};
+    const plays=[];
+    await page.route('http://pippy.test/**',async route=>{
+        const request=route.request(),url=new URL(request.url());
+        if(url.pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
+        if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
+        if(url.pathname==='/session/stash/scene-filters')return route.fulfill({json:filters});
+        if(url.pathname==='/session/players/1/source'){
+            const body=new URLSearchParams(request.postData());
+            plays.push([body.get('url'),body.get('selectionName')]);
+        }
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    const search=page.getByLabel('Saved scene filter'),buttons=page.locator('.suggestions button');
+    await search.focus();
+    await expect(buttons).toHaveCount(filters.length);
+    await search.press('ArrowDown');
+    await page.keyboard.press('Escape');
+    await expect(search).toBeFocused();
+    await expect(buttons).toHaveCount(0);
+    await search.blur();
+    await search.focus();
+    await expect(buttons.last()).not.toBeInViewport();
+    await buttons.last().scrollIntoViewIfNeeded();
+    await expect(buttons.last()).toBeInViewport();
+    await buttons.last().click();
+    await expect.poll(()=>plays.slice()).toEqual([['60','Filter 60']]);
+    await expect(search).toHaveValue('Filter 60');
+    await expect(buttons).toHaveCount(0);
+});
+
 test('saved scene search matches partial names and submits only the selected ID',async({page})=>{
     const state={players:[{...player('1'),type:'STASH_SCENES'}],histories:{STASH_SCENES:{recentUrls:[],recentUrlNames:{}}},debugEnabled:false};
     let source,reads=0;
@@ -122,6 +156,9 @@ test('saved scene search matches partial names and submits only the selected ID'
     await expect(page.locator('.suggestions button')).toHaveText(['Sample A','Sample B']);
     await expect.poll(()=>reads).toBeGreaterThan(1);
     await expect(search).toHaveValue('MpL');
+    await search.clear();
+    await expect(page.locator('.suggestions button')).toHaveText(['Other','Sample A','Sample B']);
+    await search.fill('MpL');
     await search.press('Enter');
     expect(source).toBeUndefined();
     await search.press('ArrowDown');

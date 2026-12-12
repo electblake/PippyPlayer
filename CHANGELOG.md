@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Updated Stash Scenes Player to show all saved scene filters when the empty search field gains focus or the search text is cleared.
 - Renamed Stash API Player to Stash URL Player. Existing settings and recent URLs are preserved.
 - Automated local Android TV startup and shutdown with PowerShell scripts for `$start-this` and `$stop-this`. Saved session details without the remote token so shutdown can skip screen and process discovery.
 
