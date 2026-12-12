@@ -245,7 +245,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         else shared.addFavourite(entry)
     }
 
-    suspend fun loadSource(url: String, requestId: String, favouriteUri: String? = null) {
+    suspend fun loadSource(url: String, requestId: String, favouriteUri: String? = null, selectionName: String? = null) {
         DiagnosticLog.write(this, "player=$id SOURCE begin request=$requestId")
         playWhenLoaded = true
         showWhenLoaded = true
@@ -255,7 +255,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             if (favouriteUri != null) queue.select(queue.entries.indexOfFirst { it.uri == favouriteUri })
             loadQueue()
             settings.lastPlayedUrl = url
-            if (url != "favourites:" && !type.usesStashServer) history.recordPlayedUrl(url)
+            if (url != "favourites:") {
+                if (type.usesStashServer) history.recordSelection(url, selectionName!!)
+                else history.recordPlayedUrl(url)
+            }
             DiagnosticLog.write(this, "player=$id SOURCE loaded count=${queue.count}")
         }
     }

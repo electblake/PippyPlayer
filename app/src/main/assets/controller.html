@@ -128,7 +128,6 @@ const stashSearch={
 };
 function mountStashSearch(form,source,config,play){
     source.type='hidden';
-    form.querySelector('[data-control="recentSources"]').hidden=true;
     form.querySelector('.primary').hidden=true;
     const search=document.createElement('input');
     search.type='search';search.className='stash-search';search.autocomplete='off';search.placeholder=config.placeholder;
@@ -138,10 +137,11 @@ function mountStashSearch(form,source,config,play){
     const results=document.createElement('div');
     results.className='suggestions';results.setAttribute('aria-live','polite');
     source.after(search,results);
-    let selectedId,field,direction;
+    let selected,field,direction;
     function playSelection(){
+        if(!config.collection)return play(selected.id,selected.name);
         const sort=new URLSearchParams({sortby:field.value,sortdir:direction.value});
-        play(encodeURIComponent(selectedId)+'?'+sort);
+        play(encodeURIComponent(selected.id)+'?'+sort,selected.name);
     }
     if(config.collection){
         const order=document.createElement('div');
@@ -154,7 +154,7 @@ function mountStashSearch(form,source,config,play){
         <label>Direction<select><option value="desc">Descending</option><option value="asc">Ascending</option></select></label>`;
         label.before(order);
         [field,direction]=order.querySelectorAll('select');
-        order.onchange=()=>{if(selectedId!==undefined)playSelection();};
+        order.onchange=()=>{if(selected)playSelection();};
     }
     let revision=0;
     function dismiss(){
@@ -178,7 +178,7 @@ function mountStashSearch(form,source,config,play){
     let choices,timer;
     search.oninput=async()=>{
         const current=++revision;
-        selectedId=undefined;
+        selected=undefined;
         clearTimeout(timer);
         results.replaceChildren();
         const query=search.value.trim();
@@ -200,18 +200,28 @@ function mountStashSearch(form,source,config,play){
         results.replaceChildren(...matches.map(item=>{
             const button=document.createElement('button');
             button.type='button';button.textContent=item.name;
-            button.onclick=()=>{
-                search.value=item.name;
-                results.replaceChildren();
-                choices=undefined;
-                selectedId=item.id;
-                if(config.collection)playSelection();
-                else play(selectedId);
-            };
+            button.onclick=()=>select(item);
             return button;
         }));
         if(!matches.length)results.textContent='No matches';
     }
+    function select(item){
+        revision++;
+        clearTimeout(timer);
+        results.replaceChildren();
+        choices=undefined;
+        selected=item;
+        search.value=item.name;
+        playSelection();
+    }
+    return (source,name)=>{
+        if(!config.collection)return select({id:source,name});
+        const [id,query]=source.split('?');
+        const sort=new URLSearchParams(query);
+        field.value=sort.get('sortby');
+        direction.value=sort.get('sortdir');
+        select({id:decodeURIComponent(id),name});
+    };
 }
 function mountPlayer(initial){
     const panel=document.querySelector('#playerTemplate').content.firstElementChild.cloneNode(true);
@@ -302,39 +312,44 @@ async function request(action,body,signal){
 }
 const urlInput=panel.querySelector('[data-control="url"]');
 urlInput.oninput=()=>{urlDirty=true;};
-if(stashSearch[initial.type]){
-    mountStashSearch(form,urlInput,stashSearch[initial.type],id=>{
-        urlInput.value=id;urlDirty=true;form.requestSubmit();
-    });
-}
 const recentSources=panel.querySelector('[data-control="recentSources"]');
 const historySearch=panel.querySelector('[data-control="historySearch"]');
 const recentList=panel.querySelector('[data-control="recentUrls"]');
+let replaySelection,selectionName;
+function submitSource(url,name){
+    selectionName=name;
+    urlInput.value=url;urlDirty=true;form.requestSubmit();
+}
+if(stashSearch[initial.type]){
+    replaySelection=mountStashSearch(form,urlInput,stashSearch[initial.type],submitSource);
+    recentSources.querySelector('summary').firstChild.textContent='Recent selections ';
+    recentSources.querySelector('p').textContent='Select a name to play it immediately. Most recent first.';
+    recentSources.querySelector('label').textContent='Search recent selections';
+    historySearch.placeholder='Search by name';
+    recentList.setAttribute('aria-label','Recent selections');
+}
 let recentUrls=[];
 let recentUrlNames={};
+if(replaySelection)renderRecentUrls();
 function recentName(url){return Object.hasOwn(recentUrlNames,url)?recentUrlNames[url]:url;}
 function renderRecentUrls(){
     const query=historySearch.value.toLowerCase();
-    const matches=recentUrls.filter(url=>url.toLowerCase().includes(query)||recentName(url).toLowerCase().includes(query));
+    const matches=recentUrls.filter(url=>recentName(url).toLowerCase().includes(query)||(!replaySelection&&url.toLowerCase().includes(query)));
     recentList.replaceChildren(...matches.map(url=>{
         const item=document.createElement('li');
         const button=document.createElement('button');
         button.type='button';button.className='recent-select';button.textContent=recentName(url);button.title=url;
-        button.onclick=()=>{urlInput.value=url;urlDirty=true;recentSources.open=false;form.requestSubmit();};
-        const edit=document.createElement('button');
-        edit.type='button';edit.className='recent-edit';
-        edit.title='Edit name';edit.setAttribute('aria-label','Edit name for '+recentName(url));
-        edit.innerHTML=pencilIcon;
-        edit.onclick=async()=>{
-            const name=window.prompt('Display name (leave blank to use the URL)',Object.hasOwn(recentUrlNames,url)?recentUrlNames[url]:'');
-            if(name===null)return;
-            const body=new URLSearchParams({url,name:name.trim()});
-            await sharedRequest('/players/'+initial.id+'/recent-url-name',{method:'POST',body});
-            refresh(await readState());
+        button.onclick=()=>{
+            recentSources.open=false;
+            if(replaySelection)replaySelection(url,recentName(url));
+            else submitSource(url);
         };
+        item.append(button);
+        if(!replaySelection)item.append(editRecentUrl(url));
         const remove=document.createElement('button');
         remove.type='button';remove.className='recent-delete';
-        remove.title='Delete URL';remove.setAttribute('aria-label','Delete '+recentName(url)+' from recent URLs');
+        remove.title=replaySelection?'Delete selection':'Delete URL';
+        remove.setAttribute('aria-label','Delete '+recentName(url)+' from '+(replaySelection?'recent selections':'recent URLs'));
         remove.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>';
         remove.onclick=async()=>{
             const index=matches.indexOf(url);
@@ -344,15 +359,30 @@ function renderRecentUrls(){
             if(remaining.length)remaining[Math.min(index,remaining.length-1)].focus();
             else historySearch.focus();
         };
-        item.append(button,edit,remove);return item;
+        item.append(remove);return item;
     }));
     const empty=panel.querySelector('[data-control="historyEmpty"]');
     empty.hidden=matches.length>0;
-    empty.textContent=recentUrls.length?'No matching URLs.':'URLs you play will appear here.';
+    if(replaySelection)empty.textContent=recentUrls.length?'No matching selections.':'Selections you play will appear here.';
+    else empty.textContent=recentUrls.length?'No matching URLs.':'URLs you play will appear here.';
+}
+function editRecentUrl(url){
+    const edit=document.createElement('button');
+    edit.type='button';edit.className='recent-edit';
+    edit.title='Edit name';edit.setAttribute('aria-label','Edit name for '+recentName(url));
+    edit.innerHTML=pencilIcon;
+    edit.onclick=async()=>{
+        const name=window.prompt('Display name (leave blank to use the URL)',Object.hasOwn(recentUrlNames,url)?recentUrlNames[url]:'');
+        if(name===null)return;
+        const body=new URLSearchParams({url,name:name.trim()});
+        await sharedRequest('/players/'+initial.id+'/recent-url-name',{method:'POST',body});
+        refresh(await readState());
+    };
+    return edit;
 }
 historySearch.oninput=renderRecentUrls;
 historySearch.onkeydown=event=>{if(event.key==='Enter')event.preventDefault();};
-recentSources.ontoggle=()=>{if(recentSources.open){historySearch.value='';renderRecentUrls();}};
+recentSources.ontoggle=()=>{if(!recentSources.open){historySearch.value='';renderRecentUrls();}};
 function updateRecentUrls(urls,names){
     if(JSON.stringify(urls)===JSON.stringify(recentUrls)&&JSON.stringify(names)===JSON.stringify(recentUrlNames))return;
     recentUrls=urls;recentUrlNames=names;
@@ -438,6 +468,7 @@ form.onsubmit=async event=>{
     cancelLocalSource();
     const requestId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
     const body=new URLSearchParams({url,requestId});
+    if(replaySelection&&url!=='favourites:')body.set('selectionName',selectionName);
     if(favouriteUri!==undefined){body.set('favouriteUri',favouriteUri);favouriteUri=undefined;}
     activeSourceId=requestId;activeSourceUrl=url;sourceAccepted=false;submittedRevision=sourceRevision;
     const abort=new AbortController();sourceAbort=abort;

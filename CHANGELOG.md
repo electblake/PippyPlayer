@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added searchable recent selections shared across players of the same Stash type. Tags and performers remember the chosen scene order, and saved scene filters replay with their current settings.
 - Added Stash Scenes Player to search saved scene filters by name and play matching scenes in the saved order.
 - Added Stash Performer Player and Stash Tag Player to search by partial name and play scenes in the chosen sort order.
 

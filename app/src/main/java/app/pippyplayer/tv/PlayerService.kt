@@ -135,7 +135,9 @@ class PlayerService : Service() {
                         val fields = call.receiveParameters()
                         val url = fields.getAll("url")!!.single()
                         withContext(Dispatchers.Main) {
-                            players.getValue(call.parameters["playerId"]!!).loadSource(url, fields.getAll("requestId")!!.single(), fields["favouriteUri"])
+                            players.getValue(call.parameters["playerId"]!!).loadSource(
+                                url, fields.getAll("requestId")!!.single(), fields["favouriteUri"], fields["selectionName"]
+                            )
                         }
                         call.respondText("OK")
                     }

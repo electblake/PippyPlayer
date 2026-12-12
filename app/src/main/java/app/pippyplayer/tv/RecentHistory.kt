@@ -39,6 +39,19 @@ class RecentHistory internal constructor(private val shared: SharedPreferences, 
         shared.edit { putString(urlsKey, JSONArray(urls).toString()) }
     }
 
+    fun recordSelection(source: String, name: String) {
+        // Collection sources carry sort options after the ID.
+        val id = source.substringBefore('?')
+        val (previous, others) = recentUrls.partition { it.substringBefore('?') == id }
+        val names = recentUrlNames
+        previous.forEach { names.remove(it) }
+        names.put(source, name)
+        shared.edit {
+            putString(urlsKey, JSONArray(listOf(source) + others).toString())
+            putString(namesKey, names.toString())
+        }
+    }
+
     fun importLegacy() {
         val legacy = JSONArray(shared.getString("recentUrls", "[]")!!)
         val legacyNames = JSONObject(shared.getString("recentUrlNames", "{}")!!)

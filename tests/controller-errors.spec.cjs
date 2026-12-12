@@ -8,6 +8,49 @@ let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
 const player=id=>({type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,volume:50,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',debugText:''});
 
+for(const type of ['STASH_TAG','STASH_PERFORMER','STASH_SCENES']){
+    test(type+' searches, replays and removes recent selections across tabs',async({page})=>{
+        const source=type==='STASH_SCENES'?'42':'42?sortby=title&sortdir=asc';
+        const history={recentUrls:[source],recentUrlNames:{[source]:'Sample & Co'}};
+        const state={players:['1','2'].map(id=>({...player(id),type})),histories:{[type]:history}};
+        const searches=[],plays=[];
+        await page.route('http://pippy.test/**',async route=>{
+            const request=route.request(),url=new URL(request.url());
+            if(url.pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
+            if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
+            if(url.pathname.startsWith('/session/stash/'))searches.push(url.pathname);
+            const body=new URLSearchParams(request.postData());
+            if(url.pathname==='/session/players/1/source')plays.push([body.get('url'),body.get('selectionName')]);
+            if(url.pathname==='/session/players/2/recent-url-delete'){
+                history.recentUrls=history.recentUrls.filter(value=>value!==body.get('url'));
+                delete history.recentUrlNames[body.get('url')];
+            }
+            return route.fulfill({body:'OK'});
+        });
+        await page.goto('http://pippy.test/session');
+        const panel=page.getByRole('tabpanel');
+        await panel.getByText('Recent selections (1)').click();
+        const search=panel.getByLabel('Search recent selections');
+        await search.fill('missing');
+        await expect(panel.getByText('No matching selections.')).toBeVisible();
+        await search.fill('PLE');
+        await panel.getByRole('button',{name:'Sample & Co',exact:true}).click();
+        await expect.poll(()=>plays.slice()).toEqual([[source,'Sample & Co']]);
+        await expect(panel.locator('.stash-search')).toHaveValue('Sample & Co');
+        if(type!=='STASH_SCENES'){
+            await expect(panel.getByLabel('Sort scenes by')).toHaveValue('title');
+            await expect(panel.getByRole('combobox',{name:'Direction'})).toHaveValue('asc');
+        }
+        await page.locator('#player-selector-2').click();
+        await panel.getByText('Recent selections (1)').click();
+        await panel.getByRole('button',{name:'Delete Sample & Co from recent selections'}).click();
+        await expect(panel.getByText('Recent selections (0)')).toBeVisible();
+        await page.locator('#player-selector-1').click();
+        await expect(panel.getByText('Recent selections (0)')).toBeVisible();
+        expect(searches).toEqual([]);
+    });
+}
+
 for(const kind of ['Performer','Tag']){
     test('Stash '+kind+' searches partial names and reorders the selected record',async({page})=>{
         await page.setViewportSize({width:390,height:844});

@@ -6,6 +6,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import org.json.JSONObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -23,6 +26,64 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerRuntimeTest {
+    @Test fun recentSelectionsReplayFreshScenesAcrossPlayersOfOnlyTheSameType() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val requests = java.util.concurrent.CopyOnWriteArrayList<JSONObject>()
+        var definitions = 0
+        server.createContext("/graphql") { exchange ->
+            val body = JSONObject(exchange.requestBody.bufferedReader().use { it.readText() })
+            val variables = body.getJSONObject("variables")
+            requests.add(variables)
+            val data = if ("findSavedFilter(" in body.getString("query")) {
+                val direction = if (++definitions == 1) "DESC" else "ASC"
+                """{"findSavedFilter":{"find_filter":{"sort":"title","direction":"$direction"}}}"""
+            } else {
+                val ascending = variables.getJSONObject("filter").getString("direction") == "ASC"
+                val titles = if (ascending) listOf("A", "B") else listOf("B", "A")
+                val scenes = titles.joinToString { """{"title":"$it","paths":{"stream":"/$it.mp4"},"files":[]}""" }
+                """{"findScenes":{"count":2,"scenes":[$scenes]}}"""
+            }
+            val bytes = """{"data":$data}""".toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val shared = PlaybackSettings(context)
+        shared.stashServer = "http://127.0.0.1:${server.address.port}"
+        for (type in listOf(PlayerType.STASH_TAG, PlayerType.STASH_PERFORMER, PlayerType.STASH_SCENES)) {
+            val first = PlayerRuntime(context, shared.addPlayer(type), shared, resources)
+            val secondId = shared.addPlayer(type)
+            val saved = type == PlayerType.STASH_SCENES
+            val source = if (saved) "42" else "42?sortby=title&sortdir=asc"
+            if (!saved) first.loadSource("42?sortby=date&sortdir=desc", "old", selectionName = "Old")
+            first.loadSource(source, "first", selectionName = "Sample")
+            assertEquals(if (saved) listOf("B", "A") else listOf("A", "B"), first.queue.entries.map { it.title })
+            first.history.recordSelection(source.replace("42", "43"), "Other")
+            val second = PlayerRuntime(context, secondId, PlaybackSettings(context), resources)
+            assertEquals(listOf(source.replace("42", "43"), source), second.history.recentUrls)
+            assertEquals(2, second.history.recentUrlNames.length())
+            val recent = second.history.recentUrls.last()
+            requests.clear()
+            second.loadSource(recent, "replay", selectionName = second.history.recentUrlNames.getString(recent))
+            assertEquals(listOf("A", "B"), second.queue.entries.map { it.title })
+            assertEquals("title", requests.last().getJSONObject("filter").getString("sort"))
+            if (saved) assertEquals("42", requests.first().getString("id"))
+            else {
+                val field = (type.provider as StashCollection).field
+                assertEquals("42", requests.single().getJSONObject("criteria").getJSONObject(field).getJSONArray("value").getString(0))
+            }
+            assertEquals(listOf(source, source.replace("42", "43")), first.history.recentUrls)
+            assertEquals("Sample", first.history.recentUrlNames.getString(source))
+            second.history.removeRecentUrl(source)
+            assertEquals(listOf(source.replace("42", "43")), first.history.recentUrls)
+            assertFalse(PlaybackSettings(context).history(type).recentUrlNames.has(source))
+            first.release()
+            second.release()
+        }
+        assertTrue(shared.history(PlayerType.DEFAULT).recentUrls.isEmpty())
+        server.stop(0)
+    }
+
     @Test fun favouritesPersistCurrentEntriesAcrossPlayersAndRetainMetadataAndSorting() = runBlocking {
         val shared = PlaybackSettings(context)
         val secondId = shared.addPlayer()

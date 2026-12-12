@@ -22,6 +22,12 @@ Use the same TV server URL and API key as Stash Scenes Player. Select **+ → St
 
 **Sort scenes by** and **Direction** control the order Stash returns. The default is newest scene date first. Changing either option after selection reloads that selection. Leave playlist **Sorting** on **Default** to keep the server order.
 
+## Recent selections
+
+Open **Recent selections** in a Stash Scenes, Performer or Tag player. Search by name and tap a result to load a fresh playlist. Performers and tags restore the last scene sort and direction. Saved filters use their current definition in Stash.
+
+After a playlist loads, its selection moves to the top. The TV keeps a separate list for each player type across restarts. The trash button removes an entry from every tab of that type.
+
 ## Stash DLNA Player
 
 Under **Setting** in the Android app, enter the DLNA **Server address** without a protocol, enter the **Port** separately, and select **Save DLNA server**. In the phone remote, paste a Stash page URL into **Stash DLNA URL** and press **Play**. Android translates the URL, browses the configured server, loads the returned playlist, and starts playback. There is no separate parsing step or UPnP form on the remote.
