@@ -7,16 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-11
+
 ### Added
 
-- Added the `$build-this`, `$start-this`, `$stop-this`, and `$release-this` project skills to build PippyPlayer, start and stop local emulator sessions, and publish releases.
+- Added the `$build-this`, `$start-this`, `$stop-this`, `$test-this`, and `$release-this` project skills to build PippyPlayer, start and stop local emulator sessions, verify playback, and publish releases.
 - Added color-coded Default, Stash DLNA, and Stash API players with separate recent URL histories.
 - Added Stash GraphQL playback for scene and collection links, with an optional API key and support for URL sorting.
 - Added Google TV buttons to import existing recent URLs and display names into each player type.
 
 ### Changed
 
-- Kept existing video tabs as Default players and moved earlier Stash tabs and their history to Stash DLNA.
+- Preserved existing tabs as Default players. Use Stash DLNA or Stash API for Stash page URLs.
 - Split DLNA settings into server address and port fields so you can omit the protocol.
 
 ## [0.20.0] - 2026-12-11
