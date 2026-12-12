@@ -32,6 +32,38 @@ class SettingsActivityTest {
     private fun descendants(view: View): List<View> = listOf(view) +
         if (view is ViewGroup) (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) } else emptyList()
 
+    @Test fun connectionProbeUsesUnsavedFieldsWithoutSavingOrLeavingSettings() {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        val calls = java.util.concurrent.LinkedBlockingQueue<String>()
+        server.createContext("/graphql") { exchange ->
+            calls.add(exchange.requestHeaders.getFirst("ApiKey").orEmpty())
+            val errors = if (exchange.requestHeaders.containsKey("ApiKey")) "" else ""","errors":[{"message":"denied"}]"""
+            val bytes = """{"data":{"version":{"__typename":"Version"}}$errors}""".toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        Robolectric.buildActivity(SettingsActivity::class.java).setup().use { controller ->
+            val views = descendants(controller.get().window.decorView)
+            val fields = views.filterIsInstance<EditText>()
+            fields.single { it.contentDescription == "Stash server URL" }.setText("http://127.0.0.1:${server.address.port}")
+            val button = views.filterIsInstance<Button>().single { it.text == "Test Connection" }
+            for ((key, result) in listOf("secret" to "Connected to Stash", "" to "Connection test failed")) {
+                fields.single { it.contentDescription == "API key (optional)" }.setText(key)
+                button.performClick()
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(key, calls.poll(5, java.util.concurrent.TimeUnit.SECONDS))
+                val deadline = System.nanoTime() + 5_000_000_000L
+                while (!button.isEnabled && System.nanoTime() < deadline) shadowOf(Looper.getMainLooper()).idle()
+                assertTrue(views.filterIsInstance<android.widget.TextView>().any { it.text == result })
+                assertFalse(controller.get().isFinishing)
+                assertEquals("", PlaybackSettings(context).stashServer)
+                assertEquals("", PlaybackSettings(context).stashApiKey)
+            }
+        }
+        server.stop(0)
+    }
+
     @Test fun optionalApiKeyIsIndependentOfDlnaAndCanBeCleared() {
         val settings = PlaybackSettings(context)
         settings.upnpServer = "upnp://dlna.test:1338"

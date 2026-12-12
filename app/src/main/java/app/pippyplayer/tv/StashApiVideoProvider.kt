@@ -149,6 +149,23 @@ internal object StashApiVideoProvider : VideoProvider {
     }
 
     private fun graphql(endpoint: URI, query: String, variables: JSONObject, apiKey: String): JSONObject {
+        val connection = send(endpoint, query, variables, apiKey)
+        val response = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+        connection.disconnect()
+        return response.getJSONObject("data")
+    }
+
+    fun testConnection(server: String, apiKey: String): Boolean {
+        val connection = send(URI(server).resolve("/graphql"), "query TestConnection { version { __typename } }", JSONObject(), apiKey)
+        val connected = connection.responseCode == HttpURLConnection.HTTP_OK && connection.inputStream.bufferedReader().use {
+            val response = JSONObject(it.readText())
+            !response.has("errors") && response.optJSONObject("data")?.optJSONObject("version")?.opt("__typename") == "Version"
+        }
+        connection.disconnect()
+        return connected
+    }
+
+    private fun send(endpoint: URI, query: String, variables: JSONObject, apiKey: String): HttpURLConnection {
         val connection = endpoint.toURL().openConnection() as HttpURLConnection
         connection.instanceFollowRedirects = false
         connection.requestMethod = "POST"
@@ -157,8 +174,6 @@ internal object StashApiVideoProvider : VideoProvider {
         if (apiKey.isNotEmpty()) connection.setRequestProperty("ApiKey", apiKey)
         val request = JSONObject().put("query", query).put("variables", variables)
         connection.outputStream.use { it.write(request.toString().toByteArray()) }
-        val response = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
-        connection.disconnect()
-        return response.getJSONObject("data")
+        return connection
     }
 }

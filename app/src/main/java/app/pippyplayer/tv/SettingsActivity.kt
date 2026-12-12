@@ -59,12 +59,30 @@ class SettingsActivity : Activity() {
         val apiKey = serverField("API key (optional)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         apiKey.isSaveEnabled = false
         apiKey.setText(shared.stashApiKey)
-        content.addView(Button(this).apply {
+        val actions = LinearLayout(this)
+        content.addView(actions)
+        val result = label("")
+        result.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        actions.addView(Button(this).apply {
             text = getString(R.string.save_stash_api_key)
             setOnClickListener {
                 shared.stashServer = stashServer.text.toString().trim()
                 shared.stashApiKey = apiKey.text.toString().trim()
                 finish()
+            }
+        })
+        actions.addView(Button(this).apply {
+            text = getString(R.string.test_connection)
+            setOnClickListener {
+                val server = stashServer.text.toString().trim()
+                val key = apiKey.text.toString().trim()
+                isEnabled = false
+                result.setText(R.string.testing_connection)
+                scope.launch {
+                    val connected = withContext(Dispatchers.IO) { StashApiVideoProvider.testConnection(server, key) }
+                    result.setText(if (connected) R.string.connection_success else R.string.connection_failed)
+                    isEnabled = true
+                }
             }
         })
         label("DLNA server", 20f)
