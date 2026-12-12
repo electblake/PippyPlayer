@@ -15,6 +15,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class StashApiVideoProviderTest {
+    @Test fun performerWithSavedFilter() = combinedScenes(PlayerType.STASH_PERFORMER, "performers")
+
     @Test fun tagWithSavedFilter() = combinedScenes(PlayerType.STASH_TAG, "tags")
 
     private fun combinedScenes(type: PlayerType, field: String) = runBlocking {

@@ -208,7 +208,7 @@ function selectPlayer(id,focus=false){
 const stashSearch={
     STASH_SCENES:{path:'/stash/scene-filters',label:'Saved scene filter',items:'saved scene filters'},
     STASH_PERFORMER:{path:'/stash/performers',label:'Performer name',items:'performers',collection:true},
-    STASH_TAG:{path:'/stash/tags',label:'Tag name',items:'tags',collection:true,filters:true}
+    STASH_TAG:{path:'/stash/tags',label:'Tag name',items:'tags',collection:true}
 };
 function mountStashSearch(form,source,config,play){
     source.type='hidden';
@@ -250,8 +250,7 @@ function mountStashSearch(form,source,config,play){
         primary.browse.before(order);
         [field,direction]=order.querySelectorAll('select');
         order.onchange=()=>{if(selected)playSelection();};
-    }
-    if(config.filters){
+
         const label=document.createElement('label');
         const anchor=document.createElement('div');
         anchor.id=source.id+'-filter';
@@ -292,7 +291,7 @@ function mountStashSearch(form,source,config,play){
         selected=item;
         override=params.get('orientation')||'';
         const filterId=params.get('savedFilter');
-        if(config.filters){
+        if(config.collection){
             saved=filterId?await filterPicker.find(filterId):undefined;
             filterPicker.select(saved);
             clear.hidden=!saved;

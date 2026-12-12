@@ -959,7 +959,7 @@ test('Stash stars reflect server ratings across scene changes',async({page})=>{
     await expect(row).toHaveText('★☆☆☆☆');
 });
 
-for(const kind of ['Tag']){
+for(const kind of ['Tag','Performer']){
     test('Stash '+kind+' combines, switches and clears saved filters per player',async({page})=>{
         const type='STASH_'+kind.toUpperCase();
         const players=['1','2'].map(id=>({...player(id),type}));
