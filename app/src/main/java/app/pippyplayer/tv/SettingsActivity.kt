@@ -53,13 +53,16 @@ class SettingsActivity : Activity() {
             content.addView(this)
         }
         label("Stash API", 20f)
-        label("Leave blank for an open server. The key is sent to the server in the Stash URL. Only use trusted links and remotes.", 16f)
+        label("Enter the server URL including http:// or https:// for saved scene filters. Leave the key blank for an open server. The URL player sends the same key to pasted links. Use trusted servers and remotes.", 16f)
+        val stashServer = serverField("Stash server URL", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        stashServer.setText(shared.stashServer)
         val apiKey = serverField("API key (optional)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         apiKey.isSaveEnabled = false
         apiKey.setText(shared.stashApiKey)
         content.addView(Button(this).apply {
             text = getString(R.string.save_stash_api_key)
             setOnClickListener {
+                shared.stashServer = stashServer.text.toString().trim()
                 shared.stashApiKey = apiKey.text.toString().trim()
                 finish()
             }
@@ -114,7 +117,7 @@ class SettingsActivity : Activity() {
         label("Import recent URLs", 20f)
         label("Copy the original list and its names into a shared player history. Existing entries stay first.")
         val importStatus = label("")
-        for (type in PlayerType.entries) {
+        for (type in PlayerType.entries.filterNot { it.usesStashServer }) {
             content.addView(Button(this).apply {
                 text = getString(R.string.recent_import, type.label)
                 setOnClickListener {

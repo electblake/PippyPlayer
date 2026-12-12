@@ -15,6 +15,91 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class StashApiVideoProviderTest {
+    @Test fun sceneCriteriaConvertScalarOptionsAndFolderSelections() {
+        val criteria = sceneCriteria(JSONObject("""{
+            "folder":{"value":{"items":[{"id":"12"}],"depth":2},"modifier":"INCLUDES"},
+            "resolution":{"value":"1080p","modifier":"GREATER_THAN"},
+            "orientation":{"value":["Portrait","Square"]},
+            "galleries":{"value":[{"id":"31","label":"Example"}],"modifier":"EXCLUDES"},
+            "created_at":{"value":{"value":"2026-01-01 12:00"},"modifier":"GREATER_THAN"},
+            "has_markers":{"value":"false"}
+        }"""))
+        val folder = criteria.getJSONObject("files_filter").getJSONObject("parent_folder")
+        assertEquals(2, folder.getInt("depth"))
+        assertEquals("12", folder.getJSONArray("value").getString(0))
+        assertEquals("FULL_HD", criteria.getJSONObject("resolution").getString("value"))
+        assertEquals("SQUARE", criteria.getJSONObject("orientation").getJSONArray("value").getString(1))
+        assertEquals("31", criteria.getJSONObject("galleries").getJSONArray("value").getString(0))
+        assertEquals("EXCLUDES", criteria.getJSONObject("galleries").getString("modifier"))
+        assertEquals("2026-01-01T12:00", criteria.getJSONObject("created_at").getString("value"))
+        assertEquals("false", criteria.get("has_markers"))
+    }
+
+    @Test fun savedSceneFilterUsesAuthenticatedSelectionAndKeepsPageOrder() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val origin = "http://127.0.0.1:" + server.address.port
+        val requests = java.util.concurrent.CopyOnWriteArrayList<Pair<String?, JSONObject>>()
+        server.createContext("/graphql") { exchange ->
+            val body = JSONObject(exchange.requestBody.bufferedReader().use { it.readText() })
+            requests.add(exchange.requestHeaders.getFirst("ApiKey") to body)
+            val query = body.getString("query")
+            val data = when {
+                "findSavedFilters(mode: SCENES)" in query -> """{"findSavedFilters":[{"id":"42","name":"Sample"}]}"""
+                "findSavedFilter(" in query -> """{"findSavedFilter":{
+                    "find_filter":{"q":"sample","sort":"date","direction":"DESC"},
+                    "object_filter":{"tags":{"modifier":"INCLUDES_ALL","value":{
+                        "items":[{"id":"5","label":"A"}],"excluded":[{"id":"7"}],"depth":-1}},
+                        "AND":{"organized":{"value":"true","modifier":"EQUALS"},
+                            "OR":{"duration":{"modifier":"BETWEEN","value":{"value":10,"value2":20}},
+                                "NOT":{"performers":{"modifier":"INCLUDES","value":{
+                                    "items":[{"id":"9"}],"excluded":[{"id":"8"}]}}}}}}
+                }}"""
+                else -> {
+                    val page = body.getJSONObject("variables").getJSONObject("filter").getInt("page")
+                    val ids = if (page == 1) listOf(6, 2) else listOf(4)
+                    val scenes = ids.joinToString { """{"title":"$it","paths":{"stream":"/$it.mp4"},"files":[]}""" }
+                    """{"findScenes":{"count":3,"scenes":[$scenes]}}"""
+                }
+            }
+            val bytes = """{"data":$data}""".toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val suggestions = StashApiVideoProvider.sceneFilters(origin, "key")
+        assertTrue("findSavedFilters(mode: SCENES)" in requests.single().second.getString("query"))
+        assertEquals(listOf("Sample"), List(suggestions.length()) { suggestions.getJSONObject(it).getString("name") })
+        val provider = PlaylistCache(RuntimeEnvironment.getApplication(), PlayerType.STASH_SCENES, "key")
+        val entries = provider.load(suggestions.getJSONObject(0).getString("id"), origin, 24)
+        server.stop(0)
+        val queue = PlaybackQueue().apply { load(entries) }
+        assertEquals(listOf(6, 2, 4).map { "$origin/$it.mp4" }, queue.entries.map { it.uri })
+        assertEquals(4, requests.size)
+        assertTrue(requests.all { it.first == "key" })
+        assertEquals("42", requests[1].second.getJSONObject("variables").getString("id"))
+        requests.drop(2).forEachIndexed { index, (_, body) ->
+            val variables = body.getJSONObject("variables")
+            val filter = variables.getJSONObject("filter")
+            assertEquals(index + 1, filter.getInt("page"))
+            assertEquals("sample", filter.getString("q"))
+            assertEquals("date", filter.getString("sort"))
+            assertEquals("DESC", filter.getString("direction"))
+            val criteria = variables.getJSONObject("criteria")
+            val tags = criteria.getJSONObject("tags")
+            assertEquals("INCLUDES_ALL", tags.getString("modifier"))
+            assertEquals(-1, tags.getInt("depth"))
+            assertEquals("5", tags.getJSONArray("value").getString(0))
+            assertEquals("7", tags.getJSONArray("excludes").getString(0))
+            val and = criteria.getJSONObject("AND")
+            assertEquals(true, and.get("organized"))
+            val or = and.getJSONObject("OR")
+            assertEquals(20, or.getJSONObject("duration").getInt("value2"))
+            val performers = or.getJSONObject("NOT").getJSONObject("performers")
+            assertEquals("9", performers.getJSONArray("value").getString(0))
+            assertEquals("8", performers.getJSONArray("excludes").getString(0))
+        }
+    }
+
     @Test fun performerPaginationAndSingleSceneUseThePageOrigin() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val origin = "http://127.0.0.1:" + server.address.port

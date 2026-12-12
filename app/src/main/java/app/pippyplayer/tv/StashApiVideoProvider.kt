@@ -18,13 +18,13 @@ internal object StashApiVideoProvider : VideoProvider {
     """
     private val collections = setOf("performers", "tags", "studios", "groups", "movies")
 
-    override fun resolveUrl(url: String, upnpServer: String) = url
+    override fun resolveUrl(url: String, serverAddress: String) = url
 
     override fun read(url: String, apiKey: String): LoadedPlaylist {
         val page = Uri.parse(url)
         val endpoint = URI(url).resolve("/graphql")
         val (kind, id) = page.pathSegments
-        val filter = JSONObject().put("per_page", PAGE_SIZE)
+        val filter = JSONObject()
         page.getQueryParameter("sortby")?.let { filter.put("sort", it) }
         page.getQueryParameter("sortdir")?.let { filter.put("direction", it.uppercase()) }
         val variables = JSONObject().put("filter", filter)
@@ -37,11 +37,37 @@ internal object StashApiVideoProvider : VideoProvider {
             variables.put("criteria", JSONObject().put(field, criterion))
         }
 
+        return playlist(endpoint, variables, apiKey)
+    }
+
+    fun sceneFilters(server: String, apiKey: String): JSONArray {
+        val query = "query SceneFilters { findSavedFilters(mode: SCENES) { id name } }"
+        return graphql(URI(server).resolve("/graphql"), query, JSONObject(), apiKey).getJSONArray("findSavedFilters")
+    }
+
+    fun savedScenes(endpoint: URI, id: String, apiKey: String): LoadedPlaylist {
+        val query = """
+            query SceneFilter(${'$'}id: ID!) {
+                findSavedFilter(id: ${'$'}id) { find_filter { q sort direction } object_filter }
+            }
+        """
+        val saved = graphql(endpoint, query, JSONObject().put("id", id), apiKey).getJSONObject("findSavedFilter")
+        val filter = if (saved.isNull("find_filter")) JSONObject() else saved.getJSONObject("find_filter")
+        if (filter.opt("sort") == "random") filter.put("sort", "random_${kotlin.random.Random.nextInt(100_000_000)}")
+        val variables = JSONObject().put("filter", filter)
+        if (!saved.isNull("object_filter")) {
+            variables.put("criteria", sceneCriteria(saved.getJSONObject("object_filter")))
+        }
+        return playlist(endpoint, variables, apiKey)
+    }
+
+    private fun playlist(endpoint: URI, variables: JSONObject, apiKey: String): LoadedPlaylist {
+        val filter = variables.getJSONObject("filter").put("per_page", PAGE_SIZE)
         val entries = mutableListOf<PlaylistEntry>()
         var number = 1
         do {
             filter.put("page", number++)
-            val result = fetchPage(endpoint, variables, apiKey)
+            val result = graphql(endpoint, QUERY, variables, apiKey).getJSONObject("findScenes")
             val scenes = result.getJSONArray("scenes")
             for (index in 0 until scenes.length()) {
                 val scene = scenes.getJSONObject(index)
@@ -58,17 +84,17 @@ internal object StashApiVideoProvider : VideoProvider {
         return LoadedPlaylist(entries, cacheable = false)
     }
 
-    private fun fetchPage(endpoint: URI, variables: JSONObject, apiKey: String): JSONObject {
+    private fun graphql(endpoint: URI, query: String, variables: JSONObject, apiKey: String): JSONObject {
         val connection = endpoint.toURL().openConnection() as HttpURLConnection
         connection.instanceFollowRedirects = false
         connection.requestMethod = "POST"
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "application/json")
         if (apiKey.isNotEmpty()) connection.setRequestProperty("ApiKey", apiKey)
-        val request = JSONObject().put("query", QUERY).put("variables", variables)
+        val request = JSONObject().put("query", query).put("variables", variables)
         connection.outputStream.use { it.write(request.toString().toByteArray()) }
         val response = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
         connection.disconnect()
-        return response.getJSONObject("data").getJSONObject("findScenes")
+        return response.getJSONObject("data")
     }
 }

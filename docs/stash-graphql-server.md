@@ -46,7 +46,7 @@ query ReadSavedSceneFilter($id: ID!) {
 
 `SavedFilter` has required `id`, `name`, and `mode` fields. Its optional `find_filter` contains search text, pagination, and sorting. `object_filter` and `ui_options` are nullable `Map` scalars, so they are selected without subfields. Introspection does not describe the internal structure of those maps.
 
-Saved definitions can contain UI-oriented criterion data, including selected objects with IDs and labels. Do not assume `object_filter` can be passed unchanged as `SceneFilterType`. Convert each supported criterion into the corresponding input shape, preserving modifiers, hierarchy depth, exclusions, and logical combinations. Read the target schema and the relevant UI serialization before implementing this conversion. Saved-filter retrieval is verified; a general conversion and execution path has not been implemented or verified here.
+Saved definitions can contain UI-oriented criterion data, including selected objects with IDs and labels. Do not assume `object_filter` can be passed unchanged as `SceneFilterType`. Convert each supported criterion into the corresponding input shape, preserving modifiers, hierarchy depth, exclusions, and logical combinations. Read the target schema and the relevant UI serialization before implementing this conversion. Stash Scenes Player uses the server URL in TV settings. It translates the selected definition into scene criteria and requests successive pages starting at page one.
 
 `findScenes` has no saved-filter ID argument in the captured schema. Executing a saved search requires constructing `scene_filter` and `filter` from its definition. A saved-filter ID is distinct from a scene ID and a DLNA container ID.
 

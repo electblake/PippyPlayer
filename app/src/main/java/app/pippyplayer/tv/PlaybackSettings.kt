@@ -59,6 +59,10 @@ class PlaybackSettings(private val context: Context) {
         }
     }
 
+    var stashServer: String
+        get() = shared.getString("stashServer", "")!!
+        set(value) { shared.edit { putString("stashServer", value) } }
+
     var stashApiKey: String
         get() = shared.getString("stashApiKey", "")!!
         set(value) { shared.edit { putString("stashApiKey", value) } }

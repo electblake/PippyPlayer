@@ -6,33 +6,38 @@ import java.net.URI
 
 internal data class LoadedPlaylist(val entries: List<PlaylistEntry>, val cacheable: Boolean)
 
-enum class PlayerType(val label: String, internal val provider: VideoProvider) {
+enum class PlayerType(
+    val label: String,
+    internal val provider: VideoProvider,
+    val usesStashServer: Boolean = false
+) {
     DEFAULT("Default Player", DefaultVideoProvider),
     STASH_DLNA("Stash DLNA Player", StashDlnaVideoProvider),
-    STASH_API("Stash URL Player", StashApiVideoProvider)
+    STASH_API("Stash URL Player", StashApiVideoProvider),
+    STASH_SCENES("Stash Scenes Player", StashScenesVideoProvider, usesStashServer = true)
 }
 
 internal interface VideoProvider {
-    fun resolveUrl(url: String, upnpServer: String): String
+    fun resolveUrl(url: String, serverAddress: String): String
     fun read(url: String, apiKey: String = ""): LoadedPlaylist
 }
 
 internal object StashDlnaVideoProvider : VideoProvider {
     override fun read(url: String, apiKey: String) = LoadedPlaylist(DlnaPlaylist().load(url), true)
 
-    override fun resolveUrl(url: String, upnpServer: String): String {
+    override fun resolveUrl(url: String, serverAddress: String): String {
         val source = URI(url)
         if (source.scheme != null && source.scheme.lowercase() !in setOf("http", "https")) return url
         val path = source.path.trim('/')
         if (!Regex("(?:scenes/[0-9]+|(?:performers|studios|tags|movies|groups)/[0-9]+(?:/scenes)?)").matches(path)) return url
         val objectId = path.removeSuffix("/scenes")
-        val server = URI(upnpServer)
+        val server = URI(serverAddress)
         return URI("upnp", server.userInfo, server.host, server.port, "/ctl", "ObjectID=$objectId", null).toString()
     }
 }
 
 internal object DefaultVideoProvider : VideoProvider {
-    override fun resolveUrl(url: String, upnpServer: String) = url
+    override fun resolveUrl(url: String, serverAddress: String) = url
 
     override fun read(url: String, apiKey: String): LoadedPlaylist {
         val uri = URI(url)

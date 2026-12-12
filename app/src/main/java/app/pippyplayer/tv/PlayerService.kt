@@ -45,6 +45,12 @@ class PlayerService : Service() {
                     }
                     call.respondText(state, ContentType.Application.Json)
                 }
+                get("/stash/scene-filters") {
+                    val filters = withContext(Dispatchers.IO) {
+                        StashApiVideoProvider.sceneFilters(shared.stashServer, shared.stashApiKey)
+                    }
+                    call.respondText(filters.toString(), ContentType.Application.Json)
+                }
                 get("/diagnostics") {
                     val logs = withContext(Dispatchers.IO) { DiagnosticLog.tail(this@PlayerService) }
                     call.response.headers.append("Cache-Control", "no-store")

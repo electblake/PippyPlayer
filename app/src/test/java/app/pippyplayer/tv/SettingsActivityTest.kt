@@ -40,8 +40,12 @@ class SettingsActivityTest {
                 val views = descendants(controller.get().window.decorView)
                 val field = views.filterIsInstance<EditText>().single { it.contentDescription == "API key (optional)" }
                 assertEquals(settings.stashApiKey, field.text.toString())
+                val server = views.filterIsInstance<EditText>().single { it.contentDescription == "Stash server URL" }
+                assertEquals(settings.stashServer, server.text.toString())
+                server.setText("https://media.test:9999")
                 field.setText(value)
-                views.filterIsInstance<Button>().single { it.text == "Save API key" }.performClick()
+                views.filterIsInstance<Button>().single { it.text == "Save Stash settings" }.performClick()
+                assertEquals("https://media.test:9999", PlaybackSettings(context).stashServer)
                 assertEquals(value, PlaybackSettings(context).stashApiKey)
                 assertEquals("upnp://dlna.test:1338", settings.upnpServer)
             }

@@ -8,6 +8,36 @@ let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
 const player=id=>({type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,volume:50,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',debugText:''});
 
+test('saved scene search matches partial names and submits only the selected ID',async({page})=>{
+    const state={players:[{...player('1'),type:'STASH_SCENES'}],histories:{STASH_SCENES:{recentUrls:[],recentUrlNames:{}}},debugEnabled:false};
+    let source,reads=0;
+    await page.route('http://pippy.test/**',async route=>{
+        const request=route.request(),url=new URL(request.url());
+        if(url.pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
+        if(url.pathname==='/session/state'){reads++;return route.fulfill({json:stateResponse(state)});}
+        if(url.pathname==='/session/stash/scene-filters')return route.fulfill({json:[
+            {id:'1',name:'Other'},{id:'2',name:'Sample A'},{id:'3',name:'Sample B'}
+        ]});
+        if(url.pathname==='/session/players/1/source')source=new URLSearchParams(request.postData()).get('url');
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    const search=page.getByLabel('Saved scene filter');
+    await search.fill('MpL');
+    await expect(page.locator('.suggestions button')).toHaveText(['Sample A','Sample B']);
+    await expect.poll(()=>reads).toBeGreaterThan(1);
+    await expect(search).toHaveValue('MpL');
+    await search.press('Enter');
+    expect(source).toBeUndefined();
+    await search.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('button',{name:'Sample B'})).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(()=>source).toBe('3');
+    await expect(search).toHaveValue('Sample B');
+    await expect(page.locator('.suggestions button')).toHaveCount(0);
+});
+
 test('source error survives polling, layout changes, tab switches and reload until the next source attempt',async({page})=>{
     const state={players:[player('1'),player('2')],recentUrls:[],recentUrlNames:{},debugEnabled:false};
     const failure='java.io.IOException: Server returned HTTP response code: 500 for URL: http://upnp.test/ctl\n    at app.pippyplayer.tv.DlnaPlaylist.load(DlnaPlaylist.kt:42)';

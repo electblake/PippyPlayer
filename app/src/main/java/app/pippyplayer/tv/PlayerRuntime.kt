@@ -249,12 +249,13 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         DiagnosticLog.write(this, "player=$id SOURCE begin request=$requestId")
         playWhenLoaded = true
         showWhenLoaded = true
-        sourceRequest.load(url, shared.upnpServer, requestId) { entries ->
+        val server = if (type.usesStashServer) shared.stashServer else shared.upnpServer
+        sourceRequest.load(url, server, requestId) { entries ->
             queue.load(entries)
             if (favouriteUri != null) queue.select(queue.entries.indexOfFirst { it.uri == favouriteUri })
             loadQueue()
             settings.lastPlayedUrl = url
-            if (url != "favourites:") history.recordPlayedUrl(url)
+            if (url != "favourites:" && !type.usesStashServer) history.recordPlayedUrl(url)
             DiagnosticLog.write(this, "player=$id SOURCE loaded count=${queue.count}")
         }
     }
