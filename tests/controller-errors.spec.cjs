@@ -578,6 +578,31 @@ test('recent URLs delete after the pencil, retain focus and stay deleted across 
 test.describe('mobile remote',()=>{
     test.use({isMobile:true,hasTouch:true});
 
+    test('touch targets fit the phone and slider fills follow player updates',async({page})=>{
+        const current={...player('1'),offsetX:-50};
+        await page.route('http://pippy.test/session',route=>route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')}));
+        await page.route('http://pippy.test/session/state',route=>route.fulfill({json:stateResponse({players:[current],recentUrls:[],recentUrlNames:{},debugEnabled:false})}));
+        await page.goto('http://pippy.test/session');
+        await expect(page.getByRole('tab')).toBeVisible();
+        const targets=page.locator('[role=tab],.rename-player,#addPlayer,.playback button');
+        for(const button of await targets.all()){
+            const {x,width,height}=await button.boundingBox();
+            expect(Math.min(width,height)).toBeGreaterThanOrEqual(44);
+            expect(x).toBeGreaterThanOrEqual(0);
+            expect(x+width).toBeLessThanOrEqual(390);
+        }
+        const offset=page.locator('[data-control="offsetX"]');
+        const fillRatio=()=>offset.evaluate(input=>input.nextElementSibling.offsetWidth/input.offsetWidth);
+        await expect.poll(fillRatio).toBeCloseTo(0.25,1);
+        current.offsetX=50;
+        await expect.poll(fillRatio).toBeCloseTo(0.75,1);
+        await page.getByRole('button',{name:'Add player'}).tap();
+        const dialog=page.getByRole('dialog');
+        await expect(dialog).toBeInViewport({ratio:1});
+        await dialog.getByText('Cancel').tap();
+        await expect(dialog).toBeHidden();
+    });
+
     test('rapid taps keep the viewport stable and send one command per tap',async({page})=>{
         const current={...player('1'),seekable:true,elapsed:60000,duration:3600000,queueLength:1};
         const commands=[];

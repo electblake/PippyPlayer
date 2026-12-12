@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-12
+
+### Changed
+
+- Updated the mobile web remote with larger touch targets and Beer CSS styling for player tabs, playback controls, sliders and the Add player dialog. All styles load directly from the TV.
+
 ## [0.23.0] - 2026-12-12
 
 ### Added
