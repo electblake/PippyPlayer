@@ -40,7 +40,7 @@ class PlayerRuntimeTest {
             } else {
                 val ascending = variables.getJSONObject("filter").getString("direction") == "ASC"
                 val titles = if (ascending) listOf("A", "B") else listOf("B", "A")
-                val scenes = titles.joinToString { """{"title":"$it","paths":{"stream":"/$it.mp4"},"files":[]}""" }
+                val scenes = titles.joinToString { """{"id":"$it","title":"$it","paths":{"stream":"/$it.mp4"},"files":[]}""" }
                 """{"findScenes":{"count":2,"scenes":[$scenes]}}"""
             }
             val bytes = """{"data":$data}""".toByteArray()

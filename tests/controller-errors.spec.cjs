@@ -921,3 +921,31 @@ for(const [type,collection] of [['STASH_PERFORMER','performers'],['STASH_TAG','t
         await expect(page.locator('.suggestions')).toHaveText('No '+collection+' found.');
     });
 }
+
+test('Stash stars reflect server ratings across scene changes',async({page})=>{
+    const types=['STASH_API','STASH_DLNA','STASH_TAG','STASH_PERFORMER','STASH_SCENES'];
+    const players=types.map((type,i)=>({...player(String(i)),type,queueLength:2,sceneId:'7'}));
+    const histories=Object.fromEntries(types.map(type=>[type,{recentUrls:[],recentUrlNames:{}}]));
+    const ratings={'7':60,'8':null};
+    await page.route('http://pippy.test/**',route=>{
+        const req=route.request(),url=new URL(req.url());
+        if(url.pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
+        if(url.pathname==='/session/state')return route.fulfill({json:stateResponse({players,histories})});
+        const fields=new URLSearchParams(req.postData()),id=fields.get('sceneId');
+        if(fields.has('stars'))ratings[id]=20*Number(fields.get('stars'));
+        return route.fulfill({json:{rating100:ratings[id]}});
+    });
+    await page.goto('http://pippy.test/session');
+    await expect(page.locator('.rating button')).toHaveCount(25);
+    await expect(page.locator('[data-action=favourite],[data-control=favouriteSources]')).toHaveCount(0);
+    const row=page.getByRole('group',{name:'Scene rating'});
+    await expect(row).toHaveText('★★★☆☆');
+    await row.getByLabel('5 stars').click();
+    await expect(row).toHaveText('★★★★★');
+    expect(ratings['7']).toBe(100);
+    players[0].sceneId='8';
+    await expect(row).toHaveText('☆☆☆☆☆');
+    ratings['7']=20;
+    players[0].sceneId='7';
+    await expect(row).toHaveText('★☆☆☆☆');
+});

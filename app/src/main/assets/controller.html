@@ -61,6 +61,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 :is(.grid,.playback) button:not([aria-pressed=true]),.row button,.rename-player,[role=tab][aria-selected=false]{
     background:color-mix(in srgb,var(--accent) 14%,var(--surface));color:var(--on-surface)
 }
+[data-type^="STASH_"] .playback [data-action=toggle-visibility]{grid-column:span 2}
+.rating{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}
+.rating button{font-size:24px;padding:0}
 .playback [data-action=favourite]{font-size:24px}
 [data-control="nowPlaying"]{text-align:center;font-variant-numeric:tabular-nums}
 .playback svg{width:24px;height:24px;fill:currentColor}.playback .seek{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.playback .seek text{fill:currentColor;stroke:none;font:700 10px system-ui,sans-serif}.playback button[data-action^="skip-"]{padding:2px;font-size:14px}.timeline{font-variant-numeric:tabular-nums}
@@ -516,6 +519,43 @@ const favouriteSources=panel.querySelector('[data-control="favouriteSources"]');
 const favouriteSearch=panel.querySelector('[data-control="favouriteSearch"]');
 const favouriteList=panel.querySelector('[data-control="favouriteUrls"]');
 const playFavourites=panel.querySelector('[data-control="playFavourites"]');
+const stash=initial.type.startsWith('STASH_');
+const favouriteButton=panel.querySelector('[data-action="favourite"]');
+const stars=[];
+let ratingKey,sceneId;
+if(stash){
+    favouriteSources.remove();
+    favouriteButton.remove();
+    const row=document.createElement('div');
+    row.className='rating';
+    row.setAttribute('role','group');
+    row.setAttribute('aria-label','Scene rating');
+    panel.querySelector('.playback').after(row);
+    for(let value=1;value<=5;value++){
+        const star=document.createElement('button');
+        star.type='button';
+        star.setAttribute('aria-label',value===1?'1 star':value+' stars');
+        star.onclick=()=>rate(value);
+        row.append(star);
+        stars.push(star);
+    }
+}
+function displayRating(value,busy){
+    stars.forEach((star,index)=>{
+        star.disabled=busy;
+        star.textContent=index<value?'★':'☆';
+        star.setAttribute('aria-pressed',String(index+1===value));
+    });
+}
+async function rate(value){
+    const key=ratingKey;
+    const body=new URLSearchParams({sceneId});
+    if(value!==undefined)body.set('stars',value);
+    for(const star of stars)star.disabled=true;
+    const response=await sharedRequest('/players/'+initial.id+'/rating',{method:'POST',body},errorView);
+    const scene=await response.json();
+    if(key===ratingKey)displayRating(scene.rating100/20,false);
+}
 let favourites=[];
 function playFavourite(uri){
     urlInput.value='favourites:';urlDirty=true;favouriteUri=uri;
@@ -690,13 +730,22 @@ if(!positionWrites)selectPosition(s.position);
 if(!urlDirty&&document.activeElement!==urlInput){urlInput.value=s.url;}
 labels();
 updateRecentUrls(s.recentUrls,s.recentUrlNames);
+if(stash){
+    const key=JSON.stringify([s.sourceRevision,s.sourceLoading,s.sceneId]);
+    if(key!==ratingKey){
+        ratingKey=key;
+        sceneId=s.sceneId;
+        displayRating(0,true);
+        if(sceneId&&!s.sourceLoading)rate();
+    }
+}else{
 updateFavourites(s.favourites);
-const favouriteButton=panel.querySelector('[data-action="favourite"]');
 favouriteButton.disabled=!s.queueLength;
 favouriteButton.setAttribute('aria-pressed',String(s.favourite));
 favouriteButton.textContent=s.favourite?'★':'☆';
 favouriteButton.title=s.favourite?'Remove current video from favourites':'Add current video to favourites';
 favouriteButton.setAttribute('aria-label',favouriteButton.title);
+}
 if(!pendingFields.has('sorting'))sorting.value=s.sorting;
 const repeatButton=panel.querySelector('[data-action="toggle-repeat"]');
 repeatButton.setAttribute('aria-pressed',String(s.repeatOne));

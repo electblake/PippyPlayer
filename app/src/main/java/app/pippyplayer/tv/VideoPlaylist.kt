@@ -2,7 +2,7 @@ package app.pippyplayer.tv
 
 import java.net.URI
 
-data class PlaylistEntry(val uri: String, val title: String?, val durationSeconds: Double? = null, val mimeType: String? = null)
+data class PlaylistEntry(val uri: String, val title: String?, val durationSeconds: Double? = null, val mimeType: String? = null, val sceneId: String? = null)
 
 enum class PlaylistSort { DEFAULT, LENGTH_SHORTEST, LENGTH_LONGEST, NAME, RANDOM }
 

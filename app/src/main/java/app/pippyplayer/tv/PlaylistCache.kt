@@ -26,7 +26,7 @@ internal class PlaylistCache(
 
     suspend fun load(url: String, server: String, hours: Int): List<PlaylistEntry> {
         val resolved = type.provider.resolveUrl(url, server)
-        val key = MessageDigest.getInstance("SHA-256").digest((type.name + ":" + resolved).toByteArray(Charsets.UTF_8))
+        val key = MessageDigest.getInstance("SHA-256").digest((type.name + ":sceneId:" + resolved).toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
         val file = File(directory, "$key.json")
         return sources[(file.absolutePath.hashCode() and Int.MAX_VALUE) % sources.size].withLock {
@@ -41,7 +41,8 @@ internal class PlaylistCache(
                                 PlaylistEntry(entry.getString("uri"),
                                     if (entry.isNull("title")) null else entry.getString("title"),
                                     if (entry.isNull("durationSeconds")) null else entry.getDouble("durationSeconds"),
-                                    if (entry.isNull("mimeType")) null else entry.getString("mimeType"))
+                                    if (entry.isNull("mimeType")) null else entry.getString("mimeType"),
+                                    if (entry.isNull("sceneId")) null else entry.getString("sceneId"))
                             }
                         } else null
                     } else null
@@ -60,6 +61,7 @@ internal class PlaylistCache(
                                 JSONObject().put("uri", entry.uri)
                                     .put("title", entry.title ?: JSONObject.NULL)
                                     .put("durationSeconds", entry.durationSeconds ?: JSONObject.NULL)
+                                    .put("sceneId", entry.sceneId)
                                     .put("mimeType", entry.mimeType ?: JSONObject.NULL)
                             })
                             val pending = File(directory, "$key.tmp")

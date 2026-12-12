@@ -71,7 +71,7 @@ class DlnaPlaylistTest {
         val escaped = didl.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         val response = """<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><BrowseResponse><Result>$escaped</Result><NumberReturned>3</NumberReturned><TotalMatches>3</TotalMatches></BrowseResponse></s:Body></s:Envelope>"""
         assertEquals(DlnaPage(listOf(DlnaObject.Container("page/2"),
-            DlnaObject.Video(PlaylistEntry("http://media.example.test:1338/res?id=1&token=x", "A & B", 3723.5))), 3, 3),
+            DlnaObject.Video(PlaylistEntry("http://media.example.test:1338/res?id=1&token=x", "A & B", 3723.5, sceneId = "1"))), 3, 3),
             parseDlnaPage(response, control))
     }
 

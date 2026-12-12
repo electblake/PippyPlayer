@@ -152,6 +152,17 @@ class PlayerService : Service() {
                         withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).sort(sorting) }
                         call.respondText("OK")
                     }
+                    post("/rating") {
+                        val fields = call.receiveParameters()
+                        val (server, sceneId) = withContext(Dispatchers.Main) {
+                            val player = players.getValue(call.parameters["playerId"]!!)
+                            player.ratingServer to listOfNotNull(player.queue.current.sceneId).single { it == fields["sceneId"] }
+                        }
+                        val scene = withContext(Dispatchers.IO) {
+                            StashApiVideoProvider.rating(server, shared.stashApiKey, sceneId, fields["stars"]?.toInt())
+                        }
+                        call.respondText(scene.toString(), ContentType.Application.Json)
+                    }
                     post("/favourite") {
                         withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).favourite() }
                         call.respondText("OK")

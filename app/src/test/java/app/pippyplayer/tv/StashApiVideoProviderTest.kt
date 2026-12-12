@@ -15,6 +15,31 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class StashApiVideoProviderTest {
+    @Test fun sceneRatingsReadAndWriteTheServerScale() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val origin = "http://127.0.0.1:${server.address.port}"
+        var rating: Any = JSONObject.NULL
+        server.createContext("/graphql") { exchange ->
+            val body = JSONObject(exchange.requestBody.bufferedReader().use { it.readText() })
+            val variables = body.getJSONObject("variables")
+            assertEquals("key", exchange.requestHeaders.getFirst("ApiKey"))
+            assertEquals("7", variables.getString("id"))
+            if ("sceneUpdate" in body.getString("query")) rating = variables.getInt("rating")
+            else assertTrue("findScene(" in body.getString("query"))
+            val bytes = """{"data":{"scene":{"rating100":$rating}}}""".toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        fun rate(stars: Int?) = StashApiVideoProvider.rating(origin, "key", "7", stars)
+        assertTrue(rate(null).isNull("rating100"))
+        for (stars in 1..5) {
+            assertEquals(stars * 20, rate(stars).getInt("rating100"))
+            assertEquals(stars * 20, rate(null).getInt("rating100"))
+        }
+        server.stop(0)
+    }
+
     @Test fun partialNameSelectionsMatchSortedCollectionUrlsAcrossPages() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val origin = "http://127.0.0.1:${server.address.port}"
@@ -30,7 +55,7 @@ class StashApiVideoProviderTest {
                     val filter = body.getJSONObject("variables").getJSONObject("filter")
                     val index = filter.getInt("page")
                     val id = if (filter.getString("direction") == "ASC") index else 3 - index
-                    """{"findScenes":{"count":2,"scenes":[{"title":"$id","paths":{"stream":"/$id.mp4"},"files":[]}]}}"""
+                    """{"findScenes":{"count":2,"scenes":[{"id":"$id","title":"$id","paths":{"stream":"/$id.mp4"},"files":[]}]}}"""
                 }
             }
             val bytes = """{"data":$data}""".toByteArray()
@@ -113,7 +138,7 @@ class StashApiVideoProviderTest {
                 else -> {
                     val page = body.getJSONObject("variables").getJSONObject("filter").getInt("page")
                     val ids = if (page == 1) listOf(6, 2) else listOf(4)
-                    val scenes = ids.joinToString { """{"title":"$it","paths":{"stream":"/$it.mp4"},"files":[]}""" }
+                    val scenes = ids.joinToString { """{"id":"$it","title":"$it","paths":{"stream":"/$it.mp4"},"files":[]}""" }
                     """{"findScenes":{"count":3,"scenes":[$scenes]}}"""
                 }
             }
@@ -167,7 +192,7 @@ class StashApiVideoProviderTest {
             val page = variables.getJSONObject("filter").getInt("page")
             val count = if (variables.has("ids")) 1 else 2
             val data = """{"data":{"findScenes":{"count":$count,"scenes":[
-                {"title":"Part $page","paths":{"stream":"/media/$page.mp4"},"files":[{"duration":3.5}]}
+                {"id":"$page","title":"Part $page","paths":{"stream":"/media/$page.mp4"},"files":[{"duration":3.5}]}
             ]}}}""".toByteArray()
             exchange.sendResponseHeaders(200, data.size.toLong())
             exchange.responseBody.use { it.write(data) }
@@ -176,7 +201,7 @@ class StashApiVideoProviderTest {
         val context = RuntimeEnvironment.getApplication()
         val provider = PlaylistCache(context, PlayerType.STASH_API, "test-key")
         val entries = provider.load("$origin/performers/7/scenes?sortby=date&sortdir=desc", "upnp://unused.test", 24)
-        assertEquals(listOf(1, 2).map { PlaylistEntry("$origin/media/$it.mp4", "Part $it", 3.5) }, entries)
+        assertEquals(listOf(1, 2).map { PlaylistEntry("$origin/media/$it.mp4", "Part $it", 3.5, sceneId = "$it") }, entries)
         assertEquals(2, requests.size)
         requests.forEachIndexed { index, (key, variables) ->
             assertEquals("test-key", key)

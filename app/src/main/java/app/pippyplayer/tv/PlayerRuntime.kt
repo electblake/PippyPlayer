@@ -211,10 +211,14 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         player.repeatMode = if (settings.repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         setDebugEnabled(PlayerState.debugEnabled)
     }
+    lateinit var ratingServer: String
+        private set
+
     fun snapshot(): JSONObject =
         JSONObject().put("id", id).put("type", type.name).put("name", settings.name).put("url", settings.lastPlayedUrl).put("size", size)
             .put("zoom", zoom).put("volume", volume)
             .put("queueLength", queue.count)
+            .put("sceneId", if (queue.count > 0) queue.current.sceneId else null)
             .put("favourite", queue.count > 0 && shared.favourites.any { it.uri == queue.current.uri })
             .put("preparedItems", player.mediaItemCount)
             .put("sampleBytes", playbackResources.loadControl.allocatedBytes)
@@ -251,6 +255,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         showWhenLoaded = true
         val server = if (type.usesStashServer) shared.stashServer else shared.upnpServer
         sourceRequest.load(url, server, requestId) { entries ->
+            ratingServer = if (type == PlayerType.STASH_API) url else shared.stashServer
             queue.load(entries)
             if (favouriteUri != null) queue.select(queue.entries.indexOfFirst { it.uri == favouriteUri })
             loadQueue()

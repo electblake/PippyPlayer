@@ -115,7 +115,7 @@ internal fun parseDlnaPage(response: String, control: URI): DlnaPage {
                             val title = node.getElementsByTagNameNS("http://purl.org/dc/elements/1.1/", "title").item(0).textContent
                             val duration = resource.getAttributeNode("duration")?.value?.split(':')
                                 ?.fold(0.0) { seconds, part -> seconds * 60 + part.toDouble() }
-                            add(DlnaObject.Video(PlaylistEntry(control.resolve(resource.textContent.trim()).toString(), title, duration)))
+                            add(DlnaObject.Video(PlaylistEntry(control.resolve(resource.textContent.trim()).toString(), title, duration, sceneId = node.getAttribute("id"))))
                         }
                     }
                 }

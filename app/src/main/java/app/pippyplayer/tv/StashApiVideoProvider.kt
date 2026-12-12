@@ -27,7 +27,7 @@ internal object StashApiVideoProvider : VideoProvider {
         query PlaybackScenes(${'$'}filter: FindFilterType!, ${'$'}criteria: SceneFilterType, ${'$'}ids: [ID!]) {
             findScenes(filter: ${'$'}filter, scene_filter: ${'$'}criteria, ids: ${'$'}ids) {
                 count
-                scenes { title paths { stream } files { duration } }
+                scenes { id title paths { stream } files { duration } }
             }
         }
     """
@@ -53,6 +53,17 @@ internal object StashApiVideoProvider : VideoProvider {
         }
 
         return playlist(endpoint, variables, apiKey)
+    }
+
+    fun rating(server: String, apiKey: String, id: String, stars: Int?): JSONObject {
+        val variables = JSONObject().put("id", id)
+        val query = if (stars == null) {
+            "query Rating(\$id: ID!) { scene: findScene(id: \$id) { rating100 } }"
+        } else {
+            variables.put("rating", stars * 20)
+            "mutation Rate(\$id: ID!, \$rating: Int!) { scene: sceneUpdate(input: {id: \$id, rating100: \$rating}) { rating100 } }"
+        }
+        return graphql(URI(server).resolve("/graphql"), query, variables, apiKey).getJSONObject("scene")
     }
 
     fun browse(server: String, apiKey: String, collection: StashCollection, page: Int): JSONObject {
@@ -117,7 +128,8 @@ internal object StashApiVideoProvider : VideoProvider {
                 entries.add(PlaylistEntry(
                     endpoint.resolve(stream).toString(),
                     if (scene.isNull("title")) null else scene.getString("title"),
-                    if (files.length() == 0) null else files.getJSONObject(0).getDouble("duration")
+                    if (files.length() == 0) null else files.getJSONObject(0).getDouble("duration"),
+                    sceneId = scene.getString("id")
                 ))
             }
         } while (entries.size < result.getInt("count") && scenes.length() > 0)
