@@ -443,6 +443,50 @@ test('recent URLs delete after the pencil, retain focus and stay deleted across 
     await expect(page.locator('#player-1-recentCount')).toHaveText('(0)');
 });
 
+test.describe('mobile remote',()=>{
+    test.use({isMobile:true,hasTouch:true});
+
+    test('rapid taps keep the viewport stable and send one command per tap',async({page})=>{
+        const current={...player('1'),seekable:true,elapsed:60000,duration:3600000,queueLength:1};
+        const commands=[];
+        let release;
+        const pending=new Promise(resolve=>release=resolve);
+        await page.route('http://pippy.test/**',async route=>{
+            const request=route.request(),url=new URL(request.url());
+            if(url.pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
+            if(url.pathname==='/session/state')return route.fulfill({json:stateResponse({players:[current],recentUrls:[],recentUrlNames:{},debugEnabled:false})});
+            if(url.pathname.endsWith('/config')){
+                current.position=new URLSearchParams(request.postData()).get('position');
+                commands.push(current.position);
+                if(commands.length===1)await pending;
+            }else commands.push(url.pathname.split('/').pop());
+            return route.fulfill({body:'OK'});
+        });
+        await page.goto('http://pippy.test/session');
+        await expect(page.locator('html')).toHaveCSS('touch-action','pan-x pan-y');
+        for(const name of ['scrubber','volume']){
+            await expect(page.locator('[data-control="'+name+'"]')).toHaveCSS('touch-action','pan-y');
+        }
+        const viewport=()=>page.evaluate(()=>[visualViewport.scale,visualViewport.pageLeft,visualViewport.pageTop]);
+        for(const [selector,command] of [['[data-position="TOP_LEFT"]','TOP_LEFT'],['[data-action="skip-forward"]','skip-forward']]){
+            const button=page.locator(selector);
+            await button.scrollIntoViewIfNeeded();
+            const before=await viewport();
+            const {x,y,width,height}=await button.boundingBox();
+            for(let i=0;i<10;i++)await page.touchscreen.tap(x+width/2,y+height/2);
+            await expect.poll(()=>commands.slice()).toEqual(Array(10).fill(command));
+            expect(await viewport()).toEqual(before);
+            await expect(button).toHaveCSS('-webkit-user-select','none');
+            commands.length=0;
+        }
+        const other=page.locator('[data-position="TOP_RIGHT"]');
+        await expect(other).toBeDisabled();
+        release();
+        await expect(other).toBeEnabled();
+        await expect(page.locator('[data-control="url"]')).not.toHaveCSS('-webkit-user-select','none');
+    });
+});
+
 test('positions are reserved across players during writes and freed after moves and deletion',async({page})=>{
     const state={players:[player('1'),{...player('2'),position:'TOP_LEFT'}],recentUrls:[],recentUrlNames:{},debugEnabled:false};
     let release;

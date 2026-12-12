@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Renamed Stash API Player to Stash URL Player. Existing settings and recent URLs are preserved.
 - Automated local Android TV startup and shutdown with PowerShell scripts for `$start-this` and `$stop-this`. Saved session details without the remote token so shutdown can skip screen and process discovery.
 
+### Fixed
+
+- Prevented accidental zoom and missed commands when tapping mobile web remote buttons rapidly.
+
 ## [0.21.0] - 2026-12-11
 
 ### Added

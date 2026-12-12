@@ -1,7 +1,9 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><link rel="icon" href="data:,"><title>PippyPlayer Remote</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no"><meta name="referrer" content="no-referrer"><link rel="icon" href="data:,"><title>PippyPlayer Remote</title>
 <style>
-:root{color-scheme:light dark;font:16px system-ui,sans-serif;background:Canvas;color:CanvasText}*{box-sizing:border-box}body{margin:0;padding:12px}main{max-width:520px;margin:auto}.card{border:0;border-top:1px solid ButtonBorder;padding:12px 0;margin-bottom:8px}label,legend{display:block;font-size:14px;font-weight:650;margin-bottom:6px}button:disabled{opacity:.4;cursor:default}[data-control="nowPlaying"]{overflow-wrap:anywhere;font-size:14px;color:LinkText}[data-control="url"],.stash-search,select{width:100%;font:inherit;border:1px solid ButtonBorder;background:Field;color:FieldText;border-radius:2px;padding:8px;margin-bottom:10px}button{font:inherit;font-weight:650;border:1px solid ButtonBorder;border-radius:2px;padding:8px;background:ButtonFace;color:ButtonText;cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid LinkText;outline-offset:3px}.primary{width:100%;background:Highlight;color:HighlightText;border-color:Highlight}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.grid button{height:54px;font-size:22px}.grid button[aria-pressed=true]{background:Highlight;color:HighlightText;border-color:Highlight}.row{display:flex;justify-content:space-between;gap:8px}.row button{flex:1}.playback{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}.playback button{display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px}.playback [data-action="toggle-repeat"][aria-pressed=true]{background:Highlight;color:HighlightText;border:2px solid Highlight}.playback svg{width:24px;height:24px;fill:currentColor}.playback .seek{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.playback .seek text{fill:currentColor;stroke:none;font:700 10px system-ui,sans-serif}.playback button[data-action^="skip-"]{padding:2px;font-size:14px}[data-control="scrubber"]{height:44px;margin:0;touch-action:pan-y}.timeline{font-size:14px;font-variant-numeric:tabular-nums}.range{margin-top:16px}.range label{display:flex;justify-content:space-between}input[type=range]{width:100%;accent-color:LinkText}fieldset{border:0;padding:0;margin:0}[data-control="status"]{font-size:13px;overflow-wrap:anywhere;min-height:20px}
+html{touch-action:pan-x pan-y}
+button,summary,input[type=range]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+:root{color-scheme:light dark;font:16px system-ui,sans-serif;background:Canvas;color:CanvasText}*{box-sizing:border-box}body{margin:0;padding:12px}main{max-width:520px;margin:auto}.card{border:0;border-top:1px solid ButtonBorder;padding:12px 0;margin-bottom:8px}label,legend{display:block;font-size:14px;font-weight:650;margin-bottom:6px}button:disabled{opacity:.4;cursor:default}[data-control="nowPlaying"]{overflow-wrap:anywhere;font-size:14px;color:LinkText}[data-control="url"],.stash-search,select{width:100%;font:inherit;border:1px solid ButtonBorder;background:Field;color:FieldText;border-radius:2px;padding:8px;margin-bottom:10px}button{font:inherit;font-weight:650;border:1px solid ButtonBorder;border-radius:2px;padding:8px;background:ButtonFace;color:ButtonText;cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid LinkText;outline-offset:3px}.primary{width:100%;background:Highlight;color:HighlightText;border-color:Highlight}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.grid button{height:54px;font-size:22px}.grid button[aria-pressed=true]{background:Highlight;color:HighlightText;border-color:Highlight}.row{display:flex;justify-content:space-between;gap:8px}.row button{flex:1}.playback{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}.playback button{display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px}.playback [data-action="toggle-repeat"][aria-pressed=true]{background:Highlight;color:HighlightText;border:2px solid Highlight}.playback svg{width:24px;height:24px;fill:currentColor}.playback .seek{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.playback .seek text{fill:currentColor;stroke:none;font:700 10px system-ui,sans-serif}.playback button[data-action^="skip-"]{padding:2px;font-size:14px}[data-control="scrubber"]{height:44px;margin:0}.timeline{font-size:14px;font-variant-numeric:tabular-nums}.range{margin-top:16px}.range label{display:flex;justify-content:space-between}input[type=range]{width:100%;accent-color:LinkText;touch-action:pan-y}fieldset{border:0;padding:0;margin:0}[data-control="status"]{font-size:13px;overflow-wrap:anywhere;min-height:20px}
 [data-control="status"].loading{display:flex;align-items:center;gap:10px;color:LinkText}[data-control="status"].loading::before{content:"";width:16px;height:16px;flex:0 0 16px;border:2px solid ButtonBorder;border-top-color:LinkText;border-radius:50%;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){[data-control="status"].loading::before{animation:none}}
 :is([data-control="recentSources"],[data-control="favouriteSources"]){margin:0 0 12px}
 :is([data-control="recentSources"],[data-control="favouriteSources"]) summary{cursor:pointer;padding:8px 0;font-size:14px}
@@ -80,7 +82,11 @@ const controllers=new Map();
 function updatePositionAvailability(){
     for(const [id,controller] of controllers){
         const occupied=new Set([...controllers].filter(([otherId])=>otherId!==id).flatMap(([,other])=>other.reservedPositions()));
-        controller.panel.querySelectorAll('[data-position]').forEach(button=>{button.disabled=controller.positionChanging()||occupied.has(button.dataset.position);});
+        const pending=controller.pendingPosition();
+        controller.panel.querySelectorAll('[data-position]').forEach(button=>{
+            const value=button.dataset.position;
+            button.disabled=occupied.has(value)||(pending!==null&&value!==pending);
+        });
     }
     document.querySelector('#addPlayer').disabled=new Set([...controllers.values()].flatMap(controller=>controller.reservedPositions())).size>=9;
 }
@@ -232,7 +238,7 @@ const arrows = ['↖','↑','↗','←','•','→','↙','↓','↘'];
 const rangeFields = ['size','zoom','volume','offsetX','offsetY','cropTop','cropRight','cropBottom','cropLeft'];
 let position = 'BOTTOM_RIGHT';
 let confirmedPosition=initial.position;
-let positionChanging=false;
+let positionWrites=0;
 let sourceLoading=false;
 let sourceRevision=initial.sourceRevision;
 let submittedRevision=initial.sourceRevision;
@@ -359,7 +365,25 @@ function updateFavourites(entries){
     renderFavourites();
 }
 function selectPosition(value) { position=value; panel.querySelectorAll('[data-control="positions"] button').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.position===value))); }
-positions.forEach((value,i)=>{const b=document.createElement('button'); b.type='button';b.textContent=arrows[i];b.title=value.toLowerCase().replaceAll('_',' ');b.setAttribute('aria-label',b.title);b.dataset.position=value;b.onclick=async()=>{positionChanging=true;selectPosition(value);updatePositionAvailability();await apply('position',value);positionChanging=false;updatePositionAvailability();};panel.querySelector('[data-control="positions"]').append(b);});
+async function setPosition(value){
+    // Keep other presets locked until all repeated taps on this one have finished.
+    positionWrites++;
+    selectPosition(value);
+    updatePositionAvailability();
+    await request('config',new URLSearchParams({position:value}));
+    positionWrites--;
+    if(!positionWrites)refresh(await readState());
+}
+positions.forEach((value,i)=>{
+    const b=document.createElement('button');
+    b.type='button';
+    b.textContent=arrows[i];
+    b.title=value.toLowerCase().replaceAll('_',' ');
+    b.setAttribute('aria-label',b.title);
+    b.dataset.position=value;
+    b.onclick=()=>setPosition(value);
+    panel.querySelector('[data-control="positions"]').append(b);
+});
 function labels(){for(const id of rangeFields)panel.querySelector('[data-control="'+id+'Value"]').textContent=panel.querySelector('[data-control="'+id+'"]').value+(id==='zoom'?'×':'%');}
 async function apply(field,value){
     pendingFields.add(field);
@@ -456,7 +480,7 @@ for(const id of rangeFields){
     const input=panel.querySelector('[data-control="'+id+'"]');
     if(!pendingFields.has(id)&&document.activeElement!==input)input.value=s[id];
 }
-if(!pendingFields.has('position'))selectPosition(s.position);
+if(!positionWrites)selectPosition(s.position);
 if(!urlDirty&&document.activeElement!==urlInput){urlInput.value=s.url;}
 labels();
 updateRecentUrls(s.recentUrls,s.recentUrlNames);
@@ -495,7 +519,7 @@ if(!sourceBusy&&s.error!==null)showError(s.error);
 const busy=sourceBusy||(errorView.hidden&&s.loading&&!s.playing);status.classList.toggle('loading',busy);status.setAttribute('aria-busy',String(busy));
 status.textContent=sourceBusy?'Loading source…':s.playing?'Playing':s.loading&&errorView.hidden?s.loadingText:s.queueLength?s.playbackState:'';}
 start();
-    controllers.set(initial.id,{panel,tab,button,renameButton,showStatus,positionChanging:()=>positionChanging,reservedPositions:()=>[confirmedPosition,position],dispose:cancelLocalSource});
+    controllers.set(initial.id,{panel,tab,button,renameButton,showStatus,pendingPosition:()=>positionWrites>0?position:null,reservedPositions:()=>[confirmedPosition,position],dispose:cancelLocalSource});
 }
 function refresh(s){
     if(s.revision<=latestRevision)return;
