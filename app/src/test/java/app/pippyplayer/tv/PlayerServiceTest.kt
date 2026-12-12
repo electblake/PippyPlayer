@@ -30,10 +30,12 @@ class PlayerServiceTest {
         val searches = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
         server.createContext("/graphql") { exchange ->
             val body = JSONObject(exchange.requestBody.bufferedReader().use { it.readText() })
-            searches.add(exchange.requestHeaders.getFirst("ApiKey") to body.getJSONObject("variables").getString("name"))
+            val variables = body.getJSONObject("variables")
+            val key = if (variables.has("page")) "page" else "name"
+            searches.add(exchange.requestHeaders.getFirst("ApiKey") to variables.get(key).toString())
             val result = if ("findTags" in body.getString("query")) "findTags" else "findPerformers"
             val field = result.removePrefix("find").lowercase()
-            val bytes = """{"data":{"$result":{"$field":[{"id":"8","name":"A & B"}]}}}""".toByteArray()
+            val bytes = """{"data":{"$result":{"count":101,"$field":[{"id":"8","name":"A & B"}]}}}""".toByteArray()
             exchange.sendResponseHeaders(200, bytes.size.toLong())
             exchange.responseBody.use { it.write(bytes) }
         }
@@ -42,9 +44,12 @@ class PlayerServiceTest {
             val record = org.json.JSONArray(get("/stash/$field?name=A+%26")).getJSONObject(0)
             assertEquals("8", record.getString("id"))
             assertEquals("A & B", record.getString("name"))
+            val page = JSONObject(get("/stash/$field?page=2"))
+            assertEquals(101, page.getInt("count"))
+            assertEquals("8", page.getJSONArray(field).getJSONObject(0).getString("id"))
         }
         server.stop(0)
-        assertEquals(List(2) { "test-key" to "A &" }, searches)
+        assertEquals(List(2) { listOf("test-key" to "A &", "test-key" to "2") }.flatten(), searches)
     }
 
     @Test fun actualHttpRoutesKeepPlayerConfigurationAndLifecycleIndependent() {

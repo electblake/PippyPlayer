@@ -53,9 +53,14 @@ class PlayerService : Service() {
                 }
                 for (collection in StashCollection.entries) {
                     get("/stash/${collection.field}") {
-                        val name = call.request.queryParameters.getAll("name")!!.single()
+                        val params = call.request.queryParameters
+                        val page = params["page"]
                         val records = withContext(Dispatchers.IO) {
-                            StashApiVideoProvider.matches(shared.stashServer, shared.stashApiKey, collection, name)
+                            if (page != null) {
+                                StashApiVideoProvider.browse(shared.stashServer, shared.stashApiKey, collection, page.toInt())
+                            } else {
+                                StashApiVideoProvider.matches(shared.stashServer, shared.stashApiKey, collection, params.getAll("name")!!.single())
+                            }
                         }
                         call.respondText(records.toString(), ContentType.Application.Json)
                     }

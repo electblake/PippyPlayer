@@ -859,3 +859,40 @@ test('adding players selects their source, color and shared history by type',asy
     await expect(page.locator('#player-4-recentUrls .recent-select')).toHaveText('https://stash.example/scenes/9');
     await expect(page.locator('#player-selector-4')).toHaveCSS('background-color','rgb(140, 74, 21)');
 });
+for(const [type,collection] of [['STASH_PERFORMER','performers'],['STASH_TAG','tags'],['STASH_SCENES','saved scene filters']]){
+    test(type+' browses and plays without typing',async({page})=>{
+        const scenes=type==='STASH_SCENES';
+        const state={players:[{...player('1'),type}],histories:{[type]:{recentUrls:[],recentUrlNames:{}}}};
+        const plays=[];
+        let release;
+        const pending=new Promise(resolve=>{release=resolve;});
+        await page.route('http://pippy.test/**',async route=>{
+            const request=route.request(),url=new URL(request.url());
+            if(url.pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
+            if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
+            if(url.pathname==='/session/stash/'+(scenes?'scene-filters':collection)){
+                await pending;
+                if(plays.length)return route.fulfill({json:scenes?[]:{count:0,[collection]:[]}});
+                const last={id:'42',name:'Second choice'};
+                if(scenes)return route.fulfill({json:[last]});
+                const item=url.searchParams.get('page')==='1'?{id:'12',name:'First choice'}:last;
+                return route.fulfill({json:{count:2,[collection]:[item]}});
+            }
+            if(url.pathname==='/session/players/1/source'){
+                const body=new URLSearchParams(request.postData());
+                plays.push([body.get('url'),body.get('selectionName')]);
+            }
+            return route.fulfill({body:'OK'});
+        });
+        await page.goto('http://pippy.test/session');
+        const browse=page.getByRole('button',{name:'Browse '+collection});
+        await browse.click();
+        await expect(page.locator('.suggestions')).toHaveText('Loading '+collection+'…');
+        release();
+        if(!scenes)await page.getByRole('button',{name:'Load more'}).click();
+        await page.getByRole('button',{name:'Second choice'}).click();
+        await expect.poll(()=>plays.slice()).toEqual([[scenes?'42':'42?sortby=date&sortdir=desc','Second choice']]);
+        await browse.click();
+        await expect(page.locator('.suggestions')).toHaveText('No '+collection+' found.');
+    });
+}

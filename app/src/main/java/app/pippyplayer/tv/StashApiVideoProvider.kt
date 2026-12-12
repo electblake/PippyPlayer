@@ -55,6 +55,19 @@ internal object StashApiVideoProvider : VideoProvider {
         return playlist(endpoint, variables, apiKey)
     }
 
+    fun browse(server: String, apiKey: String, collection: StashCollection, page: Int): JSONObject {
+        val query = """
+            query Browse(${'$'}page: Int!) {
+                ${collection.search}(filter: { sort: "name", direction: ASC, page: ${'$'}page, per_page: $PAGE_SIZE }) {
+                    count
+                    ${collection.field} { id name }
+                }
+            }
+        """
+        return graphql(URI(server).resolve("/graphql"), query, JSONObject().put("page", page), apiKey)
+            .getJSONObject(collection.search)
+    }
+
     fun matches(server: String, apiKey: String, collection: StashCollection, name: String): JSONArray {
         val query = """
             query NameMatches(${'$'}name: String!) {

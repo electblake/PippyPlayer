@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-12
+
+### Added
+
+- Added Browse buttons to Stash Performer, Tag and Scenes players. Select a performer, tag or saved scene filter to start playback without typing. Use Load more to browse additional performers and tags.
+
+### Fixed
+
+- Fixed empty performer and tag fields showing no choices when focused. All three pickers now show loading and empty results, and their request errors stay visible during remote updates.
+
 ## [0.22.0] - 2026-12-11
 
 ### Added

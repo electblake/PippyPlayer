@@ -34,7 +34,10 @@ summary:focus-visible{outline:2px solid Highlight;outline-offset:2px}
 [data-type="STASH_TAG"]{--accent:#923452}
 .stash-order label{flex:1;margin:0}
 .stash-order select{display:block;margin-top:6px;font:400 16px system-ui,sans-serif}
+.stash-browse{width:100%;background:Highlight;color:HighlightText;border-color:Highlight}
 .suggestions{max-height:32vh;overflow:auto}
+.stash-error{white-space:pre-wrap;overflow-wrap:anywhere}
+.stash-error:not([hidden])+.suggestions{display:none}
 .suggestions button{display:block;width:100%;text-align:left;overflow-wrap:anywhere;margin-top:4px}
 body[data-type]{background:color-mix(in srgb,var(--accent) 9%,Canvas);min-height:100vh}
 .player-tab button{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,Canvas);color:CanvasText}
@@ -98,8 +101,7 @@ function updatePositionAvailability(){
 }
 let activePlayerId;
 let latestRevision=-1;
-async function sharedRequest(path,options){
-    const error=document.querySelector('#controllerError');
+async function sharedRequest(path,options,error=document.querySelector('#controllerError')){
     try {
         const response=await fetch(base+path,options);
         if(!response.ok)throw new Error(`${response.status} ${response.statusText}\n${await response.text()}`);
@@ -122,21 +124,31 @@ function selectPlayer(id,focus=false){
     }
 }
 const stashSearch={
-    STASH_SCENES:{path:'/stash/scene-filters',label:'Saved scene filter',placeholder:'Browse filters or type part of a name'},
-    STASH_PERFORMER:{path:'/stash/performers',label:'Performer name',placeholder:'Type part of a performer name',collection:true},
-    STASH_TAG:{path:'/stash/tags',label:'Tag name',placeholder:'Type part of a tag name',collection:true}
+    STASH_SCENES:{path:'/stash/scene-filters',label:'Saved scene filter',items:'saved scene filters'},
+    STASH_PERFORMER:{path:'/stash/performers',label:'Performer name',items:'performers',collection:true},
+    STASH_TAG:{path:'/stash/tags',label:'Tag name',items:'tags',collection:true}
 };
 function mountStashSearch(form,source,config,play){
     source.type='hidden';
     form.querySelector('.primary').hidden=true;
     const search=document.createElement('input');
-    search.type='search';search.className='stash-search';search.autocomplete='off';search.placeholder=config.placeholder;
+    search.type='search';search.className='stash-search';search.autocomplete='off';search.placeholder='Filter by name (optional)';
     search.id=source.id+'-search';
     const label=form.querySelector('label');
     label.htmlFor=search.id;label.textContent=config.label;
     const results=document.createElement('div');
     results.className='suggestions';results.setAttribute('aria-live','polite');
-    source.after(search,results);
+    const browse=document.createElement('button');
+    browse.type='button';browse.className='stash-browse';browse.textContent='Browse '+config.items;
+    const hint=document.createElement('p');
+    hint.textContent='Select a name to start playback.';
+    const error=document.createElement('div');
+    error.setAttribute('role','alert');
+    error.hidden=true;
+    error.className='stash-error';
+    label.before(browse,hint);
+    source.after(search,error,results);
+    const request=path=>sharedRequest(path,undefined,error);
     let selected,field,direction;
     function playSelection(){
         if(!config.collection)return play(selected.id,selected.name);
@@ -152,7 +164,7 @@ function mountStashSearch(form,source,config,play){
             <option value="duration">Duration</option><option value="rating">Rating</option>
         </select></label>
         <label>Direction<select><option value="desc">Descending</option><option value="asc">Ascending</option></select></label>`;
-        label.before(order);
+        browse.before(order);
         [field,direction]=order.querySelectorAll('select');
         order.onchange=()=>{if(selected)playSelection();};
     }
@@ -176,42 +188,70 @@ function mountStashSearch(form,source,config,play){
         if(event.key==='Escape')dismiss();
     };
     let choices,timer;
+    browse.onclick=()=>{
+        search.value='';
+        updateResults();
+    };
     search.onfocus=()=>{
-        if(!config.collection&&!search.value.trim()&&!results.hasChildNodes())updateResults();
+        if(!search.value.trim()&&!results.hasChildNodes())updateResults();
     };
     search.oninput=updateResults;
     async function updateResults(){
         const current=++revision;
         selected=undefined;
         clearTimeout(timer);
-        results.replaceChildren();
+        results.textContent='Loading '+config.items+'…';
+        error.hidden=true;
         const query=search.value.trim();
         if(config.collection){
-            if(!query)return;
+            if(!query)return loadPage(1,0);
+            async function loadPage(page,shown){
+                const response=await request(config.path+'?page='+page);
+                const data=await response.json();
+                if(current!==revision)return;
+                const items=data[config.items];
+                if(page===1)results.replaceChildren();
+                else results.lastElementChild.remove();
+                results.append(...items.map(choiceButton));
+                if(page>1)results.children[shown]?.focus();
+                shown+=items.length;
+                if(!shown)results.textContent='No '+config.items+' found.';
+                if(shown<data.count){
+                    const more=document.createElement('button');
+                    more.type='button';more.textContent='Load more';
+                    more.onclick=()=>{
+                        more.disabled=true;more.textContent='Loading '+config.items+'…';
+                        loadPage(page+1,shown);
+                    };
+                    results.append(more);
+                }
+            }
             timer=setTimeout(async()=>{
                 if(current!==revision)return;
-                const response=await sharedRequest(config.path+'?'+new URLSearchParams({name:query}));
+                const response=await request(config.path+'?'+new URLSearchParams({name:query}));
                 render(current,await response.json());
             },200);
         }else{
-            choices??=sharedRequest(config.path).then(response=>response.json());
+            choices??=request(config.path).then(response=>response.json());
             const lower=query.toLowerCase();
             render(current,(await choices).filter(item=>item.name.toLowerCase().includes(lower)));
         }
     }
+    function choiceButton(item){
+        const button=document.createElement('button');
+        button.type='button';button.textContent=item.name;
+        button.onclick=()=>select(item);
+        return button;
+    }
     function render(current,matches){
         if(current!==revision)return;
-        results.replaceChildren(...matches.map(item=>{
-            const button=document.createElement('button');
-            button.type='button';button.textContent=item.name;
-            button.onclick=()=>select(item);
-            return button;
-        }));
-        if(!matches.length)results.textContent='No matches';
+        results.replaceChildren(...matches.map(choiceButton));
+        if(!matches.length)results.textContent=search.value.trim()?'No matches':'No '+config.items+' found.';
     }
     function select(item){
         revision++;
         clearTimeout(timer);
+        error.hidden=true;
         results.replaceChildren();
         choices=undefined;
         selected=item;
