@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-13
+
+### Added
+
+- Added loading and no-match messages beside the Stash Tag search field.
+
+### Changed
+
+- Grouped source selection, playback, and position and display controls into collapsible sections on every remote. Moved shared debug and cache tools to the bottom.
+- Put name search first in Stash Tag and Performer players, followed by scene sorting, direction, and orientation. Moved optional saved filters into a separate section that shows the active filter when collapsed.
+- Included the player type in default names such as **Stash Tag Player 2**. Kept custom names unchanged.
+
+### Fixed
+
+- Fixed missing scenes in Stash Tag Player when the selected tag or a child tag was assigned to a performer. Included scenes tagged directly with child tags as well.
+
 ## [0.25.0] - 2026-12-12
 
 ### Added
