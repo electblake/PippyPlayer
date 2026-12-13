@@ -19,6 +19,16 @@ class StashApiVideoProviderTest {
 
     @Test fun tagWithSavedFilter() = combinedScenes(PlayerType.STASH_TAG, "tags")
 
+    private fun assertTagMatch(criteria: JSONObject, id: String) {
+        val scene = criteria.getJSONObject("tags")
+        val performer = criteria.getJSONObject("OR").getJSONObject("performer_tags")
+        for (tag in listOf(scene, performer)) {
+            assertEquals("INCLUDES", tag.getString("modifier"))
+            assertEquals("[\"$id\"]", tag.getJSONArray("value").toString())
+            assertEquals(-1, tag.getInt("depth"))
+        }
+    }
+
     private fun combinedScenes(type: PlayerType, field: String) = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val origin = "http://127.0.0.1:${server.address.port}"
@@ -27,13 +37,22 @@ class StashApiVideoProviderTest {
             val body = JSONObject(exchange.requestBody.bufferedReader().use { it.readText() })
             val variables = body.getJSONObject("variables")
             val data = if ("findSavedFilter(" in body.getString("query")) {
+                val operator = if (variables.getString("id") == "9") "OR" else "AND"
                 """{"findSavedFilter":{"find_filter":{"q":"sample","sort":"date","direction":"DESC"},
                     "object_filter":{"$field":{"modifier":"INCLUDES","value":[{"id":"3"}]},
+                    "$operator":{"organized":{"value":"true","modifier":"EQUALS"}},
                     "orientation":{"value":["Portrait"]}}}}"""
             } else {
                 pages.add(variables)
                 val index = variables.getJSONObject("filter").getInt("page")
-                if (variables.getJSONObject("criteria").getJSONObject(field).getJSONArray("value").getString(0) == "0")
+                val criteria = variables.getJSONObject("criteria")
+                val selection = when {
+                    type == PlayerType.STASH_PERFORMER -> criteria
+                    criteria.has("NOT") -> criteria.getJSONObject("NOT")
+                    criteria.has("tags") -> criteria.getJSONObject("AND").getJSONObject("AND")
+                    else -> criteria.getJSONObject("AND")
+                }
+                if (selection.getJSONObject(field).getJSONArray("value").getString(0) == "0")
                     """{"findScenes":{"count":0,"scenes":[]}}"""
                 else """{"findScenes":{"count":2,"scenes":[{"id":"$index","title":null,"paths":{"stream":"/$index"},"files":[]}]}}"""
             }
@@ -54,17 +73,39 @@ class StashApiVideoProviderTest {
             assertEquals("title", filter.getString("sort"))
             assertEquals("ASC", filter.getString("direction"))
             val criteria = variables.getJSONObject("criteria")
-            assertEquals("7", criteria.getJSONObject(field).getJSONArray("value").getString(0))
-            val saved = criteria.getJSONObject("AND")
+            val saved = if (type == PlayerType.STASH_TAG) {
+                assertTagMatch(criteria.getJSONObject("AND").getJSONObject("AND"), "7")
+                criteria
+            } else {
+                assertEquals("7", criteria.getJSONObject(field).getJSONArray("value").getString(0))
+                criteria.getJSONObject("AND")
+            }
             assertEquals("3", saved.getJSONObject(field).getJSONArray("value").getString(0))
+            assertTrue(saved.getJSONObject("AND").getBoolean("organized"))
             assertEquals("[\"LANDSCAPE\"]", saved.getJSONObject("orientation").getJSONArray("value").toString())
         }
         assertTrue(provider.load("0$combined", origin, 0).isEmpty())
         provider.load("7$base&orientation=PORTRAIT", origin, 0)
         val cleared = pages.last().getJSONObject("criteria")
-        assertFalse(cleared.has("AND"))
+        if (type == PlayerType.STASH_TAG) {
+            assertFalse(cleared.has("tags"))
+            assertTagMatch(cleared.getJSONObject("AND"), "7")
+        } else assertFalse(cleared.has("AND"))
         assertEquals("PORTRAIT", cleared.getJSONObject("orientation").getJSONArray("value").getString(0))
         assertFalse(pages.last().getJSONObject("filter").has("q"))
+        if (type == PlayerType.STASH_TAG) {
+            provider.load("7$base&savedFilter=9", origin, 0)
+            val neither = pages.last().getJSONObject("criteria").getJSONObject("NOT")
+            for (key in listOf("tags", "performer_tags")) {
+                val excluded = neither.getJSONObject(key)
+                assertEquals("EXCLUDES", excluded.getString("modifier"))
+                assertEquals(-1, excluded.getInt("depth"))
+                assertEquals("7", excluded.getJSONArray("value").getString(0))
+            }
+            val original = neither.getJSONObject("OR").getJSONObject("NOT")
+            assertTrue(original.getJSONObject("OR").getBoolean("organized"))
+            assertEquals("3", original.getJSONObject("tags").getJSONArray("value").getString(0))
+        }
         server.stop(0)
     }
 
@@ -137,7 +178,10 @@ class StashApiVideoProviderTest {
             assertTrue(requests.all { it.first == "key" })
             requests.drop(1).forEachIndexed { index, (_, body) ->
                 val variables = body.getJSONObject("variables")
-                val criterion = variables.getJSONObject("criteria").getJSONObject(field)
+                val criteria = variables.getJSONObject("criteria")
+                if (type == PlayerType.STASH_TAG && index < 2) assertTagMatch(criteria, id)
+                else assertFalse(criteria.has("OR"))
+                val criterion = criteria.getJSONObject(field)
                 assertEquals("INCLUDES", criterion.getString("modifier"))
                 assertEquals(id, criterion.getJSONArray("value").getString(0))
                 val filter = variables.getJSONObject("filter")

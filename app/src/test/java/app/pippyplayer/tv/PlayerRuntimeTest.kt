@@ -40,8 +40,11 @@ class PlayerRuntimeTest {
             } else {
                 val ascending = variables.getJSONObject("filter").getString("direction") == "ASC"
                 val titles = if (ascending) listOf("A", "B") else listOf("B", "A")
-                val scenes = titles.joinToString { """{"id":"$it","title":"$it","paths":{"stream":"/$it.mp4"},"files":[]}""" }
-                """{"findScenes":{"count":2,"scenes":[$scenes]}}"""
+                // This tag has scenes only on its children.
+                val tags = variables.optJSONObject("criteria")?.optJSONObject("tags")
+                val matches = titles.filter { tags == null || tags.optInt("depth") == -1 }
+                val scenes = matches.joinToString { """{"id":"$it","title":"$it","paths":{"stream":"/$it.mp4"},"files":[]}""" }
+                """{"findScenes":{"count":${matches.size},"scenes":[$scenes]}}"""
             }
             val bytes = """{"data":$data}""".toByteArray()
             exchange.sendResponseHeaders(200, bytes.size.toLong())
@@ -58,6 +61,8 @@ class PlayerRuntimeTest {
             if (!saved) first.loadSource("42?sortby=date&sortdir=desc", "old", selectionName = "Old")
             first.loadSource(source, "first", selectionName = "Sample")
             assertEquals(if (saved) listOf("B", "A") else listOf("A", "B"), first.queue.entries.map { it.title })
+            assertTrue(first.snapshot().getBoolean("visible"))
+            assertTrue(first.player.playWhenReady)
             first.history.recordSelection(source.replace("42", "43"), "Other")
             val second = PlayerRuntime(context, secondId, PlaybackSettings(context), resources)
             assertEquals(listOf(source.replace("42", "43"), source), second.history.recentUrls)

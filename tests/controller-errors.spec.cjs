@@ -52,6 +52,35 @@ for(const type of ['STASH_TAG','STASH_PERFORMER','STASH_SCENES']){
     });
 }
 
+test('Tag selection shows loading and an empty result next to the picker',async({page})=>{
+    const tag={...player('1'),type:'STASH_TAG'};
+    const state={players:[tag],histories:{STASH_TAG:{recentUrls:[],recentUrlNames:{}}}};
+    let finish;
+    const pending=new Promise(resolve=>{finish=resolve;});
+    await page.route('http://pippy.test/**',async route=>{
+        const request=route.request(),url=new URL(request.url());
+        if(url.pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
+        if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
+        if(url.pathname==='/session/stash/tags')return route.fulfill({json:{count:1,tags:[{id:'42',name:'Sample'}]}});
+        if(url.pathname==='/session/players/1/source'){
+            const body=new URLSearchParams(request.postData());
+            Object.assign(tag,{sourceRequestId:body.get('requestId'),sourceRevision:1,sourceLoading:true});
+            await pending;
+            Object.assign(tag,{sourceLoading:false,url:body.get('url')});
+        }
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    const status=page.locator('[data-control="status"]');
+    await expect(status).toBeEmpty();
+    await page.getByText('Browse tags').click();
+    await page.getByRole('button',{name:'Sample'}).click();
+    await expect(status).toHaveText('Loading scenes…');
+    finish();
+    await expect(status).toHaveText('No scenes match this tag and the current filters.');
+    await expect(status).toBeInViewport();
+});
+
 for(const kind of ['Performer','Tag']){
     test('Stash '+kind+' searches partial names and reorders the selected record',async({page})=>{
         await page.setViewportSize({width:390,height:844});
@@ -126,6 +155,10 @@ test('saved scene filters scroll to the last selection without typing',async({pa
     });
     await page.goto('http://pippy.test/session');
     const search=page.getByLabel('Saved scene filter'),buttons=page.locator('.suggestions button');
+    const groups=page.getByRole('tabpanel').locator(':scope > details.card');
+    await expect(groups.locator(':scope > summary')).toHaveText(['Scene selection','Playback','Position and display']);
+    await expect(groups.first().locator('label').first()).toHaveText('Saved scene filter');
+    await expect(groups.first().getByLabel('Orientation')).toBeVisible();
     await search.focus();
     await expect(buttons).toHaveCount(filters.length);
     await search.press('ArrowDown');
@@ -710,6 +743,14 @@ test('diagnostic logs tail only while shown, preserve scroll, and copy on the HT
     await page.goto('http://pippy.test/session');
     await expect(page.locator('#player-panel-1')).toBeVisible();
     expect(reads).toBe(0);
+    const tools=page.locator('main > details:last-child');
+    const heading=tools.locator('summary');
+    await expect(heading).toHaveText('Debug and cache');
+    await expect(tools.locator('#debugEnabled')).toBeHidden();
+    await expect(tools.locator('#clearPlaylistCache')).toBeHidden();
+    await heading.click();
+    await expect(tools.getByRole('switch')).toBeVisible();
+    await expect(tools.getByRole('button',{name:'Clear playlist cache'})).toBeVisible();
     await expect(page.getByRole('button',{name:'Copy logs'})).toBeDisabled();
     await page.getByRole('button',{name:'Show logs'}).click();
     const viewer=page.getByRole('textbox',{name:'Diagnostic logs',exact:true});
@@ -723,6 +764,13 @@ test('diagnostic logs tail only while shown, preserve scroll, and copy on the HT
     await page.evaluate(()=>{const paste=document.createElement('textarea');paste.id='pasteCheck';document.body.append(paste);paste.focus();});
     await page.keyboard.press('Control+V');
     await expect(page.locator('#pasteCheck')).toHaveValue(logs);
+    await heading.click();
+    const collapsedAt=reads;
+    await page.waitForTimeout(2000);
+    expect(reads).toBe(collapsedAt);
+    logs+='\nresumed';
+    await heading.click();
+    await expect(viewer).toHaveValue(logs);
     await page.getByRole('button',{name:'Hide logs'}).click();
     const stoppedAt=reads;
     await page.waitForTimeout(3200);
@@ -745,6 +793,7 @@ test('slow diagnostic requests never overlap and hiding ignores their late respo
         return route.fulfill({json:stateResponse(state)});
     });
     await page.goto('http://pippy.test/session');
+    await page.getByText('Debug and cache',{exact:true}).click();
     await page.getByRole('button',{name:'Show logs'}).click();
     await expect.poll(()=>reads).toBe(1);
     await page.waitForTimeout(3200);
@@ -888,6 +937,13 @@ test('adding players selects their source, color and shared history by type',asy
     await page.locator('#addPlayer').click();
     await page.getByRole('dialog').getByText('Stash URL Player').click();
     await expect(page.locator('#player-4-url')).toHaveAccessibleName('Stash URL');
+    for(const id of [1,2,4]){
+        const groups=page.locator('#player-panel-'+id+' > details.card[open]');
+        await expect(groups.locator(':scope > summary')).toHaveText(['Source selection','Playback','Position and display']);
+        await expect(groups.first().locator('[data-control="url"]')).toHaveCount(1);
+        await expect(groups.nth(1).locator('[data-control="sorting"] option[value="RANDOM"]')).toHaveText('Random');
+        await expect(groups.last().locator('[data-control="positions"]')).toHaveCount(1);
+    }
     await expect(page.locator('#player-panel-4 .player-kind')).toHaveText('Stash URL Player');
     await page.locator('#player-4-recentSources summary').click();
     await expect(page.locator('#player-4-recentUrls .recent-select')).toHaveText('https://stash.example/scenes/9');
@@ -976,10 +1032,44 @@ for(const kind of ['Tag','Performer']){
         });
         await page.goto('http://pippy.test/session');
         const panel=page.getByRole('tabpanel'),filter=panel.getByLabel('Saved scene filter',{exact:true});
+        const groups=panel.locator(':scope > details.card');
+        const summary=groups.last().locator(':scope > summary');
+        const headers=groups.locator(':scope > summary');
+        await expect(headers).toHaveText([kind+' selection','Playback','Position and display','Saved scene filter']);
+        const source=groups.first();
+        await expect(source.locator('label').first()).toHaveText(kind+' name');
+        await expect(source.locator('input:visible,select:visible').evaluateAll(controls=>
+            controls.slice(0,4).map(control=>control.labels[0].firstChild.textContent.trim())
+        )).resolves.toEqual([kind+' name','Sort scenes by','Direction','Orientation']);
+        const playback=groups.nth(1);
+        await expect(playback.locator('summary')).toHaveText('Playback');
+        await expect(playback.locator('[data-action^="skip-"]')).toHaveCount(6);
+        await expect(playback.getByLabel('Playback position')).toBeVisible();
+        await expect(playback.getByRole('button',{name:'Previous video'})).toBeVisible();
+        await expect(playback.getByRole('button',{name:'Next video'})).toBeVisible();
+        await playback.locator('summary').click();
+        await expect(playback.getByLabel('Playback position')).toBeHidden();
+        await expect(source.getByLabel(kind+' name')).toBeVisible();
+        await playback.locator('summary').click();
+        await headers.first().click();
+        await expect(source.getByLabel(kind+' name')).toBeHidden();
+        await expect(playback.getByLabel('Playback position')).toBeVisible();
+        await headers.first().click();
+        const volume=groups.nth(2).locator('[data-control="volume"]');
+        await expect(volume).toBeVisible();
+        await headers.nth(2).click();
+        await expect(volume).toBeHidden();
+        await headers.nth(2).click();
+        await expect(volume).toBeVisible();
+        await expect(filter).toBeHidden();
+        await summary.click();
         await filter.focus();
         await expect(panel.getByRole('button',{name:'Long'})).toBeVisible();
         await filter.fill('sho');
         await panel.getByRole('button',{name:'Short',exact:true}).click();
+        await summary.click();
+        await expect(summary).toHaveText('Saved scene filter: Short');
+        await expect(filter).toBeHidden();
         await expect(panel.getByLabel('Orientation')).toHaveValue('PORTRAIT');
         expect(plays).toEqual([]);
         await panel.getByLabel(kind+' name',{exact:true}).fill('Ex');
@@ -992,6 +1082,7 @@ for(const kind of ['Tag','Performer']){
         await expect(filter).toHaveValue('');
         await page.locator('#player-selector-1').click();
         await expect(filter).toHaveValue('Short');
+        await summary.click();
         await filter.fill('lon');
         await panel.getByRole('button',{name:'Long',exact:true}).click();
         await expect.poll(()=>plays[2]).toBe(base+'&savedFilter=9');

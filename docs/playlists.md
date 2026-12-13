@@ -22,6 +22,8 @@ Use the same TV server URL and API key as Stash Scenes Player. Select **+ → St
 
 **Sort scenes by** and **Direction** control the order Stash returns. The default is newest scene date first. Changing either option after selection reloads that selection. Leave playlist **Sorting** on **Default** to keep the server order.
 
+Stash Tag Player includes a scene when the scene itself or any of its performers has the selected tag or one of its descendants.
+
 ## Recent selections
 
 Open **Recent selections** in a Stash Scenes, Performer or Tag player. Search by name and tap a result to load a fresh playlist. Performers and tags restore the last scene sort and direction. Saved filters use their current definition in Stash.

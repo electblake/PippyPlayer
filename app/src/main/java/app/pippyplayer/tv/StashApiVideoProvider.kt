@@ -18,7 +18,8 @@ internal enum class StashCollection(val field: String, val search: String, val a
             .build().toString()
     }
 
-    override fun read(url: String, apiKey: String) = StashApiVideoProvider.read(url, apiKey)
+    override fun read(url: String, apiKey: String) =
+        StashApiVideoProvider.readScenes(url, apiKey, includeChildTags = this == TAG)
 }
 
 internal object StashApiVideoProvider : VideoProvider {
@@ -35,7 +36,9 @@ internal object StashApiVideoProvider : VideoProvider {
 
     override fun resolveUrl(url: String, serverAddress: String) = url
 
-    override fun read(url: String, apiKey: String): LoadedPlaylist {
+    override fun read(url: String, apiKey: String) = readScenes(url, apiKey, includeChildTags = false)
+
+    fun readScenes(url: String, apiKey: String, includeChildTags: Boolean): LoadedPlaylist {
         val page = Uri.parse(url)
         val endpoint = URI(url).resolve("/graphql")
         val (kind, id) = page.pathSegments
@@ -50,13 +53,19 @@ internal object StashApiVideoProvider : VideoProvider {
             val field = collections.single { it == kind }
             val criterion = JSONObject().put("modifier", "INCLUDES").put("value", ids)
             val criteria = JSONObject().put(field, criterion)
-            variables.put("criteria", criteria)
+            if (includeChildTags) {
+                criterion.put("depth", -1)
+                criteria.put("OR", JSONObject().put("performer_tags", criterion))
+            }
+            val orientation = page.getQueryParameter("orientation")
             page.getQueryParameter("savedFilter")?.let { filterId ->
                 val saved = savedVariables(endpoint, filterId, apiKey)
                 val savedFilter = saved.getJSONObject("filter")
                 if (savedFilter.has("q")) filter.put("q", savedFilter.get("q"))
-                return playlist(endpoint, saved.put("filter", filter), apiKey, page.getQueryParameter("orientation"), criteria)
+                return playlist(endpoint, saved.put("filter", filter), apiKey, orientation, criteria)
             }
+            if (includeChildTags) return playlist(endpoint, variables, apiKey, orientation, criteria)
+            variables.put("criteria", criteria)
         }
 
         return playlist(endpoint, variables, apiKey, page.getQueryParameter("orientation"))
@@ -130,6 +139,20 @@ internal object StashApiVideoProvider : VideoProvider {
         return variables
     }
 
+    private fun withTagMatch(saved: JSONObject, match: JSONObject): JSONObject {
+        // Stash permits only one logical operator per level. Append to an existing AND chain.
+        var tail = saved
+        while (tail.has("AND")) tail = tail.getJSONObject("AND")
+        if (tail.has("OR") || tail.has("NOT")) {
+            // Keep the entire saved expression grouped: NOT (neither tag matches OR NOT saved).
+            val excluded = JSONObject(match.getJSONObject("tags").toString()).put("modifier", "EXCLUDES")
+            val neither = JSONObject().put("tags", excluded).put("performer_tags", excluded)
+            return JSONObject().put("NOT", neither.put("OR", JSONObject().put("NOT", saved)))
+        }
+        tail.put("AND", match)
+        return saved
+    }
+
     private fun playlist(
         endpoint: URI, variables: JSONObject, apiKey: String, orientation: String?, collection: JSONObject? = null
     ): LoadedPlaylist {
@@ -139,8 +162,13 @@ internal object StashApiVideoProvider : VideoProvider {
         }
         if (collection != null) {
             // Keep the saved expression intact even when both sides constrain the same field.
-            if (variables.has("criteria")) collection.put("AND", variables.getJSONObject("criteria"))
-            variables.put("criteria", collection)
+            val saved = variables.optJSONObject("criteria")
+            val combined = when {
+                saved == null -> collection
+                collection.has("OR") -> withTagMatch(saved, collection)
+                else -> collection.put("AND", saved)
+            }
+            variables.put("criteria", combined)
         }
         val filter = variables.getJSONObject("filter").put("per_page", PAGE_SIZE)
         val entries = mutableListOf<PlaylistEntry>()

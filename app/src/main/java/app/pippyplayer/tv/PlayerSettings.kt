@@ -10,7 +10,7 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
         get() = PlayerType.valueOf(preferences.getString("type", PlayerType.DEFAULT.name)!!)
         internal set(value) { preferences.edit { putString("type", value.name) } }
     var name: String
-        get() = preferences.getString("name", "Player $id")!!
+        get() = preferences.getString("name", "${type.label} $id")!!
         set(value) {
             val name = value.trim()
             preferences.edit { if (name.isEmpty()) remove("name") else putString("name", name) }

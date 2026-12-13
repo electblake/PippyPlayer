@@ -132,7 +132,7 @@ class PlayerServiceTest {
             assertTrue(state.getLong("revision") > firstState.getLong("revision"))
             val first = state.getJSONArray("players").getJSONObject(0)
             val second = state.getJSONArray("players").getJSONObject(1)
-            assertEquals("Player 1", first.getString("name"))
+            assertEquals("Default Player 1", first.getString("name"))
             assertEquals(secondName, second.getString("name"))
             assertEquals(60, first.getInt("size"))
             assertEquals(23, first.getInt("volume"))
@@ -202,7 +202,7 @@ class PlayerServiceTest {
             assertEquals(-30, restored.getInt("cropLeft"))
             request("/players/$secondId/name", "POST", "name=")
             val reset = JSONObject(request("/state")).getJSONArray("players").getJSONObject(0)
-            assertEquals("Player $secondId", reset.getString("name"))
+            assertEquals("Stash DLNA Player $secondId", reset.getString("name"))
         } finally {
             controller.destroy()
             executor.shutdownNow()

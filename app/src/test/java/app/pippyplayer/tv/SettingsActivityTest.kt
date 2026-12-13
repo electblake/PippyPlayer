@@ -97,7 +97,7 @@ class SettingsActivityTest {
             server.setText("new.test")
             port.setText("4321")
             val selector = views.filterIsInstance<Spinner>().single()
-            assertEquals("Player 1", selector.adapter.getItem(0))
+            assertEquals("Default Player 1", selector.adapter.getItem(0))
             assertEquals("Kitchen TV", selector.adapter.getItem(1))
             selector.setSelection(1)
             shadowOf(Looper.getMainLooper()).idle()
