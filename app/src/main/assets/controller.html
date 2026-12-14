@@ -121,33 +121,13 @@ summary:focus-visible{outline:2px solid Highlight;outline-offset:2px}
 .suggestions button{display:block;height:auto;min-height:48px;padding-block:8px;width:100%;text-align:left;overflow-wrap:anywhere;margin-top:4px}
 body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 .player-kind{display:block;font-size:13px;font-weight:600;color:var(--on-surface-variant)}
-:is(#playerTypes,#gestureHelp){width:min(360px,94vw);min-width:0;margin:0}
-:is(#playerTypes,#gestureHelp)::backdrop{background:var(--overlay)}
-:is(#playerTypes,#gestureHelp) h2{font-size:22px;margin-bottom:12px}
-:is(#playerTypes,#gestureHelp) button{width:100%;margin-top:6px}
-#gestureHelp dt{font-weight:700;margin-top:12px}
-#gestureHelp dd{margin:0}
-#gestureHelp p{font-size:13px;line-height:1.4;margin:16px 0 8px;color:var(--on-surface-variant)}
-#showGestureHelp{width:100%}
+#playerTypes{width:min(360px,94vw);min-width:0;margin:0}
+#playerTypes::backdrop{background:var(--overlay)}
+#playerTypes h2{font-size:22px;margin-bottom:12px}
+#playerTypes button{width:100%;margin-top:6px}
 #playerTypes form button{background:transparent;color:var(--primary)}
 @media(max-width:360px){body,.card{padding:8px}.playback{gap:3px}}
 </style></head><body><main><nav class="player-navigation" aria-label="Players"><div id="playerTabs" class="tabs left-align" role="tablist" aria-label="Players"></div><button id="addPlayer" type="button" aria-label="Add player" title="Add player">+</button></nav>
-<dialog id="gestureHelp" aria-labelledby="gestureTitle">
-<h2 id="gestureTitle">TV remote gestures</h2>
-<dl>
-<dt>Enter controls</dt>
-<dd>Hold <strong>Select</strong> for one second while a video is visible. Release when the border appears.</dd>
-<dt>Choose a player</dt>
-<dd>With multiple players, move the bright border with the arrows and press <strong>Select</strong>.</dd>
-<dt>Playback controls</dt>
-<dd>Use <strong>Left / Right</strong> for Previous, Stop and Next. Press <strong>Select</strong> to confirm. Stop clears the queue.</dd>
-<dt>Exit controls</dt>
-<dd>Press <strong>Select</strong> three times quickly or choose Exit with <strong>Down</strong> then <strong>Select</strong>. <strong>Back</strong> returns to the picker or exits.</dd>
-</dl>
-<p id="remoteServiceStatus"></p>
-<p>On TVs without Select replay, the foreground app may also respond to the hold.</p>
-<form method="dialog"><button>Close</button></form>
-</dialog>
 <dialog id="playerTypes" aria-labelledby="addTitle"><h2 id="addTitle">Add player</h2>
 <button type="button" data-type="DEFAULT">Default Player · Video URL</button>
 <button type="button" data-type="STASH_DLNA">Stash DLNA Player</button>
@@ -190,7 +170,6 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <details id="developerTools" class="card control-group"><summary>Debug and cache</summary>
 <section><label for="debugEnabled" style="display:flex;align-items:center;gap:10px;margin:18px 0 0"><input id="debugEnabled" type="checkbox" role="switch" style="accent-color:LinkText;width:20px;height:20px">Debug info on TV and remote</label><div id="debugPanel" hidden><pre id="debugInfo" style="white-space:pre-wrap;font-size:13px;overflow-wrap:anywhere"></pre><p style="font-size:13px">Network input includes current playback and next-video preloading, not your connection’s maximum speed. Buffered time measures playable media ahead. The decoder name identifies the active hardware video decoder.</p></div></section>
 <section aria-labelledby="diagnosticHeading"><h2 id="diagnosticHeading" style="font-size:16px;margin:0 0 10px">Diagnostic logs</h2><div class="row"><button id="showLogs" type="button" aria-expanded="false" aria-controls="diagnosticPanel">Show logs</button><button id="copyLogs" aria-live="polite" type="button" disabled>Copy logs</button></div><div id="diagnosticPanel" hidden><p style="font-size:13px">Live tail · Latest 200 TV lines and up to 100 errors from this remote session. Copy includes the displayed logs.</p><textarea id="diagnosticLogs" aria-label="Diagnostic logs" readonly spellcheck="false" wrap="off"></textarea></div></section>
-<section><button id="showGestureHelp" type="button" aria-haspopup="dialog" aria-controls="gestureHelp">Gesture help</button></section>
 <section><button id="clearPlaylistCache" type="button">Clear playlist cache</button><p id="playlistCacheStatus" role="status" style="font-size:13px"></p></section>
 </details></main>
 <script>
@@ -927,9 +906,6 @@ function refresh(s){
         if(!controllers.has(player.id))mountPlayer(state);
         controllers.get(player.id).showStatus(state);
     }
-    document.querySelector('#remoteServiceStatus').textContent=s.tvRemoteConnected
-        ? 'PippyPlayer TV remote is connected.'
-        : 'Enable PippyPlayer TV remote in Accessibility settings on the TV (Android TV 13+).';
     if(!playbackErrors.disabled)playbackErrors.value=s.playbackErrors;
     document.querySelector('#debugEnabled').checked=s.debugEnabled;
     updatePositionAvailability();
@@ -946,7 +922,6 @@ playbackErrors.onchange=async()=>{
     refresh(await readState());
 };
 document.querySelector('#debugEnabled').onchange=async event=>{const body=new URLSearchParams({enabled:String(event.target.checked)});await sharedRequest('/debug',{method:'POST',body});refresh(await readState());};
-document.querySelector('#showGestureHelp').onclick=()=>document.querySelector('#gestureHelp').showModal();
 const playerTypes=document.querySelector('#playerTypes');
 const addButton=document.querySelector('#addPlayer');
 addButton.onclick=()=>playerTypes.showModal();

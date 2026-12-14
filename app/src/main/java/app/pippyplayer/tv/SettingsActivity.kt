@@ -198,15 +198,6 @@ class SettingsActivity : Activity() {
                 finish()
             }
         })
-        if (resources.getBoolean(R.bool.tv_remote_supported)) {
-            label(getString(R.string.tv_remote_description), 16f)
-            content.addView(Button(this).apply {
-                setText(R.string.tv_remote)
-                setOnClickListener {
-                    startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }
-            })
-        }
         label("Device info", 20f)
         val deviceInfo = label("Reading device informationÃ¢â‚¬Â¦", 14f).apply { setTextIsSelectable(true) }
         scope.launch {

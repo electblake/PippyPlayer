@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-14
+
+### Removed
+
+- Removed the TV remote accessibility service, Select shortcuts and on-screen player controls. PippyPlayer no longer intercepts remote buttons.
+- Removed the TV remote settings shortcut, connection status and Gesture help. The mobile web remote still controls playback.
+
 ## [0.29.0] - 2026-12-14
 
 ### Added

@@ -42,7 +42,6 @@ class PlayerService : Service() {
                                 }
                             })
                             .put("favourites", shared.favouritesJson())
-                            .put("tvRemoteConnected", TvControlsView.controller != null)
                             .put("playbackErrors", shared.playbackErrors.name)
                             .put("debugEnabled", PlayerState.debugEnabled).toString()
                     }

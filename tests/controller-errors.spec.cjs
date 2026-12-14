@@ -630,26 +630,6 @@ test('recent URLs delete after the pencil, retain focus and stay deleted across 
 test.describe('mobile remote',()=>{
     test.use({isMobile:true,hasTouch:true});
 
-    test('gesture help opens from shared tools and closes without changing playback',async({page})=>{
-        const writes=[];
-        await page.route('http://pippy.test/session',route=>route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')}));
-        await page.route('http://pippy.test/session/state',route=>route.fulfill({json:stateResponse({players:[player('1')],recentUrls:[],recentUrlNames:{},debugEnabled:false})}));
-        page.on('request',request=>{if(request.method()!=='GET')writes.push(request.url());});
-        await page.goto('http://pippy.test/session');
-        await page.getByText('Debug and cache',{exact:true}).tap();
-        const help=page.locator('#developerTools').getByRole('button',{name:'Gesture help'});
-        await help.tap();
-        const dialog=page.getByRole('dialog',{name:'TV remote gestures'});
-        await expect(dialog).toBeInViewport({ratio:1});
-        for(const text of ['one second','three times quickly','bright border','Previous, Stop and Next','Back','Accessibility settings'])
-            await expect(dialog).toContainText(text);
-        expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
-        await dialog.getByRole('button',{name:'Close'}).tap();
-        await expect(dialog).toBeHidden();
-        await expect(help).toBeFocused();
-        expect(writes).toEqual([]);
-    });
-
     test('touch targets fit the phone and slider fills follow player updates',async({page})=>{
         const current={...player('1'),offsetX:-50};
         await page.route('http://pippy.test/session',route=>route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')}));

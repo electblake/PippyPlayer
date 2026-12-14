@@ -26,34 +26,6 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerRuntimeTest {
-    @Test fun visibleOverlayRegistersForControlAndStopReleasesIt() {
-        val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
-        val loop = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
-        val controls = TvControls { fail("Held Select must not reach the foreground app") }
-        TvControlsView.controller = controls
-        runtime.window.visibility = View.VISIBLE
-        loop.idle()
-        val overlay = runtime.window.getChildAt(runtime.window.childCount - 1) as TvControlsView
-        assertTrue(overlay in TvControlsView.visiblePlayers)
-        fun select() {
-            for (type in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
-                val event = android.view.KeyEvent(type, android.view.KeyEvent.KEYCODE_DPAD_CENTER)
-                assertTrue(controls.handle(event) { true })
-            }
-        }
-        val key = android.view.KeyEvent.KEYCODE_DPAD_CENTER
-        assertTrue(controls.handle(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, key)) { true })
-        loop.idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
-        assertTrue(controls.handle(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, key)) { true })
-        assertEquals(View.VISIBLE, runtime.window.visibility)
-        select()
-        loop.idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
-        assertEquals(View.GONE, runtime.window.visibility)
-        assertFalse(overlay in TvControlsView.visiblePlayers)
-        TvControlsView.controller = null
-        runtime.release()
-    }
-
     @Test fun playbackErrorsRespectPolicyManualNavigationAndTranscodeLimit() {
         val shared = PlaybackSettings(context)
         val runtime = PlayerRuntime(context, "1", shared, resources)
