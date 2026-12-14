@@ -91,7 +91,7 @@ class PlayerRuntimeTest {
     @Test fun failedTagPageIsInTheRemoteLogWithoutPrivateData() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/graphql") { exchange ->
-            val bytes = """{"errors":[{"message":"private detail"}],"data":null}""".toByteArray()
+            val bytes = """{"errors":[{"message":"private SQL: no such table: performer_tags","path":["findScenes"]},{"message":"private detail","locations":[{"line":3,"column":9}],"extensions":{"code":"GRAPHQL_VALIDATION_FAILED"}}],"data":null}""".toByteArray()
             exchange.sendResponseHeaders(200, bytes.size.toLong())
             exchange.responseBody.use { it.write(bytes) }
         }
@@ -107,7 +107,10 @@ class PlayerRuntimeTest {
         assertTrue(logs.contains("player=${runtime.id} SOURCE begin request=tag-test type=STASH_TAG"))
         assertTrue(logs.contains("findScenes page=1 loaded=0"))
         assertTrue(logs.contains("http=200"))
-        assertTrue(logs.contains("GraphQL errors=1"))
+        assertTrue(logs.contains("GraphQL errors=2"))
+        assertTrue(logs.contains("""path=["findScenes"] reason=no such table: performer_tags"""))
+        assertTrue(logs.contains("GraphQL error[1] locations="))
+        assertTrue(logs.contains("code=GRAPHQL_VALIDATION_FAILED"))
         assertTrue(logs.contains("SOURCE failed error=org.json.JSONException"))
         assertTrue(logs.contains("StashApiVideoProvider"))
         assertFalse(logs.contains("private"))
@@ -131,7 +134,7 @@ class PlayerRuntimeTest {
                 val ascending = variables.getJSONObject("filter").getString("direction") == "ASC"
                 val titles = if (ascending) listOf("A", "B") else listOf("B", "A")
                 // This tag has scenes only on its children.
-                val tags = variables.optJSONObject("criteria")?.optJSONObject("tags")
+                val tags = variables.optJSONObject("criteria")?.optJSONObject("NOT")?.optJSONObject("tags")
                 val matches = titles.filter { tags == null || tags.optInt("depth") == -1 }
                 val scenes = matches.joinToString { """{"id":"$it","title":"$it","sceneStreams":[],"paths":{"stream":"/$it.mp4"},"files":[]}""" }
                 """{"findScenes":{"count":${matches.size},"scenes":[$scenes]}}"""
@@ -165,7 +168,9 @@ class PlayerRuntimeTest {
             if (saved) assertEquals("42", requests.first().getString("id"))
             else {
                 val field = (type.provider as StashCollection).field
-                assertEquals("42", requests.single().getJSONObject("criteria").getJSONObject(field).getJSONArray("value").getString(0))
+                val criteria = requests.single().getJSONObject("criteria")
+                val selection = if (type == PlayerType.STASH_TAG) criteria.getJSONObject("NOT") else criteria
+                assertEquals("42", selection.getJSONObject(field).getJSONArray("value").getString(0))
             }
             assertEquals(listOf(source, source.replace("42", "43")), first.history.recentUrls)
             assertEquals("Sample", first.history.recentUrlNames.getString(source))

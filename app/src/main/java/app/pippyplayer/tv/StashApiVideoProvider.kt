@@ -51,11 +51,14 @@ internal object StashApiVideoProvider : VideoProvider {
             variables.put("ids", ids)
         } else {
             val field = collections.single { it == kind }
-            val criterion = JSONObject().put("modifier", "INCLUDES").put("value", ids)
-            val criteria = JSONObject().put(field, criterion)
-            if (includeChildTags) {
-                criterion.put("depth", -1)
-                criteria.put("OR", JSONObject().put("performer_tags", criterion))
+            val criterion = JSONObject().put("value", ids)
+            val criteria = if (includeChildTags) {
+                // Stash 0.30.1 loses the performer_tags SQL table inside OR.
+                // Match either hierarchy by negating the case where neither matches.
+                criterion.put("modifier", "EXCLUDES").put("depth", -1)
+                JSONObject().put("NOT", JSONObject().put("tags", criterion).put("performer_tags", criterion))
+            } else {
+                JSONObject().put(field, criterion.put("modifier", "INCLUDES"))
             }
             val orientation = page.getQueryParameter("orientation")
             trace?.record("collection=$field hierarchy=$includeChildTags savedFilter=${page.getQueryParameter("savedFilter") != null} orientation=${orientation != null}")
@@ -72,7 +75,7 @@ internal object StashApiVideoProvider : VideoProvider {
         return playlist(endpoint, variables, apiKey, trace, page.getQueryParameter("orientation"))
     }
 
-    fun rating(server: String, apiKey: String, id: String, stars: Int?): JSONObject {
+    fun rating(server: String, apiKey: String, id: String, stars: Int?, log: (String) -> Unit = {}): JSONObject {
         val variables = JSONObject().put("id", id)
         val query = if (stars == null) {
             "query Rating(\$id: ID!) { scene: findScene(id: \$id) { rating100 } }"
@@ -80,10 +83,10 @@ internal object StashApiVideoProvider : VideoProvider {
             variables.put("rating", stars * 20)
             "mutation Rate(\$id: ID!, \$rating: Int!) { scene: sceneUpdate(input: {id: \$id, rating100: \$rating}) { rating100 } }"
         }
-        return graphql(URI(server).resolve("/graphql"), query, variables, apiKey).getJSONObject("scene")
+        return graphql(URI(server).resolve("/graphql"), query, variables, apiKey, log).getJSONObject("scene")
     }
 
-    fun browse(server: String, apiKey: String, collection: StashCollection, page: Int): JSONObject {
+    fun browse(server: String, apiKey: String, collection: StashCollection, page: Int, log: (String) -> Unit = {}): JSONObject {
         val query = """
             query Browse(${'$'}page: Int!) {
                 ${collection.search}(filter: { sort: "name", direction: ASC, page: ${'$'}page, per_page: $PAGE_SIZE }) {
@@ -92,11 +95,11 @@ internal object StashApiVideoProvider : VideoProvider {
                 }
             }
         """
-        return graphql(URI(server).resolve("/graphql"), query, JSONObject().put("page", page), apiKey)
+        return graphql(URI(server).resolve("/graphql"), query, JSONObject().put("page", page), apiKey, log)
             .getJSONObject(collection.search)
     }
 
-    fun matches(server: String, apiKey: String, collection: StashCollection, name: String): JSONArray {
+    fun matches(server: String, apiKey: String, collection: StashCollection, name: String, log: (String) -> Unit = {}): JSONArray {
         val query = """
             query NameMatches(${'$'}name: String!) {
                 ${collection.search}(
@@ -105,13 +108,13 @@ internal object StashApiVideoProvider : VideoProvider {
                 ) { ${collection.field} { id name } }
             }
         """
-        return graphql(URI(server).resolve("/graphql"), query, JSONObject().put("name", name), apiKey)
+        return graphql(URI(server).resolve("/graphql"), query, JSONObject().put("name", name), apiKey, log)
             .getJSONObject(collection.search).getJSONArray(collection.field)
     }
 
-    fun sceneFilters(server: String, apiKey: String): JSONArray {
+    fun sceneFilters(server: String, apiKey: String, log: (String) -> Unit = {}): JSONArray {
         val query = "query SceneFilters { findSavedFilters(mode: SCENES) { id name object_filter } }"
-        val filters = graphql(URI(server).resolve("/graphql"), query, JSONObject(), apiKey).getJSONArray("findSavedFilters")
+        val filters = graphql(URI(server).resolve("/graphql"), query, JSONObject(), apiKey, log).getJSONArray("findSavedFilters")
         for (index in 0 until filters.length()) {
             val item = filters.getJSONObject(index)
             val values = item.optJSONObject("object_filter")?.optJSONObject("orientation")?.getJSONArray("value")
@@ -131,7 +134,7 @@ internal object StashApiVideoProvider : VideoProvider {
                 findSavedFilter(id: ${'$'}id) { find_filter { q sort direction } object_filter }
             }
         """
-        val saved = graphql(endpoint, query, JSONObject().put("id", id), apiKey, trace).getJSONObject("findSavedFilter")
+        val saved = graphql(endpoint, query, JSONObject().put("id", id), apiKey) { trace?.record(it) }.getJSONObject("findSavedFilter")
         val filter = if (saved.isNull("find_filter")) JSONObject() else saved.getJSONObject("find_filter")
         if (filter.opt("sort") == "random") filter.put("sort", "random_${kotlin.random.Random.nextInt(100_000_000)}")
         val variables = JSONObject().put("filter", filter)
@@ -147,9 +150,8 @@ internal object StashApiVideoProvider : VideoProvider {
         while (tail.has("AND")) tail = tail.getJSONObject("AND")
         if (tail.has("OR") || tail.has("NOT")) {
             // Keep the entire saved expression grouped: NOT (neither tag matches OR NOT saved).
-            val excluded = JSONObject(match.getJSONObject("tags").toString()).put("modifier", "EXCLUDES")
-            val neither = JSONObject().put("tags", excluded).put("performer_tags", excluded)
-            return JSONObject().put("NOT", neither.put("OR", JSONObject().put("NOT", saved)))
+            match.getJSONObject("NOT").put("OR", JSONObject().put("NOT", saved))
+            return match
         }
         tail.put("AND", match)
         return saved
@@ -174,7 +176,7 @@ internal object StashApiVideoProvider : VideoProvider {
             val saved = variables.optJSONObject("criteria")
             val combined = when {
                 saved == null -> collection
-                collection.has("OR") -> withTagMatch(saved, collection)
+                collection.has("NOT") -> withTagMatch(saved, collection)
                 else -> collection.put("AND", saved)
             }
             variables.put("criteria", combined)
@@ -185,7 +187,7 @@ internal object StashApiVideoProvider : VideoProvider {
         do {
             trace?.record("findScenes page=$number loaded=${entries.size}")
             filter.put("page", number)
-            val result = graphql(endpoint, QUERY, variables, apiKey, trace).getJSONObject("findScenes")
+            val result = graphql(endpoint, QUERY, variables, apiKey) { trace?.record(it) }.getJSONObject("findScenes")
             val scenes = result.getJSONArray("scenes")
             trace?.record("page=$number received=${scenes.length()} total=${result.getInt("count")}")
             number++
@@ -211,12 +213,35 @@ internal object StashApiVideoProvider : VideoProvider {
         return LoadedPlaylist(entries, cacheable = false)
     }
 
-    private fun graphql(endpoint: URI, query: String, variables: JSONObject, apiKey: String, trace: SourceTrace? = null): JSONObject {
+    private val diagnosticReason = Regex(
+        """no such (?:table|column|function): [\w.]+|ambiguous column name: [\w.]+|database is (?:locked|busy)|""" +
+            """too many SQL variables|context (?:canceled|deadline exceeded)|unauthorized|forbidden|permission denied|""" +
+            """(?:unknown argument|cannot query field|unknown type) ["'][\w.]+["']|field ["'][\w.]+["'] is not defined""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private fun graphql(endpoint: URI, query: String, variables: JSONObject, apiKey: String, log: (String) -> Unit): JSONObject {
         val connection = send(endpoint, query, variables, apiKey)
-        trace?.record("http=${connection.responseCode}")
+        log("http=${connection.responseCode} operation=${query.trimStart().substringAfter(' ').substringBefore('(').substringBefore(' ')}")
         val response = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
         response.optJSONArray("errors")?.let { errors ->
-            trace?.record("GraphQL errors=${errors.length()}")
+            log("GraphQL errors=${errors.length()}")
+            for (index in 0 until errors.length()) {
+                val error = errors.getJSONObject(index)
+                // SQL and variable dumps can contain private records. Keep the diagnostic suffix.
+                val message = error.optString("message")
+                val reason = diagnosticReason.find(message)?.value
+                val code = error.optJSONObject("extensions")?.optString("code")
+                val path = error.optJSONArray("path")
+                val locations = error.optJSONArray("locations")
+                log(buildString {
+                    append("GraphQL error[$index]")
+                    if (path != null) append(" path=$path")
+                    if (locations != null) append(" locations=$locations")
+                    if (code != null) append(" code=$code")
+                    if (reason != null) append(" reason=$reason")
+                })
+            }
         }
         connection.disconnect()
         return response.getJSONObject("data")

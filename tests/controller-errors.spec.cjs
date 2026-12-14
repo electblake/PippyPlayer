@@ -258,7 +258,7 @@ test('HTTP response error stays readable even when state has no media error',asy
         const url=new URL(route.request().url());
         if(url.pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
         if(url.pathname==='/session/state'){reads++;return route.fulfill({json:stateResponse(state)});}
-        if(url.pathname.endsWith('/source'))return route.fulfill({status:500,body:'Original source failure'});
+        if(url.pathname.endsWith('/source'))return route.fulfill({status:500,body:'Original source failure https://private.test/video?token=secret ApiKey: secret'});
         return route.fulfill({body:'OK'});
     });
     await page.goto('http://pippy.test/session');
@@ -270,6 +270,16 @@ test('HTTP response error stays readable even when state has no media error',asy
     await expect(page.locator('#player-1-requestError')).toContainText('500 Internal Server Error');
     await expect(page.locator('#player-panel-1 .primary')).toBeEnabled();
     await expect(page.locator('#player-1-status')).not.toHaveClass('loading');
+    await page.getByText('Debug and cache',{exact:true}).click();
+    await page.getByRole('button',{name:'Show logs'}).click();
+    const viewer=page.locator('#diagnosticLogs');
+    await expect(viewer).toHaveValue(/REMOTE \/players\/1\/source 500 Internal Server Error Original source failure/);
+    await page.getByRole('button',{name:'Copy logs'}).click();
+    await page.evaluate(()=>{const paste=document.createElement('textarea');paste.id='copied';document.body.append(paste);paste.focus();});
+    await page.keyboard.press('Control+V');
+    await expect(page.locator('#copied')).toHaveValue(await viewer.inputValue());
+    await expect(viewer).not.toHaveValue(/private|secret/);
+
 });
 
 test('playing state hides a stale spinner without hiding retained request errors',async({page})=>{

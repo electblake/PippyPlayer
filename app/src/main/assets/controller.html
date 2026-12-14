@@ -188,7 +188,7 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <p>Applies to all players. Try transcode requests one alternate HLS stream for a Stash scene when available.</p></section>
 <details id="developerTools" class="card control-group"><summary>Debug and cache</summary>
 <section><label for="debugEnabled" style="display:flex;align-items:center;gap:10px;margin:18px 0 0"><input id="debugEnabled" type="checkbox" role="switch" style="accent-color:LinkText;width:20px;height:20px">Debug info on TV and remote</label><div id="debugPanel" hidden><pre id="debugInfo" style="white-space:pre-wrap;font-size:13px;overflow-wrap:anywhere"></pre><p style="font-size:13px">Network input includes current playback and next-video preloading, not your connection’s maximum speed. Buffered time measures playable media ahead. The decoder name identifies the active hardware video decoder.</p></div></section>
-<section aria-labelledby="diagnosticHeading"><h2 id="diagnosticHeading" style="font-size:16px;margin:0 0 10px">Diagnostic logs</h2><div class="row"><button id="showLogs" type="button" aria-expanded="false" aria-controls="diagnosticPanel">Show logs</button><button id="copyLogs" aria-live="polite" type="button" disabled>Copy logs</button></div><div id="diagnosticPanel" hidden><p style="font-size:13px">Live tail · latest 200 lines. Scroll up to read earlier entries. Copy includes the displayed logs.</p><textarea id="diagnosticLogs" aria-label="Diagnostic logs" readonly spellcheck="false" wrap="off"></textarea></div></section>
+<section aria-labelledby="diagnosticHeading"><h2 id="diagnosticHeading" style="font-size:16px;margin:0 0 10px">Diagnostic logs</h2><div class="row"><button id="showLogs" type="button" aria-expanded="false" aria-controls="diagnosticPanel">Show logs</button><button id="copyLogs" aria-live="polite" type="button" disabled>Copy logs</button></div><div id="diagnosticPanel" hidden><p style="font-size:13px">Live tail · Latest 200 TV lines and up to 100 errors from this remote session. Copy includes the displayed logs.</p><textarea id="diagnosticLogs" aria-label="Diagnostic logs" readonly spellcheck="false" wrap="off"></textarea></div></section>
 <section><button id="showGestureHelp" type="button" aria-haspopup="dialog" aria-controls="gestureHelp">Gesture help</button></section>
 <section><button id="clearPlaylistCache" type="button">Clear playlist cache</button><p id="playlistCacheStatus" role="status" style="font-size:13px"></p></section>
 </details></main>
@@ -214,13 +214,24 @@ function updatePositionAvailability(){
 }
 let activePlayerId;
 let latestRevision=-1;
+// Keep browser-side failures even if the controller cannot reach the TV.
+const remoteErrors=[];
+function recordRemoteError(path,failure){
+    const summary=String(failure).split(/\r?\n/).slice(0,2).join(' ')
+        .replace(/\b[\w+.-]+:\/\/\S+/gi,'[URL]')
+        .replace(/\b(authorization|api[_-]?key|token|password|cookie)\b.*/gi,'[credential]')
+        .slice(0,512);
+    remoteErrors.push(new Date().toISOString()+' REMOTE '+path.split('?')[0]+' '+summary);
+    if(remoteErrors.length>100)remoteErrors.shift();
+    if(!diagnosticPanel.hidden)renderLogs();
+}
 async function sharedRequest(path,options,error=document.querySelector('#controllerError')){
     try {
         const response=await fetch(base+path,options);
         if(!response.ok)throw new Error(`${response.status} ${response.statusText}\n${await response.text()}`);
         error.hidden=true;
         return response;
-    } catch(failure){error.textContent=String(failure);error.hidden=false;throw failure;}
+    } catch(failure){recordRemoteError(path,failure);error.textContent=String(failure);error.hidden=false;throw failure;}
 }
 async function readState(){return (await sharedRequest('/state')).json();}
 function selectPlayer(id,focus=false){
@@ -540,14 +551,17 @@ const pendingFields=new Set();
 function cancelLocalSource(){sourceAbort?.abort();sourceLoading=false;activeSourceId='';}
 const errorView=panel.querySelector('[data-control="requestError"]');
 let lastPlaybackError;
-function showError(message){errorView.textContent=message;errorView.hidden=false;}
+function showError(message,action){
+    if(action||errorView.textContent!==message)recordRemoteError("/players/"+initial.id+"/"+(action||"state"),message);
+    errorView.textContent=message;errorView.hidden=false;
+}
 async function request(action,body,signal){
     try {
         const response=await fetch(playerBase+'/'+action,{method:'POST',body,signal});
         const text=await response.text();
-        if(!response.ok)showError(`${response.status} ${response.statusText}\n${text}`);
+        if(!response.ok)showError(`${response.status} ${response.statusText}\n${text}`,action);
         return response.ok;
-    } catch(failure){if(signal?.aborted)return false;showError(String(failure));throw failure;}
+    } catch(failure){if(signal?.aborted)return false;showError(String(failure),action);throw failure;}
 }
 const urlInput=panel.querySelector('[data-control="url"]');
 urlInput.oninput=()=>{urlDirty=true;};
@@ -954,12 +968,17 @@ const diagnosticLogs=document.querySelector('#diagnosticLogs');
 const showLogs=document.querySelector('#showLogs');
 const copyLogs=document.querySelector('#copyLogs');
 let readingLogs=false;
+let tvLogs='';
 async function refreshLogs(){
     if(!developerTools.open||diagnosticPanel.hidden||document.hidden||readingLogs)return;
     readingLogs=true;
-    const logs=await(await sharedRequest('/diagnostics',{cache:'no-store'})).text();
+    tvLogs=await(await sharedRequest('/diagnostics',{cache:'no-store'})).text();
     readingLogs=false;
     if(!developerTools.open||diagnosticPanel.hidden)return;
+    renderLogs();
+}
+function renderLogs(){
+    const logs=[tvLogs,...remoteErrors].join('\n');
     const follow=diagnosticLogs.scrollHeight-diagnosticLogs.scrollTop-diagnosticLogs.clientHeight<24;
     const top=diagnosticLogs.scrollTop;
     if(diagnosticLogs.value!==logs){
