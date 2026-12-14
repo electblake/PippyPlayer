@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-14
+
+### Added
+
+- Added the TV remote service connection status to **Debug and cache > Gesture help** on the mobile remote.
+
+### Changed
+
+- Hold Select for one second to open playback controls on Android TV 13 or later. Press Select three times quickly to exit. On TVs that cannot replay Select, the foreground app may also respond to the hold.
+
 ## [0.28.1] - 2026-12-14
 
 ### Fixed
