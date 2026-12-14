@@ -20,10 +20,11 @@ class StashApiVideoProviderTest {
     @Test fun tagWithSavedFilter() = combinedScenes(PlayerType.STASH_TAG, "tags")
 
     private fun assertTagMatch(criteria: JSONObject, id: String) {
-        val scene = criteria.getJSONObject("tags")
-        val performer = criteria.getJSONObject("OR").getJSONObject("performer_tags")
+        val neither = criteria.getJSONObject("NOT")
+        val scene = neither.getJSONObject("tags")
+        val performer = neither.getJSONObject("performer_tags")
         for (tag in listOf(scene, performer)) {
-            assertEquals("INCLUDES", tag.getString("modifier"))
+            assertEquals("EXCLUDES", tag.getString("modifier"))
             assertEquals("[\"$id\"]", tag.getJSONArray("value").toString())
             assertEquals(-1, tag.getInt("depth"))
         }
@@ -46,11 +47,10 @@ class StashApiVideoProviderTest {
                 pages.add(variables)
                 val index = variables.getJSONObject("filter").getInt("page")
                 val criteria = variables.getJSONObject("criteria")
-                val selection = when {
-                    type == PlayerType.STASH_PERFORMER -> criteria
-                    criteria.has("NOT") -> criteria.getJSONObject("NOT")
-                    criteria.has("tags") -> criteria.getJSONObject("AND").getJSONObject("AND")
-                    else -> criteria.getJSONObject("AND")
+                var selection = criteria
+                if (type == PlayerType.STASH_TAG) {
+                    while (selection.has("AND")) selection = selection.getJSONObject("AND")
+                    selection = selection.getJSONObject("NOT")
                 }
                 if (selection.getJSONObject(field).getJSONArray("value").getString(0) == "0")
                     """{"findScenes":{"count":0,"scenes":[]}}"""
@@ -180,10 +180,11 @@ class StashApiVideoProviderTest {
                 val variables = body.getJSONObject("variables")
                 val criteria = variables.getJSONObject("criteria")
                 if (type == PlayerType.STASH_TAG && index < 2) assertTagMatch(criteria, id)
-                else assertFalse(criteria.has("OR"))
-                val criterion = criteria.getJSONObject(field)
-                assertEquals("INCLUDES", criterion.getString("modifier"))
-                assertEquals(id, criterion.getJSONArray("value").getString(0))
+                else {
+                    val criterion = criteria.getJSONObject(field)
+                    assertEquals("INCLUDES", criterion.getString("modifier"))
+                    assertEquals(id, criterion.getJSONArray("value").getString(0))
+                }
                 val filter = variables.getJSONObject("filter")
                 assertEquals("date", filter.getString("sort"))
                 assertEquals(direction.uppercase(), filter.getString("direction"))

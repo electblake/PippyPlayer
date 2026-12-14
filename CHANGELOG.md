@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-14
+
+### Fixed
+
+- Fixed Stash Tag Player loads on servers that failed when matching scene and performer tags together. Both matches still include child tags.
+- Included remote request failures and Stash GraphQL error details in copied diagnostic logs.
+
 ## [0.28.0] - 2026-12-14
 
 ### Added

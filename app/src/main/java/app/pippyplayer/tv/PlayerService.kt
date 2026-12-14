@@ -24,6 +24,7 @@ class PlayerService : Service() {
     private var stateRevision = 0L
     private val players = linkedMapOf<String, PlayerRuntime>()
     private fun addPlayer(id: String): PlayerRuntime = PlayerRuntime(this, id, shared, playbackResources).also { players[id] = it }
+    private fun logStash(event: String) = DiagnosticLog.write(this, "REMOTE Stash $event")
     private val server = embeddedServer(CIO, host = "0.0.0.0", port = 0) {
         routing {
             route("/${PlayerState.token}") {
@@ -49,7 +50,7 @@ class PlayerService : Service() {
                 }
                 get("/stash/scene-filters") {
                     val filters = withContext(Dispatchers.IO) {
-                        StashApiVideoProvider.sceneFilters(shared.stashServer, shared.stashApiKey)
+                        StashApiVideoProvider.sceneFilters(shared.stashServer, shared.stashApiKey, ::logStash)
                     }
                     call.respondText(filters.toString(), ContentType.Application.Json)
                 }
@@ -59,9 +60,9 @@ class PlayerService : Service() {
                         val page = params["page"]
                         val records = withContext(Dispatchers.IO) {
                             if (page != null) {
-                                StashApiVideoProvider.browse(shared.stashServer, shared.stashApiKey, collection, page.toInt())
+                                StashApiVideoProvider.browse(shared.stashServer, shared.stashApiKey, collection, page.toInt(), ::logStash)
                             } else {
-                                StashApiVideoProvider.matches(shared.stashServer, shared.stashApiKey, collection, params.getAll("name")!!.single())
+                                StashApiVideoProvider.matches(shared.stashServer, shared.stashApiKey, collection, params.getAll("name")!!.single(), ::logStash)
                             }
                         }
                         call.respondText(records.toString(), ContentType.Application.Json)
@@ -166,7 +167,7 @@ class PlayerService : Service() {
                             player.activeScene(fields["sourceRevision"]!!.toLong(), fields["sceneId"]!!)
                         }
                         val scene = withContext(Dispatchers.IO) {
-                            StashApiVideoProvider.rating(server, shared.stashApiKey, sceneId, fields["stars"]?.toInt())
+                            StashApiVideoProvider.rating(server, shared.stashApiKey, sceneId, fields["stars"]?.toInt(), ::logStash)
                         }
                         call.respondText(scene.toString(), ContentType.Application.Json)
                     }
