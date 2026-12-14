@@ -33,9 +33,9 @@ import java.util.concurrent.atomic.AtomicLong
 internal class PlayerRuntime(context: android.content.Context, val id: String, private val shared: PlaybackSettings,
     private val playbackResources: PlaybackResources,
     val settings: PlayerSettings = shared.player(id),
-    val sourceRequest: SourceRequest = SourceRequest { url, server ->
+    val sourceRequest: SourceRequest = SourceRequest { url, server, trace ->
         if (url == "favourites:") shared.favourites
-        else PlaylistCache(context, settings.type, shared.stashApiKey).load(url, server, shared.playlistCacheHours)
+        else PlaylistCache(context, settings.type, shared.stashApiKey, trace).load(url, server, shared.playlistCacheHours)
     }) : android.content.ContextWrapper(context) {
     val type = settings.type
     val history = shared.history(type)
@@ -254,11 +254,12 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     suspend fun loadSource(url: String, requestId: String, favouriteUri: String? = null, selectionName: String? = null) {
-        DiagnosticLog.write(this, "player=$id SOURCE begin request=$requestId")
+        val trace = SourceTrace(this, id, requestId, type)
+        trace.record("begin")
         playWhenLoaded = true
         showWhenLoaded = true
         val server = if (type.usesStashServer) shared.stashServer else shared.upnpServer
-        sourceRequest.load(url, server, requestId) { entries ->
+        sourceRequest.load(url, server, requestId, trace) { entries ->
             ratingServer = if (type == PlayerType.STASH_API) url else shared.stashServer
             queue.load(entries)
             if (favouriteUri != null) queue.select(queue.entries.indexOfFirst { it.uri == favouriteUri })
@@ -268,7 +269,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
                 if (type.usesStashServer) history.recordSelection(url, selectionName!!)
                 else history.recordPlayedUrl(url)
             }
-            DiagnosticLog.write(this, "player=$id SOURCE loaded count=${queue.count}")
+            trace.record("loaded count=${queue.count}")
         }
     }
 

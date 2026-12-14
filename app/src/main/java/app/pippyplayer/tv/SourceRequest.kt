@@ -10,11 +10,11 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.runInterruptible
 
 /** One source operation per player. All state and commit callbacks belong to the main dispatcher. */
-class SourceRequest(
-    private val fetch: suspend (String, String) -> List<PlaylistEntry>
+internal class SourceRequest(
+    private val fetch: suspend (String, String, SourceTrace?) -> List<PlaylistEntry>
 ) {
-    internal constructor(provider: VideoProvider) : this({ url, server ->
-        runInterruptible(Dispatchers.IO) { provider.read(provider.resolveUrl(url, server)).entries }
+    internal constructor(provider: VideoProvider) : this({ url, server, trace ->
+        runInterruptible(Dispatchers.IO) { provider.read(provider.resolveUrl(url, server), trace = trace).entries }
     })
 
     private var active: Job? = null
@@ -27,7 +27,7 @@ class SourceRequest(
     var error: String? = null
         private set
 
-    suspend fun load(url: String, server: String, requestId: String = "", commit: (List<PlaylistEntry>) -> Unit = {}): List<PlaylistEntry> = coroutineScope {
+    suspend fun load(url: String, server: String, requestId: String = "", trace: SourceTrace? = null, commit: (List<PlaylistEntry>) -> Unit = {}): List<PlaylistEntry> = coroutineScope {
         active?.cancel()
         val operation = currentCoroutineContext().job
         active = operation
@@ -36,13 +36,15 @@ class SourceRequest(
         loading = true
         error = null
         try {
-            val entries = fetch(url, server)
+            val entries = fetch(url, server, trace)
             currentCoroutineContext().ensureActive()
             commit(entries)
             entries
         } catch (cancelled: CancellationException) {
+            trace?.record("cancelled")
             throw cancelled
         } catch (failure: Exception) {
+            trace?.failed(failure)
             if (active === operation) error = failure.stackTraceToString()
             throw failure
         } finally {

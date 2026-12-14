@@ -10,7 +10,7 @@ import org.junit.Test
 class SourceLifecycleTest {
     @Test fun newerSourceCancelsOlderSourceAndOnlyNewerSourceCommits() = runBlocking {
         val oldResult = CompletableDeferred<List<PlaylistEntry>>()
-        val request = SourceRequest { url, _ -> if (url == "old") oldResult.await() else emptyList() }
+        val request = SourceRequest { url, _, _ -> if (url == "old") oldResult.await() else emptyList() }
         val committed = mutableListOf<String>()
         val older = async(start = CoroutineStart.UNDISPATCHED) { request.load("old", "", "old") { committed.add("old") } }
         request.load("new", "", "new") { committed.add("new") }
@@ -26,8 +26,8 @@ class SourceLifecycleTest {
     @Test fun cancelIsPerPlayerAndCannotBeUndoneByALateResult() = runBlocking {
         val firstGate = CompletableDeferred<List<PlaylistEntry>>()
         val secondGate = CompletableDeferred<List<PlaylistEntry>>()
-        val first = SourceRequest { _, _ -> firstGate.await() }
-        val second = SourceRequest { _, _ -> secondGate.await() }
+        val first = SourceRequest { _, _, _ -> firstGate.await() }
+        val second = SourceRequest { _, _, _ -> secondGate.await() }
         val committed = mutableListOf<String>()
         val one = async(start = CoroutineStart.UNDISPATCHED) { first.load("one", "", "one") { committed.add("one") } }
         val two = async(start = CoroutineStart.UNDISPATCHED) { second.load("two", "", "two") { committed.add("two") } }

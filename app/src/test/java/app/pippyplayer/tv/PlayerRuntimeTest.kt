@@ -26,6 +26,34 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerRuntimeTest {
+    @Test fun failedTagPageIsInTheRemoteLogWithoutPrivateData() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/graphql") { exchange ->
+            val bytes = """{"errors":[{"message":"private detail"}],"data":null}""".toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val shared = PlaybackSettings(context)
+        shared.stashServer = "http://127.0.0.1:${server.address.port}"
+        val runtime = PlayerRuntime(context, shared.addPlayer(PlayerType.STASH_TAG), shared, resources)
+        val failure = assertThrows(org.json.JSONException::class.java) {
+            runBlocking { runtime.loadSource("42", "tag-test", selectionName = "private tag") }
+        }
+        assertEquals(failure.stackTraceToString(), runtime.sourceRequest.error)
+        val logs = DiagnosticLog.tail(context).lines().filter { it.contains("request=tag-test") }.joinToString()
+        assertTrue(logs.contains("player=${runtime.id} SOURCE begin request=tag-test type=STASH_TAG"))
+        assertTrue(logs.contains("findScenes page=1 loaded=0"))
+        assertTrue(logs.contains("http=200"))
+        assertTrue(logs.contains("GraphQL errors=1"))
+        assertTrue(logs.contains("SOURCE failed error=org.json.JSONException"))
+        assertTrue(logs.contains("StashApiVideoProvider"))
+        assertFalse(logs.contains("private"))
+        assertFalse(logs.contains("127.0.0.1"))
+        runtime.release()
+        server.stop(0)
+    }
+
     @Test fun recentSelectionsReplayFreshScenesAcrossPlayersOfOnlyTheSameType() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val requests = java.util.concurrent.CopyOnWriteArrayList<JSONObject>()
@@ -169,7 +197,7 @@ class PlayerRuntimeTest {
     @Test fun stopDuringSourceLoadingCannotRestartPlaybackWhenTheResultArrives() = runBlocking {
         val shared = PlaybackSettings(context)
         val gate = CompletableDeferred<List<PlaylistEntry>>()
-        val runtime = PlayerRuntime(context, "1", shared, resources, sourceRequest = SourceRequest { _, _ -> gate.await() })
+        val runtime = PlayerRuntime(context, "1", shared, resources, sourceRequest = SourceRequest { _, _, _ -> gate.await() })
         val pending = async(start = CoroutineStart.UNDISPATCHED) { runtime.loadSource("old", "request") }
         runtime.stop()
         gate.complete(listOf(PlaylistEntry("http://media.test/video.mp4", null)))
@@ -187,7 +215,7 @@ class PlayerRuntimeTest {
         val shared = PlaybackSettings(context)
         val secondId = shared.addPlayer()
         val gate = CompletableDeferred<List<PlaylistEntry>>()
-        val first = PlayerRuntime(context, "1", shared, resources, sourceRequest = SourceRequest { _, _ -> gate.await() })
+        val first = PlayerRuntime(context, "1", shared, resources, sourceRequest = SourceRequest { _, _, _ -> gate.await() })
         val second = PlayerRuntime(context, secondId, shared, resources)
         second.configure(Position.TOP_LEFT, 45, 1.5f, 72)
         val pending = async(start = CoroutineStart.UNDISPATCHED) { first.loadSource("old", "request") }
@@ -224,7 +252,7 @@ class PlayerRuntimeTest {
 
     @Test fun emptySourcesAndResumeWithoutMediaDoNotShowBlackWindows() = runBlocking {
         val shared = PlaybackSettings(context)
-        val runtime = PlayerRuntime(context, "1", shared, resources, sourceRequest = SourceRequest { _, _ -> emptyList() })
+        val runtime = PlayerRuntime(context, "1", shared, resources, sourceRequest = SourceRequest { _, _, _ -> emptyList() })
         runtime.resume()
         assertEquals(View.GONE, runtime.window.visibility)
         runtime.loadSource("empty", "request")
@@ -342,7 +370,7 @@ class PlayerRuntimeTest {
     @Test fun pauseAndHideDuringALoadRemainInEffectWhenTheSourceCompletes() = runBlocking {
         val shared = PlaybackSettings(context)
         var gate = CompletableDeferred<List<PlaylistEntry>>()
-        val runtime = PlayerRuntime(context, "1", shared, resources, sourceRequest = SourceRequest { _, _ -> gate.await() })
+        val runtime = PlayerRuntime(context, "1", shared, resources, sourceRequest = SourceRequest { _, _, _ -> gate.await() })
         val entries = listOf(PlaylistEntry("http://127.0.0.1:1/video.mp4", "Video"))
         val first = async(start = CoroutineStart.UNDISPATCHED) { runtime.loadSource("one", "one") }
         runtime.pause()

@@ -18,8 +18,8 @@ internal enum class StashCollection(val field: String, val search: String, val a
             .build().toString()
     }
 
-    override fun read(url: String, apiKey: String) =
-        StashApiVideoProvider.readScenes(url, apiKey, includeChildTags = this == TAG)
+    override fun read(url: String, apiKey: String, trace: SourceTrace?) =
+        StashApiVideoProvider.readScenes(url, apiKey, trace, includeChildTags = this == TAG)
 }
 
 internal object StashApiVideoProvider : VideoProvider {
@@ -36,9 +36,9 @@ internal object StashApiVideoProvider : VideoProvider {
 
     override fun resolveUrl(url: String, serverAddress: String) = url
 
-    override fun read(url: String, apiKey: String) = readScenes(url, apiKey, includeChildTags = false)
+    override fun read(url: String, apiKey: String, trace: SourceTrace?) = readScenes(url, apiKey, trace, includeChildTags = false)
 
-    fun readScenes(url: String, apiKey: String, includeChildTags: Boolean): LoadedPlaylist {
+    fun readScenes(url: String, apiKey: String, trace: SourceTrace?, includeChildTags: Boolean): LoadedPlaylist {
         val page = Uri.parse(url)
         val endpoint = URI(url).resolve("/graphql")
         val (kind, id) = page.pathSegments
@@ -58,17 +58,18 @@ internal object StashApiVideoProvider : VideoProvider {
                 criteria.put("OR", JSONObject().put("performer_tags", criterion))
             }
             val orientation = page.getQueryParameter("orientation")
+            trace?.record("collection=$field hierarchy=$includeChildTags savedFilter=${page.getQueryParameter("savedFilter") != null} orientation=${orientation != null}")
             page.getQueryParameter("savedFilter")?.let { filterId ->
-                val saved = savedVariables(endpoint, filterId, apiKey)
+                val saved = savedVariables(endpoint, filterId, apiKey, trace)
                 val savedFilter = saved.getJSONObject("filter")
                 if (savedFilter.has("q")) filter.put("q", savedFilter.get("q"))
-                return playlist(endpoint, saved.put("filter", filter), apiKey, orientation, criteria)
+                return playlist(endpoint, saved.put("filter", filter), apiKey, trace, orientation, criteria)
             }
-            if (includeChildTags) return playlist(endpoint, variables, apiKey, orientation, criteria)
+            if (includeChildTags) return playlist(endpoint, variables, apiKey, trace, orientation, criteria)
             variables.put("criteria", criteria)
         }
 
-        return playlist(endpoint, variables, apiKey, page.getQueryParameter("orientation"))
+        return playlist(endpoint, variables, apiKey, trace, page.getQueryParameter("orientation"))
     }
 
     fun rating(server: String, apiKey: String, id: String, stars: Int?): JSONObject {
@@ -120,16 +121,17 @@ internal object StashApiVideoProvider : VideoProvider {
         return filters
     }
 
-    fun savedScenes(endpoint: URI, page: Uri, apiKey: String): LoadedPlaylist =
-        playlist(endpoint, savedVariables(endpoint, page.path!!, apiKey), apiKey, page.getQueryParameter("orientation"))
+    fun savedScenes(endpoint: URI, page: Uri, apiKey: String, trace: SourceTrace?): LoadedPlaylist =
+        playlist(endpoint, savedVariables(endpoint, page.path!!, apiKey, trace), apiKey, trace, page.getQueryParameter("orientation"))
 
-    private fun savedVariables(endpoint: URI, id: String, apiKey: String): JSONObject {
+    private fun savedVariables(endpoint: URI, id: String, apiKey: String, trace: SourceTrace?): JSONObject {
+        trace?.record("findSavedFilter")
         val query = """
             query SceneFilter(${'$'}id: ID!) {
                 findSavedFilter(id: ${'$'}id) { find_filter { q sort direction } object_filter }
             }
         """
-        val saved = graphql(endpoint, query, JSONObject().put("id", id), apiKey).getJSONObject("findSavedFilter")
+        val saved = graphql(endpoint, query, JSONObject().put("id", id), apiKey, trace).getJSONObject("findSavedFilter")
         val filter = if (saved.isNull("find_filter")) JSONObject() else saved.getJSONObject("find_filter")
         if (filter.opt("sort") == "random") filter.put("sort", "random_${kotlin.random.Random.nextInt(100_000_000)}")
         val variables = JSONObject().put("filter", filter)
@@ -154,7 +156,7 @@ internal object StashApiVideoProvider : VideoProvider {
     }
 
     private fun playlist(
-        endpoint: URI, variables: JSONObject, apiKey: String, orientation: String?, collection: JSONObject? = null
+        endpoint: URI, variables: JSONObject, apiKey: String, trace: SourceTrace?, orientation: String?, collection: JSONObject? = null
     ): LoadedPlaylist {
         if (orientation != null) {
             if (!variables.has("criteria")) variables.put("criteria", JSONObject())
@@ -174,9 +176,12 @@ internal object StashApiVideoProvider : VideoProvider {
         val entries = mutableListOf<PlaylistEntry>()
         var number = 1
         do {
-            filter.put("page", number++)
-            val result = graphql(endpoint, QUERY, variables, apiKey).getJSONObject("findScenes")
+            trace?.record("findScenes page=$number loaded=${entries.size}")
+            filter.put("page", number)
+            val result = graphql(endpoint, QUERY, variables, apiKey, trace).getJSONObject("findScenes")
             val scenes = result.getJSONArray("scenes")
+            trace?.record("page=$number received=${scenes.length()} total=${result.getInt("count")}")
+            number++
             for (index in 0 until scenes.length()) {
                 val scene = scenes.getJSONObject(index)
                 val stream = scene.getJSONObject("paths").getString("stream")
@@ -193,9 +198,13 @@ internal object StashApiVideoProvider : VideoProvider {
         return LoadedPlaylist(entries, cacheable = false)
     }
 
-    private fun graphql(endpoint: URI, query: String, variables: JSONObject, apiKey: String): JSONObject {
+    private fun graphql(endpoint: URI, query: String, variables: JSONObject, apiKey: String, trace: SourceTrace? = null): JSONObject {
         val connection = send(endpoint, query, variables, apiKey)
+        trace?.record("http=${connection.responseCode}")
         val response = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+        response.optJSONArray("errors")?.let { errors ->
+            trace?.record("GraphQL errors=${errors.length()}")
+        }
         connection.disconnect()
         return response.getJSONObject("data")
     }

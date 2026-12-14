@@ -21,11 +21,11 @@ enum class PlayerType(
 
 internal interface VideoProvider {
     fun resolveUrl(url: String, serverAddress: String): String
-    fun read(url: String, apiKey: String = ""): LoadedPlaylist
+    fun read(url: String, apiKey: String = "", trace: SourceTrace? = null): LoadedPlaylist
 }
 
 internal object StashDlnaVideoProvider : VideoProvider {
-    override fun read(url: String, apiKey: String) = LoadedPlaylist(DlnaPlaylist().load(url), true)
+    override fun read(url: String, apiKey: String, trace: SourceTrace?) = LoadedPlaylist(DlnaPlaylist().load(url), true)
 
     override fun resolveUrl(url: String, serverAddress: String): String {
         val source = URI(url)
@@ -41,11 +41,12 @@ internal object StashDlnaVideoProvider : VideoProvider {
 internal object DefaultVideoProvider : VideoProvider {
     override fun resolveUrl(url: String, serverAddress: String) = url
 
-    override fun read(url: String, apiKey: String): LoadedPlaylist {
+    override fun read(url: String, apiKey: String, trace: SourceTrace?): LoadedPlaylist {
         val uri = URI(url)
         return when (uri.scheme.lowercase()) {
             "http", "https" -> {
                 val connection = uri.toURL().openConnection() as HttpURLConnection
+                trace?.record("http=${connection.responseCode}")
                 val entries = connection.inputStream.buffered().use { input ->
                     input.mark(256)
                     val bytes = ByteArrayOutputStream()

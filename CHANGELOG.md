@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-13
+
+### Fixed
+
+- Included source failures and cancellations in copied diagnostic logs, with the player, request, elapsed time, exception types and code locations.
+- Recorded Stash filter and page progress, HTTP status and GraphQL error counts so a stalled load can be traced without sharing private URLs or scene names.
+
 ## [0.26.0] - 2026-12-13
 
 ### Added

@@ -10,9 +10,9 @@ internal object StashScenesVideoProvider : VideoProvider {
     override fun resolveUrl(url: String, serverAddress: String): String =
         serverAddress.toUri().buildUpon().fragment(url).build().toString()
 
-    override fun read(url: String, apiKey: String): LoadedPlaylist {
+    override fun read(url: String, apiKey: String, trace: SourceTrace?): LoadedPlaylist {
         val source = URI(url)
-        return StashApiVideoProvider.savedScenes(source.resolve("/graphql"), source.fragment.toUri(), apiKey)
+        return StashApiVideoProvider.savedScenes(source.resolve("/graphql"), source.fragment.toUri(), apiKey, trace)
     }
 }
 

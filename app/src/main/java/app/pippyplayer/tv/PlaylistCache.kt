@@ -21,8 +21,8 @@ internal class PlaylistCache(
     private val fetch: (String) -> LoadedPlaylist = { type.provider.read(it) },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    constructor(context: Context, type: PlayerType = PlayerType.DEFAULT, apiKey: String = "") :
-        this(File(context.cacheDir, "playlists-v1"), type, { type.provider.read(it, apiKey) })
+    constructor(context: Context, type: PlayerType = PlayerType.DEFAULT, apiKey: String = "", trace: SourceTrace? = null) :
+        this(File(context.cacheDir, "playlists-v1"), type, { type.provider.read(it, apiKey, trace) })
 
     suspend fun load(url: String, server: String, hours: Int): List<PlaylistEntry> {
         val resolved = type.provider.resolveUrl(url, server)
