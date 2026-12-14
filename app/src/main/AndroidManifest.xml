@@ -35,5 +35,16 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
         </provider>
         <service android:name=".PlayerService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <service xmlns:tools="http://schemas.android.com/tools" tools:targetApi="33"
+            android:name=".TvRemoteService"
+            android:enabled="@bool/tv_remote_supported"
+            android:exported="true"
+            android:label="@string/tv_remote"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/tv_remote" />
+        </service>
     </application>
 </manifest>

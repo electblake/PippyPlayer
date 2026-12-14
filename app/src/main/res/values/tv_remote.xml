@@ -1,0 +1,5 @@
+<resources>
+    <bool name="tv_remote_supported">false</bool>
+    <string name="tv_remote">PippyPlayer TV remote</string>
+    <string name="tv_remote_description">While a player is visible, press Select three times to enter or leave controls. Arrows move focus. Select chooses a player or action. Back returns. This service filters remote keys, delays ordinary Select presses and replaces held Select with a single press. It does not read screen content or store keystrokes.</string>
+</resources>

@@ -7,9 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-13
+
 ### Added
 
 - Added a shared Playback errors menu to the TV and remote with options to wait for Next, advance after three seconds, or try a Stash transcode once.
+- Added optional icon-only TV remote controls for visible players. Triple-press Select to enter or exit, then use the D-pad to choose a player and action. Requires Android TV 13 or later, the accessibility service and support for D-pad center replay. The Android TV 16 emulator lacked this action.
 
 ### Changed
 

@@ -2,6 +2,16 @@
 
 Watch video in a floating window on your Android TV or Google TV while using other apps. Scan the on-screen QR code to control playback from your phone—move and resize the video, adjust zoom and volume, or switch between playlist items. No companion phone app is needed.
 
+## TV remote controls
+
+On Android TV 13 or later, open **Settings > PippyPlayer TV remote** and enable the service in Android accessibility settings. This optional feature requires the TV to provide the D-pad center accessibility action. Check the diagnostic log for **TV remote Select replay available=true** after enabling the service. The Android TV 16 emulator tested here reported **false**, so triple Select did not activate controls there.
+
+Press Select three times quickly while a video is visible. With multiple visible players, use the arrows to move the bright border and press Select to choose a player. A single visible player opens its controls immediately.
+
+Use Left and Right for Previous, Stop and Next. Down focuses the exit icon. Press Select to perform the highlighted action. Stop clears that player's queue. The exit icon or another triple press releases the remote without stopping playback. Back returns to the player picker when available or leaves controls.
+
+While a player is visible, the service filters remote input and waits briefly for additional taps before sending ordinary Select presses to the foreground app. Holding Select acts as one press. Disable the service in accessibility settings to restore normal Select timing and long presses.
+
 ## Supported video
 
 - Direct video URLs, including MP4 and WebM.

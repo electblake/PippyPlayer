@@ -175,11 +175,12 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             addView(loadingLabel)
             visibility = View.GONE
         }
-        window = FrameLayout(this@PlayerRuntime).apply {
+        window = TvPlayerWindow(this@PlayerRuntime).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
             addView(videoSurface, FrameLayout.LayoutParams(-1, -1, Gravity.TOP or Gravity.LEFT))
             addView(debugView, FrameLayout.LayoutParams(-1, -2))
             addView(loadingView, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            addView(controls, FrameLayout.LayoutParams(-1, -1))
             visibility = View.GONE
         }
         manager = getSystemService(WindowManager::class.java)
@@ -564,6 +565,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         DiagnosticLog.write(this, "player=$id RELEASE begin")
         sourceRequest.cancel()
         player.stop()
+        window.visibility = View.GONE
         manager.removeView(window)
         player.release()
         main.removeCallbacksAndMessages(null)
