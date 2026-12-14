@@ -16,7 +16,7 @@ This setting applies to playback after a playlist loads. Use **Debug and cache �
 
 ## Stash URL Player
 
-Select **+** and choose **Stash URL Player**. Paste a full Stash scene or collection URL such as `https://stash.example/performers/7/scenes?sortby=date` and press **Play**. The player queries `/graphql` on the same scheme, host and port. It requests scenes in pages, honors `sortby` and `sortdir`, and plays the stream URLs returned by Stash. Each play fetches a fresh list.
+Select **+** and choose **Stash URL Player**. Paste a full Stash scene or collection URL such as `https://stash.example/performers/7/scenes?sortby=date` and press **Play**. For a collection, you can edit the order with **Sort scenes by** before pressing **Play**. The player queries `/graphql` on the same scheme, host and port. It requests scenes in pages, honors `sortby` and `sortdir`, and plays the stream URLs returned by Stash. Each play fetches a fresh list.
 
 For an open server leave **Setting → Stash API → API key** blank. For authentication, save the key on the TV. Only use trusted remotes and trusted Stash URLs because the configured key is sent to the origin in the submitted URL.
 
@@ -24,19 +24,19 @@ For an open server leave **Setting → Stash API → API key** blank. For authen
 
 On the TV, open **Setting → Stash API**. Enter the server URL including the scheme and port, such as `https://stash.example:9999`, and the optional API key. Select **Save Stash settings**.
 
-In the remote, select **+ → Stash Scenes Player**. Type part of a saved scene filter name and select a suggestion to play it. The TV reads the selected filter again on each play. Keep playlist sorting on **Default** to follow the saved order across all pages.
+In the remote, select **+ → Stash Scenes Player**. Type part of a saved scene filter name and select a suggestion to play it. The TV reads the selected filter again on each play. Leave **Sort scenes by** on **Use filter default** to follow the saved order, or choose another order for playback without editing the saved filter.
 
 ## Stash Performer Player and Stash Tag Player
 
 Use the same TV server URL and API key as Stash Scenes Player. Select **+ → Stash Performer Player** or **+ → Stash Tag Player**. Type part of a name and select a suggestion to play its scenes. The remote shows up to 20 matches. Type more letters to narrow the list.
 
-**Sort scenes by** and **Direction** control the order Stash returns. The default is newest scene date first. Changing either option after selection reloads that selection. Leave playlist **Sorting** on **Default** to keep the server order.
+**Sort scenes by** and **Direction** control the order Stash returns. The default is newest scene date first. Changing either option after selection reloads that selection.
 
 Stash Tag Player includes a scene when the scene itself or any of its performers has the selected tag or one of its descendants.
 
 ## Recent selections
 
-Open **Recent selections** in a Stash Scenes, Performer or Tag player. Search by name and tap a result to load a fresh playlist. Performers and tags restore the last scene sort and direction. Saved filters use their current definition in Stash.
+Open **Recent selections** in a Stash Scenes, Performer or Tag player. Search by name and tap a result to load a fresh playlist. Recent selections restore your sort choice. **Use filter default** follows the current saved order in Stash.
 
 After a playlist loads, its selection moves to the top. The TV keeps a separate list for each player type across restarts. The trash button removes an entry from every tab of that type.
 
@@ -52,10 +52,12 @@ Bare paths with illustrative IDs such as `tags/123/scenes` and `/performers/456/
 
 ## Sorting
 
-Sorting applies immediately and is remembered. Choose Default, Length (Shortest), Length (Longest), Name, or Random. Random shuffles the playlist each time it is applied or a new playlist is loaded. Changing sorting keeps the current video playing; Default restores the original server order.
+Stash Scenes, Performer, Tag and URL players play scenes in the order returned by Stash. Choose **Random** to request a fresh random order each time you load a collection or filter. Stash uses the same random seed across all pages of that load.
+
+Default and Stash DLNA players remember the local **Sorting** setting and apply changes immediately. Choose Default, Length (Shortest), Length (Longest), Name, or Random. Random shuffles the playlist each time it is applied or a new playlist is loaded. Changing sorting keeps the current video playing; Default restores the original server order.
 
 ## Favourites
 
 Use the star beside a player's playback controls to toggle its current video in or out of Favourites. A filled star means the video is saved; click it again to remove the video without opening the list. Favourites are stored on the TV and shared across all players and remotes, including after app restarts and upgrades. Saving the same video again does not create a duplicate.
 
-Expand **Favourites** below **Recent URLs** to search by title or URL. Choose **Play favourites** to load the playlist, or select a video to start the playlist from that entry. Sorting, previous/next, and repeat work as for other playlists. Use an entry's delete icon to remove it from the shared saved list. Already loaded queues keep their contents until you select the playlist again; deleting a favourite does not interrupt playback.
+Expand **Favourites** below **Recent URLs** to search by title or URL. Choose **Play favourites** to load the playlist, or select a video to start the playlist from that entry. Previous, next and repeat work as for other playlists. Local sorting is available in Default and Stash DLNA players. Use an entry's delete icon to remove it from the shared saved list. Already loaded queues keep their contents until you select the playlist again; deleting a favourite does not interrupt playback.

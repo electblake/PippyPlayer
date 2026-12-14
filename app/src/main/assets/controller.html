@@ -241,6 +241,41 @@ function playerGroup(title,open){
     group.append(summary);
     return group;
 }
+function mountStashOrder(anchor,defaultLabel,onChange){
+    const order=document.createElement('div');
+    order.className='row stash-order';
+    order.innerHTML=`<label>Sort scenes by<select>
+        <option value="date">Date</option><option value="title">Title</option>
+        <option value="created_at">Date added</option><option value="updated_at">Last updated</option>
+        <option value="duration">Duration</option><option value="rating">Rating</option>
+        <option value="random">Random</option>
+    </select></label>
+    <label>Direction<select><option value="desc">Descending</option><option value="asc">Ascending</option></select></label>`;
+    anchor.before(order);
+    const [field,direction]=order.querySelectorAll('select');
+    if(defaultLabel){
+        field.prepend(new Option(defaultLabel,''));
+        field.value='';
+    }
+    function updateDirection(){
+        direction.disabled=!field.value||field.value==='random';
+    }
+    updateDirection();
+    order.onchange=()=>{updateDirection();onChange();};
+    return {
+        read(params){
+            field.value=params.get('sortby')??field.options[0].value;
+            direction.value=params.get('sortdir')??'desc';
+            updateDirection();
+        },
+        write(params){
+            if(field.value)params.set('sortby',field.value);
+            else params.delete('sortby');
+            if(direction.disabled)params.delete('sortdir');
+            else params.set('sortdir',direction.value);
+        }
+    };
+}
 function mountStashSearch(form,source,config,play){
     source.type='hidden';
     form.querySelector('.primary').hidden=true;
@@ -251,7 +286,7 @@ function mountStashSearch(form,source,config,play){
     primary.results.after(orientationLabel);
     orientationLabel.after(primary.browse,primary.hint);
     const orientation=orientationLabel.querySelector('select');
-    let selected,field,direction,override='';
+    let selected,override='';
     function reflectOrientation(item){
         orientation.value=['PORTRAIT','LANDSCAPE'].includes(item?.orientation)?item.orientation:'';
     }
@@ -262,27 +297,15 @@ function mountStashSearch(form,source,config,play){
     };
     function playSelection(){
         const params=new URLSearchParams();
-        if(config.collection){
-            params.set('sortby',field.value);
-            params.set('sortdir',direction.value);
-            if(saved)params.set('savedFilter',saved.id);
-        }
+        order.write(params);
+        if(saved)params.set('savedFilter',saved.id);
         if(override)params.set('orientation',override);
         play(encodeURIComponent(selected.id)+(params.size?'?'+params:''),selected.name);
     }
+    const order=mountStashOrder(orientationLabel,config.collection?'':'Use filter default',()=>{
+        if(selected)playSelection();
+    });
     if(config.collection){
-        const order=document.createElement('div');
-        order.className='row stash-order';
-        order.innerHTML=`<label>Sort scenes by<select>
-            <option value="date">Date</option><option value="title">Title</option>
-            <option value="created_at">Date added</option><option value="updated_at">Last updated</option>
-            <option value="duration">Duration</option><option value="rating">Rating</option>
-        </select></label>
-        <label>Direction<select><option value="desc">Descending</option><option value="asc">Ascending</option></select></label>`;
-        orientationLabel.before(order);
-        [field,direction]=order.querySelectorAll('select');
-        order.onchange=()=>{if(selected)playSelection();};
-
         const label=document.createElement('label');
         const anchor=document.createElement('div');
         anchor.id=source.id+'-filter';
@@ -321,10 +344,7 @@ function mountStashSearch(form,source,config,play){
     return async (source,name)=>{
         const [id,query]=source.split('?');
         const params=new URLSearchParams(query);
-        if(config.collection){
-            field.value=params.get('sortby');
-            direction.value=params.get('sortdir');
-        }
+        order.read(params);
         const item={id:decodeURIComponent(id),name};
         primary.select(item);
         selected=item;
@@ -549,9 +569,26 @@ const recentSources=panel.querySelector('[data-control="recentSources"]');
 const historySearch=panel.querySelector('[data-control="historySearch"]');
 const recentList=panel.querySelector('[data-control="recentUrls"]');
 let replaySelection,selectionName;
+let urlOrder;
+if(initial.type==='STASH_API'){
+    urlOrder=mountStashOrder(recentSources,'Server default',()=>{
+        const url=new URL(urlInput.value);
+        urlOrder.write(url.searchParams);
+        urlInput.value=url.href;
+        urlDirty=true;
+    });
+    urlInput.addEventListener('input',syncUrlOrder);
+}
+function syncUrlOrder(){
+    const collection=/^https?:\/\/[^/]+\/(performers|tags|studios|groups|movies)\/[^/?#]+/i.test(urlInput.value);
+    form.querySelector('.stash-order').hidden=!collection;
+    if(collection)urlOrder.read(new URL(urlInput.value).searchParams);
+}
 function submitSource(url,name){
     selectionName=name;
-    urlInput.value=url;urlDirty=true;form.requestSubmit();
+    urlInput.value=url;urlDirty=true;
+    if(urlOrder)syncUrlOrder();
+    form.requestSubmit();
 }
 if(stashSearch[initial.type]){
     replaySelection=mountStashSearch(form,urlInput,stashSearch[initial.type],submitSource);
@@ -806,7 +843,8 @@ panel.querySelectorAll('[data-action]').forEach(b=>b.onclick=async()=>{
     await request(b.dataset.action);refresh(await readState());
 });
 const sorting=panel.querySelector('[data-control="sorting"]');
-sorting.onchange=async()=>{
+if(replaySelection||urlOrder)sorting.closest('.range').remove();
+else sorting.onchange=async()=>{
     pendingFields.add('sorting');
     try{await request('sorting',new URLSearchParams({sorting:sorting.value}));}
     finally{pendingFields.delete('sorting');}
@@ -836,7 +874,7 @@ for(const id of rangeFields){
     if(!pendingFields.has(id)&&document.activeElement!==input)input.value=s[id];
 }
 if(!positionWrites)selectPosition(s.position);
-if(!urlDirty&&document.activeElement!==urlInput){urlInput.value=s.url;}
+if(!urlDirty&&document.activeElement!==urlInput){urlInput.value=s.url;if(urlOrder)syncUrlOrder();}
 labels();
 updateRecentUrls(s.recentUrls,s.recentUrlNames);
 if(stash){
@@ -854,7 +892,7 @@ favouriteButton.textContent=s.favourite?'★':'☆';
 favouriteButton.title=s.favourite?'Remove current video from favourites':'Add current video to favourites';
 favouriteButton.setAttribute('aria-label',favouriteButton.title);
 }
-if(!pendingFields.has('sorting'))sorting.value=s.sorting;
+if(sorting.isConnected&&!pendingFields.has('sorting'))sorting.value=s.sorting;
 const repeatButton=panel.querySelector('[data-action="toggle-repeat"]');
 repeatButton.setAttribute('aria-pressed',String(s.repeatOne));
 repeatButton.title=s.repeatOne?'Repeat current video: on':'Repeat current video: off';

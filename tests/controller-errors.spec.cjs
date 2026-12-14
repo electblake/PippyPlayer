@@ -38,10 +38,16 @@ for(const type of ['STASH_TAG','STASH_PERFORMER','STASH_SCENES']){
         await panel.getByRole('button',{name:'Sample & Co',exact:true}).click();
         await expect.poll(()=>plays.slice()).toEqual([[source,'Sample & Co']]);
         await expect(panel.locator('.stash-search').first()).toHaveValue('Sample & Co');
+        expect(await panel.locator('[data-control="sorting"]').count()).toBe(0);
         if(type!=='STASH_SCENES'){
             await expect(panel.getByLabel('Sort scenes by')).toHaveValue('title');
             await expect(panel.getByRole('combobox',{name:'Direction'})).toHaveValue('asc');
+        }else{
+            await expect(panel.getByLabel('Sort scenes by')).toHaveValue('');
         }
+        await panel.getByLabel('Sort scenes by').selectOption('random');
+        await expect(panel.getByLabel('Direction')).toBeDisabled();
+        await expect.poll(()=>plays[1]).toEqual(['42?sortby=random','Sample & Co']);
         await page.locator('#player-selector-2').click();
         await panel.getByText('Recent selections (1)').click();
         await panel.getByRole('button',{name:'Delete Sample & Co from recent selections'}).click();
@@ -975,10 +981,17 @@ test('adding players selects their source, color and shared history by type',asy
         const groups=page.locator('#player-panel-'+id+' > details.card[open]');
         await expect(groups.locator(':scope > summary')).toHaveText(['Source selection','Playback','Position and display']);
         await expect(groups.first().locator('[data-control="url"]')).toHaveCount(1);
-        await expect(groups.nth(1).locator('[data-control="sorting"] option[value="RANDOM"]')).toHaveText('Random');
+        if(id===4)await expect(groups.nth(1).locator('[data-control="sorting"]')).toHaveCount(0);
+        else await expect(groups.nth(1).locator('[data-control="sorting"] option[value="RANDOM"]')).toHaveText('Random');
         await expect(groups.last().locator('[data-control="positions"]')).toHaveCount(1);
     }
     await expect(page.locator('#player-panel-4 .player-kind')).toHaveText('Stash URL Player');
+    const input=page.locator('#player-4-url');
+    await input.fill('https://stash.example/tags/7/scenes?sortby=title&sortdir=asc&orientation=PORTRAIT');
+    const order=page.getByLabel('Sort scenes by');
+    await expect(order).toHaveValue('title');
+    await order.selectOption('random');
+    await expect(input).toHaveValue('https://stash.example/tags/7/scenes?sortby=random&orientation=PORTRAIT');
     await page.locator('#player-4-recentSources summary').click();
     await expect(page.locator('#player-4-recentUrls .recent-select')).toHaveText('https://stash.example/scenes/9');
     await expect(page.locator('#player-selector-4')).toHaveCSS('background-color','rgb(140, 74, 21)');

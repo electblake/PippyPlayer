@@ -43,8 +43,7 @@ internal object StashApiVideoProvider : VideoProvider {
         val endpoint = URI(url).resolve("/graphql")
         val (kind, id) = page.pathSegments
         val filter = JSONObject()
-        page.getQueryParameter("sortby")?.let { filter.put("sort", it) }
-        page.getQueryParameter("sortdir")?.let { filter.put("direction", it.uppercase()) }
+        applySort(page, filter)
         val variables = JSONObject().put("filter", filter)
         val ids = JSONArray().put(id)
         if (kind == "scenes") {
@@ -124,8 +123,19 @@ internal object StashApiVideoProvider : VideoProvider {
         return filters
     }
 
-    fun savedScenes(endpoint: URI, page: Uri, apiKey: String, trace: SourceTrace?): LoadedPlaylist =
-        playlist(endpoint, savedVariables(endpoint, page.path!!, apiKey, trace), apiKey, trace, page.getQueryParameter("orientation"))
+    private fun applySort(page: Uri, filter: JSONObject) {
+        page.getQueryParameter("sortby")?.let {
+            filter.put("sort", it)
+            filter.remove("direction")
+        }
+        page.getQueryParameter("sortdir")?.let { filter.put("direction", it.uppercase()) }
+    }
+
+    fun savedScenes(endpoint: URI, page: Uri, apiKey: String, trace: SourceTrace?): LoadedPlaylist {
+        val variables = savedVariables(endpoint, page.path!!, apiKey, trace)
+        applySort(page, variables.getJSONObject("filter"))
+        return playlist(endpoint, variables, apiKey, trace, page.getQueryParameter("orientation"))
+    }
 
     private fun savedVariables(endpoint: URI, id: String, apiKey: String, trace: SourceTrace?): JSONObject {
         trace?.record("findSavedFilter")
@@ -136,7 +146,6 @@ internal object StashApiVideoProvider : VideoProvider {
         """
         val saved = graphql(endpoint, query, JSONObject().put("id", id), apiKey) { trace?.record(it) }.getJSONObject("findSavedFilter")
         val filter = if (saved.isNull("find_filter")) JSONObject() else saved.getJSONObject("find_filter")
-        if (filter.opt("sort") == "random") filter.put("sort", "random_${kotlin.random.Random.nextInt(100_000_000)}")
         val variables = JSONObject().put("filter", filter)
         if (!saved.isNull("object_filter")) {
             variables.put("criteria", sceneCriteria(saved.getJSONObject("object_filter")))
@@ -182,6 +191,7 @@ internal object StashApiVideoProvider : VideoProvider {
             variables.put("criteria", combined)
         }
         val filter = variables.getJSONObject("filter").put("per_page", PAGE_SIZE)
+        if (filter.opt("sort") == "random") filter.put("sort", "random_${kotlin.random.Random.nextInt(100_000_000)}")
         val entries = mutableListOf<PlaylistEntry>()
         var number = 1
         do {

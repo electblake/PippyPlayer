@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-14
+
+### Added
+
+- Added **Random** to Stash scene sorting for Tag, Performer, Scenes and URL players. Each load requests a fresh order that stays consistent across pages.
+- Added sorting controls for saved scene filters and Stash collection URLs. Saved filters keep their own order until you choose an override.
+
+### Fixed
+
+- Prevented local playlist sorting from overriding Stash queries. Only Default and Stash DLNA players now show the local **Sorting** menu.
+
 ## [0.30.0] - 2026-12-14
 
 ### Removed

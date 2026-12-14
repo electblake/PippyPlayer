@@ -119,7 +119,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
     init {
         DiagnosticLog.write(this, "player=$id CREATE position=$position")
-        queue.sort(settings.sorting)
+        if (type.supportsLocalSorting) queue.sort(settings.sorting)
         rebufferMs = settings.networkCacheMs
         // Keep decoder prewarming disabled; only compressed samples are preloaded.
         val renderers = DefaultRenderersFactory(this@PlayerRuntime)
@@ -310,6 +310,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     fun sort(sorting: PlaylistSort) {
+        if (!type.supportsLocalSorting) return
         queue.sort(sorting)
         syncQueueWindow()
         settings.sorting = sorting

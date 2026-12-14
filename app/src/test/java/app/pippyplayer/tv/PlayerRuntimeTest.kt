@@ -106,7 +106,7 @@ class PlayerRuntimeTest {
                 val direction = if (++definitions == 1) "DESC" else "ASC"
                 """{"findSavedFilter":{"find_filter":{"sort":"title","direction":"$direction"}}}"""
             } else {
-                val ascending = variables.getJSONObject("filter").getString("direction") == "ASC"
+                val ascending = variables.getJSONObject("filter").optString("direction") == "ASC"
                 val titles = if (ascending) listOf("A", "B") else listOf("B", "A")
                 // This tag has scenes only on its children.
                 val tags = variables.optJSONObject("criteria")?.optJSONObject("NOT")?.optJSONObject("tags")
@@ -122,7 +122,10 @@ class PlayerRuntimeTest {
         val shared = PlaybackSettings(context)
         shared.stashServer = "http://127.0.0.1:${server.address.port}"
         for (type in listOf(PlayerType.STASH_TAG, PlayerType.STASH_PERFORMER, PlayerType.STASH_SCENES)) {
-            val first = PlayerRuntime(context, shared.addPlayer(type), shared, resources)
+            val firstId = shared.addPlayer(type)
+            shared.player(firstId).sorting = PlaylistSort.NAME
+            val first = PlayerRuntime(context, firstId, shared, resources)
+            assertEquals(PlaylistSort.DEFAULT, first.queue.sorting)
             val secondId = shared.addPlayer(type)
             val saved = type == PlayerType.STASH_SCENES
             val source = if (saved) "42" else "42?sortby=title&sortdir=asc"
@@ -152,6 +155,12 @@ class PlayerRuntimeTest {
             second.history.removeRecentUrl(source)
             assertEquals(listOf(source.replace("42", "43")), first.history.recentUrls)
             assertFalse(PlaybackSettings(context).history(type).recentUrlNames.has(source))
+            first.loadSource("42?sortby=random", "random", selectionName = "Sample")
+            val filter = requests.last().getJSONObject("filter")
+            assertTrue(filter.getString("sort").matches(Regex("random_[0-9]+")))
+            assertFalse(filter.has("direction"))
+            first.sort(PlaylistSort.NAME)
+            assertEquals(listOf("B", "A"), first.queue.entries.map { it.title })
             first.release()
             second.release()
         }
