@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-14
+
+### Added
+
+- Added **Gesture help** under **Debug and cache** in the mobile remote. It explains how to enter and exit TV controls, choose a player and use playback actions.
+
 ## [0.27.0] - 2026-12-13
 
 ### Added
