@@ -164,9 +164,12 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <div class="range"><label for="size">Size <output id="sizeValue">30%</output></label><div class="slider"><input type="range" id="size" name="size" min="15" max="90" value="30"><span></span></div></div>
 <div class="range"><label for="zoom">Zoom <output id="zoomValue">1.0×</output></label><div class="slider"><input type="range" id="zoom" name="zoom" min="1" max="3" step="0.1" value="1"><span></span></div></div>
 <div class="range"><label for="volume">Volume <output id="volumeValue">50%</output></label><div class="slider"><input type="range" id="volume" name="volume" min="0" max="100" value="50"><span></span></div></div></details></form></template>
+<section class="card"><label for="playbackErrors">Playback errors</label>
+<select id="playbackErrors"><option value="WAIT">Wait for Next</option><option value="NEXT">Next after 3 seconds</option><option value="TRANSCODE">Try transcode</option></select>
+<p>Applies to all players. Try transcode requests one alternate HLS stream for a Stash scene when available.</p></section>
 <details id="developerTools" class="card control-group"><summary>Debug and cache</summary>
 <section><label for="debugEnabled" style="display:flex;align-items:center;gap:10px;margin:18px 0 0"><input id="debugEnabled" type="checkbox" role="switch" style="accent-color:LinkText;width:20px;height:20px">Debug info on TV and remote</label><div id="debugPanel" hidden><pre id="debugInfo" style="white-space:pre-wrap;font-size:13px;overflow-wrap:anywhere"></pre><p style="font-size:13px">Network input includes current playback and next-video preloading, not your connection’s maximum speed. Buffered time measures playable media ahead. The decoder name identifies the active hardware video decoder.</p></div></section>
-<section aria-labelledby="diagnosticHeading"><h2 id="diagnosticHeading" style="font-size:16px;margin:0 0 10px">Diagnostic logs</h2><div class="row"><button id="showLogs" type="button" aria-expanded="false" aria-controls="diagnosticPanel">Show logs</button><button id="copyLogs" type="button" disabled>Copy logs</button></div><div id="diagnosticPanel" hidden><p style="font-size:13px">Live tail · latest 200 lines. Scroll up to read earlier entries. Copy includes the displayed logs.</p><textarea id="diagnosticLogs" aria-label="Diagnostic logs" readonly spellcheck="false" wrap="off"></textarea></div></section>
+<section aria-labelledby="diagnosticHeading"><h2 id="diagnosticHeading" style="font-size:16px;margin:0 0 10px">Diagnostic logs</h2><div class="row"><button id="showLogs" type="button" aria-expanded="false" aria-controls="diagnosticPanel">Show logs</button><button id="copyLogs" aria-live="polite" type="button" disabled>Copy logs</button></div><div id="diagnosticPanel" hidden><p style="font-size:13px">Live tail · latest 200 lines. Scroll up to read earlier entries. Copy includes the displayed logs.</p><textarea id="diagnosticLogs" aria-label="Diagnostic logs" readonly spellcheck="false" wrap="off"></textarea></div></section>
 <section><button id="clearPlaylistCache" type="button">Clear playlist cache</button><p id="playlistCacheStatus" role="status" style="font-size:13px"></p></section>
 </details></main>
 <script>
@@ -516,6 +519,7 @@ let favouriteUri;
 const pendingFields=new Set();
 function cancelLocalSource(){sourceAbort?.abort();sourceLoading=false;activeSourceId='';}
 const errorView=panel.querySelector('[data-control="requestError"]');
+let lastPlaybackError;
 function showError(message){errorView.textContent=message;errorView.hidden=false;}
 async function request(action,body,signal){
     try {
@@ -861,6 +865,10 @@ panel.querySelector('[data-action=play]').disabled=!s.queueLength;
 panel.querySelector('[data-action=pause]').disabled=!s.queueLength;
 panel.querySelector('[data-action=stop]').disabled=!s.queueLength&&!sourceBusy;panel.querySelector('[data-action=next]').disabled=!s.hasNext;
 if(!sourceBusy&&s.error!==null)showError(s.error);
+if(s.playing&&s.error===null&&errorView.textContent===lastPlaybackError){
+    errorView.hidden=true;errorView.textContent='';
+}
+if(s.playbackState==='Error')lastPlaybackError=s.error;
 const busy=sourceBusy||(errorView.hidden&&s.loading&&!s.playing);status.classList.toggle('loading',busy);status.setAttribute('aria-busy',String(busy));
 const emptyTag=s.type==='STASH_TAG'&&s.sourceRequestId&&!s.queueLength&&errorView.hidden;
 status.textContent=sourceBusy?loadingMessage:emptyTag?'No scenes match this tag and the current filters.':
@@ -884,12 +892,21 @@ function refresh(s){
         if(!controllers.has(player.id))mountPlayer(state);
         controllers.get(player.id).showStatus(state);
     }
+    if(!playbackErrors.disabled)playbackErrors.value=s.playbackErrors;
     document.querySelector('#debugEnabled').checked=s.debugEnabled;
     updatePositionAvailability();
     document.querySelector('#debugPanel').hidden=!s.debugEnabled;
     document.querySelector('#debugInfo').textContent=s.players.map(p=>p.name+'\n'+p.debugText).join('\n\n');
     selectPlayer(activePlayerId);
 }
+const playbackErrors=document.querySelector('#playbackErrors');
+playbackErrors.onchange=async()=>{
+    playbackErrors.disabled=true;
+    const body=new URLSearchParams({action:playbackErrors.value});
+    await sharedRequest('/playback-errors',{method:'POST',body});
+    playbackErrors.disabled=false;
+    refresh(await readState());
+};
 document.querySelector('#debugEnabled').onchange=async event=>{const body=new URLSearchParams({enabled:String(event.target.checked)});await sharedRequest('/debug',{method:'POST',body});refresh(await readState());};
 const playerTypes=document.querySelector('#playerTypes');
 const addButton=document.querySelector('#addPlayer');
@@ -938,12 +955,17 @@ showLogs.onclick=()=>{
     copyLogs.disabled=true;
     if(!diagnosticPanel.hidden)refreshLogs();
 };
+let copiedTimer;
 copyLogs.onclick=()=>{
     const top=diagnosticLogs.scrollTop;
     diagnosticLogs.focus({preventScroll:true});
     diagnosticLogs.select();
     // The LAN remote is HTTP: copy synchronously within the user's click.
-    document.execCommand('copy');
+    if(document.execCommand('copy')){
+        clearTimeout(copiedTimer);
+        copyLogs.textContent='Copied';
+        copiedTimer=setTimeout(()=>{copyLogs.textContent='Copy logs';},1500);
+    }
     diagnosticLogs.setSelectionRange(0,0);
     diagnosticLogs.scrollTop=top;
     copyLogs.focus({preventScroll:true});

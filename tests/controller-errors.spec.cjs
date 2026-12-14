@@ -730,6 +730,28 @@ test('all nine occupied positions disable adding players',async({page})=>{
     await expect(page.locator('#player-panel-1 [data-position="TOP_LEFT"]')).toBeEnabled();
 });
 
+test('playback error choices sync with TV settings',async({page})=>{
+    const state={players:[],recentUrls:[],recentUrlNames:{},playbackErrors:'WAIT'};
+    await page.route('http://pippy.test/**',route=>{
+        const pathname=new URL(route.request().url()).pathname;
+        if(pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
+        if(pathname==='/session/playback-errors'){
+            state.playbackErrors=new URLSearchParams(route.request().postData()).get('action');
+            return route.fulfill({body:'OK'});
+        }
+        return route.fulfill({json:stateResponse(state)});
+    });
+    await page.goto('http://pippy.test/session');
+    const select=page.getByLabel('Playback errors');
+    await expect(select).toHaveValue('WAIT');
+    await select.selectOption({label:'Next after 3 seconds'});
+    await expect.poll(()=>state.playbackErrors).toBe('NEXT');
+    state.playbackErrors='TRANSCODE';
+    await expect(select).toHaveValue('TRANSCODE');
+    await select.selectOption({label:'Wait for Next'});
+    await expect.poll(()=>state.playbackErrors).toBe('WAIT');
+});
+
 test('diagnostic logs tail only while shown, preserve scroll, and copy on the HTTP remote',async({page})=>{
     const state={players:[player('1')],recentUrls:[],recentUrlNames:{},debugEnabled:false};
     let reads=0;
@@ -761,9 +783,11 @@ test('diagnostic logs tail only while shown, preserve scroll, and copy on the HT
     await expect(viewer).toHaveValue(logs);
     expect(await viewer.evaluate(e=>e.scrollTop)).toBe(0);
     await page.getByRole('button',{name:'Copy logs'}).click();
+    await expect(page.locator('#copyLogs')).toHaveText('Copied');
     await page.evaluate(()=>{const paste=document.createElement('textarea');paste.id='pasteCheck';document.body.append(paste);paste.focus();});
     await page.keyboard.press('Control+V');
     await expect(page.locator('#pasteCheck')).toHaveValue(logs);
+    await expect(page.locator('#copyLogs')).toHaveText('Copy logs');
     await heading.click();
     const collapsedAt=reads;
     await page.waitForTimeout(2000);

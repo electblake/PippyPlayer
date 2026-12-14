@@ -54,7 +54,7 @@ class StashApiVideoProviderTest {
                 }
                 if (selection.getJSONObject(field).getJSONArray("value").getString(0) == "0")
                     """{"findScenes":{"count":0,"scenes":[]}}"""
-                else """{"findScenes":{"count":2,"scenes":[{"id":"$index","title":null,"paths":{"stream":"/$index"},"files":[]}]}}"""
+                else """{"findScenes":{"count":2,"scenes":[{"id":"$index","title":null,"sceneStreams":[],"paths":{"stream":"/$index"},"files":[]}]}}"""
             }
             val bytes = """{"data":$data}""".toByteArray()
             exchange.sendResponseHeaders(200, bytes.size.toLong())
@@ -149,7 +149,7 @@ class StashApiVideoProviderTest {
                     val filter = body.getJSONObject("variables").getJSONObject("filter")
                     val index = filter.getInt("page")
                     val id = if (filter.getString("direction") == "ASC") index else 3 - index
-                    """{"findScenes":{"count":2,"scenes":[{"id":"$id","title":"$id","paths":{"stream":"/$id.mp4"},"files":[]}]}}"""
+                    """{"findScenes":{"count":2,"scenes":[{"id":"$id","title":"$id","sceneStreams":[],"paths":{"stream":"/$id.mp4"},"files":[]}]}}"""
                 }
             }
             val bytes = """{"data":$data}""".toByteArray()
@@ -235,7 +235,7 @@ class StashApiVideoProviderTest {
                 else -> {
                     val page = body.getJSONObject("variables").getJSONObject("filter").getInt("page")
                     val ids = if (page == 1) listOf(6, 2) else listOf(4)
-                    val scenes = ids.joinToString { """{"id":"$it","title":"$it","paths":{"stream":"/$it.mp4"},"files":[]}""" }
+                    val scenes = ids.joinToString { """{"id":"$it","title":"$it","sceneStreams":[],"paths":{"stream":"/$it.mp4"},"files":[]}""" }
                     """{"findScenes":{"count":3,"scenes":[$scenes]}}"""
                 }
             }
@@ -291,7 +291,7 @@ class StashApiVideoProviderTest {
             val page = variables.getJSONObject("filter").getInt("page")
             val count = if (variables.has("ids")) 1 else 2
             val data = """{"data":{"findScenes":{"count":$count,"scenes":[
-                {"id":"$page","title":"Part $page","paths":{"stream":"/media/$page.mp4"},"files":[{"duration":3.5}]}
+                {"id":"$page","title":"Part $page","sceneStreams":[],"paths":{"stream":"/media/$page.mp4"},"files":[{"duration":3.5}]}
             ]}}}""".toByteArray()
             exchange.sendResponseHeaders(200, data.size.toLong())
             exchange.responseBody.use { it.write(data) }

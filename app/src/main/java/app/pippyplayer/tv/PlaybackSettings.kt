@@ -5,6 +5,10 @@ import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 
+enum class PlaybackErrorAction(val label: String) {
+    WAIT("Wait for Next"), NEXT("Next after 3 seconds"), TRANSCODE("Try transcode")
+}
+
 /** Shared configuration and registered players. Player settings require an explicit ID. */
 class PlaybackSettings(private val context: Context) {
     private val shared = context.getSharedPreferences("playback", Context.MODE_PRIVATE)
@@ -57,6 +61,18 @@ class PlaybackSettings(private val context: Context) {
                 putInt("settingsSchemaVersion", 2)
             }
         }
+    }
+
+    var playbackErrors: PlaybackErrorAction
+        get() = PlaybackErrorAction.valueOf(shared.getString("playbackErrors", PlaybackErrorAction.WAIT.name)!!)
+        set(value) { shared.edit { putString("playbackErrors", value.name) } }
+
+    internal fun observePlaybackErrors(onChange: (PlaybackErrorAction) -> Unit): () -> Unit {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "playbackErrors") onChange(playbackErrors)
+        }
+        shared.registerOnSharedPreferenceChangeListener(listener)
+        return { shared.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
     var stashServer: String

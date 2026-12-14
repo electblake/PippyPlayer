@@ -71,6 +71,39 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     var lastResume = "No resume requested"
     private var previousProgress: PlaybackSample? = null
     private var previousProgressPosition: Long? = null
+    private val advanceAfterError = Runnable {
+        if (shared.playbackErrors == PlaybackErrorAction.NEXT && queue.hasNext) next()
+    }
+    private val transcodeAfterError = Runnable {
+        if (shared.playbackErrors != PlaybackErrorAction.TRANSCODE) return@Runnable
+        val uri = queue.current.transcodeUri ?: return@Runnable
+        val current = player.currentMediaItem!!
+        if (current.localConfiguration!!.uri.toString() == uri) return@Runnable
+        val items = queue.windowItems().toMutableList()
+        val index = queue.index - queue.windowStart
+        items[index] = current.buildUpon().setUri(uri).setMimeType("application/x-mpegURL").build()
+        DiagnosticLog.write(this, "player=$id TRANSCODE mediaId=${current.mediaId}")
+        player.setMediaItems(items, index, player.currentPosition)
+        resume()
+    }
+
+    private fun cancelErrorAction() {
+        main.removeCallbacks(advanceAfterError)
+        main.removeCallbacks(transcodeAfterError)
+    }
+
+    internal fun scheduleErrorAction() {
+        cancelErrorAction()
+        if (sourceRequest.loading || queue.count == 0 || !playWhenLoaded) return
+        val action = shared.playbackErrors
+        DiagnosticLog.write(this, "player=$id PLAYBACK_ERROR action=$action hasNext=${queue.hasNext} transcodeAvailable=${queue.current.transcodeUri != null}")
+        when (action) {
+            PlaybackErrorAction.WAIT -> Unit
+            PlaybackErrorAction.NEXT -> if (queue.hasNext) main.postDelayed(advanceAfterError, 3000)
+            PlaybackErrorAction.TRANSCODE -> if (queue.current.transcodeUri != null) main.post(transcodeAfterError)
+        }
+    }
+
     private val progressTick = object : Runnable {
         override fun run() {
             recordPlaybackProgress()
@@ -175,8 +208,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id ERROR ${error.stackTraceToString()}")
+                scheduleErrorAction()
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                cancelErrorAction()
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id TRANSITION reason=$reason mediaId=${mediaItem?.mediaId} queueIndex=${queue.index} updatingWindow=$updatingQueueWindow")
                 previousProgress = null
                 previousProgressPosition = null
@@ -254,6 +289,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     suspend fun loadSource(url: String, requestId: String, favouriteUri: String? = null, selectionName: String? = null) {
+        cancelErrorAction()
         val trace = SourceTrace(this, id, requestId, type)
         trace.record("begin")
         playWhenLoaded = true
@@ -280,6 +316,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     fun resume() {
+        cancelErrorAction()
         DiagnosticLog.write(this, "player=$id RESUME")
         playWhenLoaded = true
         showWhenLoaded = true
@@ -291,6 +328,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     fun pause() {
+        cancelErrorAction()
         DiagnosticLog.write(this, "player=$id PAUSE")
         playWhenLoaded = false
         player.pause()
@@ -318,6 +356,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         settings.repeatOne = player.repeatMode == Player.REPEAT_MODE_ONE
     }
     fun stop() {
+        cancelErrorAction()
         DiagnosticLog.write(this, "player=$id STOP")
         sourceRequest.cancel()
         playWhenLoaded = false
@@ -350,6 +389,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     fun loadQueue() {
+        cancelErrorAction()
         if (queue.count == 0) {
             player.stop()
             player.clearMediaItems()

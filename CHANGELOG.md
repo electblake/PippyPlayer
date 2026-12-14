@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added a shared Playback errors menu to the TV and remote with options to wait for Next, advance after three seconds, or try a Stash transcode once.
+
+### Changed
+
+- Updated the remote to show **Copied** briefly after copying diagnostic logs.
+
+### Fixed
+
+- Cleared stale playback errors on the remote when playback resumed.
+
 ## [0.26.1] - 2026-12-13
 
 ### Fixed

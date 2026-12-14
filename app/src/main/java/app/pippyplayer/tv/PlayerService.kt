@@ -41,6 +41,7 @@ class PlayerService : Service() {
                                 }
                             })
                             .put("favourites", shared.favouritesJson())
+                            .put("playbackErrors", shared.playbackErrors.name)
                             .put("debugEnabled", PlayerState.debugEnabled).toString()
                     }
                     call.respondText(state, ContentType.Application.Json)
@@ -85,6 +86,11 @@ class PlayerService : Service() {
                 }
                 post("/playlist-cache/clear") {
                     PlaylistCache(this@PlayerService).clear()
+                    call.respondText("OK")
+                }
+                post("/playback-errors") {
+                    val action = PlaybackErrorAction.valueOf(call.receiveParameters().getAll("action")!!.single())
+                    withContext(Dispatchers.Main) { shared.playbackErrors = action }
                     call.respondText("OK")
                 }
                 post("/debug") {

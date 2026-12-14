@@ -28,7 +28,7 @@ internal object StashApiVideoProvider : VideoProvider {
         query PlaybackScenes(${'$'}filter: FindFilterType!, ${'$'}criteria: SceneFilterType, ${'$'}ids: [ID!]) {
             findScenes(filter: ${'$'}filter, scene_filter: ${'$'}criteria, ids: ${'$'}ids) {
                 count
-                scenes { id title paths { stream } files { duration } }
+                scenes { id title paths { stream } files { duration } sceneStreams { url label } }
             }
         }
     """
@@ -155,6 +155,13 @@ internal object StashApiVideoProvider : VideoProvider {
         return saved
     }
 
+    private fun hlsPriority(label: String) = when {
+        "480p" in label -> 0
+        "240p" in label -> 1
+        "720p" in label -> 2
+        else -> 3
+    }
+
     private fun playlist(
         endpoint: URI, variables: JSONObject, apiKey: String, trace: SourceTrace?, orientation: String?, collection: JSONObject? = null
     ): LoadedPlaylist {
@@ -186,11 +193,17 @@ internal object StashApiVideoProvider : VideoProvider {
                 val scene = scenes.getJSONObject(index)
                 val stream = scene.getJSONObject("paths").getString("stream")
                 val files = scene.getJSONArray("files")
+                val streams = scene.getJSONArray("sceneStreams")
+                // Use the server-issued HLS URL, including its signed parameters.
+                val transcode = (0 until streams.length()).asSequence().map(streams::getJSONObject)
+                    .filter { it.optString("label").startsWith("HLS") }
+                    .minByOrNull { hlsPriority(it.optString("label")) }
                 entries.add(PlaylistEntry(
                     endpoint.resolve(stream).toString(),
                     if (scene.isNull("title")) null else scene.getString("title"),
                     if (files.length() == 0) null else files.getJSONObject(0).getDouble("duration"),
-                    sceneId = scene.getString("id")
+                    sceneId = scene.getString("id"),
+                    transcodeUri = transcode?.let { endpoint.resolve(it.getString("url")).toString() }
                 ))
             }
         } while (entries.size < result.getInt("count") && scenes.length() > 0)

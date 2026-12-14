@@ -26,6 +26,43 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerRuntimeTest {
+    @Test fun playbackErrorsRespectPolicyManualNavigationAndTranscodeLimit() {
+        val shared = PlaybackSettings(context)
+        val runtime = PlayerRuntime(context, "1", shared, resources)
+        val loop = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        val stream = "http://127.0.0.1:1/video.m3u8"
+        runtime.queue.load(List(3) { PlaylistEntry("http://127.0.0.1:1/$it.mp4", null, transcodeUri = stream) })
+        runtime.loadQueue()
+        runtime.scheduleErrorAction()
+        loop.idleFor(3, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(0, runtime.queue.index)
+        shared.playbackErrors = PlaybackErrorAction.NEXT
+        runtime.scheduleErrorAction()
+        loop.idleFor(2999, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(0, runtime.queue.index)
+        loop.idleFor(1, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(1, runtime.queue.index)
+        runtime.scheduleErrorAction()
+        runtime.previous()
+        loop.idleFor(3, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(0, runtime.queue.index)
+        shared.playbackErrors = PlaybackErrorAction.TRANSCODE
+        runtime.scheduleErrorAction()
+        loop.idle()
+        assertEquals(stream, runtime.player.currentMediaItem!!.localConfiguration!!.uri.toString())
+        runtime.scheduleErrorAction()
+        loop.idle()
+        assertEquals(1, DiagnosticLog.tail(context).lines().count { it.contains(" TRANSCODE mediaId=") })
+        runtime.next()
+        assertEquals(1, runtime.queue.index)
+        shared.playbackErrors = PlaybackErrorAction.NEXT
+        runtime.scheduleErrorAction()
+        runtime.stop()
+        loop.idleFor(3, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(0, runtime.queue.count)
+        runtime.release()
+    }
+
     @Test fun failedTagPageIsInTheRemoteLogWithoutPrivateData() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/graphql") { exchange ->
@@ -71,7 +108,7 @@ class PlayerRuntimeTest {
                 // This tag has scenes only on its children.
                 val tags = variables.optJSONObject("criteria")?.optJSONObject("tags")
                 val matches = titles.filter { tags == null || tags.optInt("depth") == -1 }
-                val scenes = matches.joinToString { """{"id":"$it","title":"$it","paths":{"stream":"/$it.mp4"},"files":[]}""" }
+                val scenes = matches.joinToString { """{"id":"$it","title":"$it","sceneStreams":[],"paths":{"stream":"/$it.mp4"},"files":[]}""" }
                 """{"findScenes":{"count":${matches.size},"scenes":[$scenes]}}"""
             }
             val bytes = """{"data":$data}""".toByteArray()

@@ -88,6 +88,11 @@ class PlayerServiceTest {
             DiagnosticLog.write(context, "REMOTE diagnostic test")
             assertTrue(request("/diagnostics").contains("REMOTE diagnostic test"))
             val firstState = JSONObject(request("/state"))
+            assertEquals("WAIT", firstState.getString("playbackErrors"))
+            request("/playback-errors", "POST", "action=NEXT")
+            assertEquals(PlaybackErrorAction.NEXT, PlaybackSettings(context).playbackErrors)
+            PlaybackSettings(context).playbackErrors = PlaybackErrorAction.TRANSCODE
+            assertEquals("TRANSCODE", JSONObject(request("/state")).getString("playbackErrors"))
             assertEquals(1, firstState.getJSONArray("players").length())
             assertEquals("DEFAULT", firstState.getJSONArray("players").getJSONObject(0).getString("type"))
             val created = JSONObject(request("/players", "POST", "type=STASH_DLNA"))

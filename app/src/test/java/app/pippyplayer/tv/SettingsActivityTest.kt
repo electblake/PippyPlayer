@@ -32,6 +32,21 @@ class SettingsActivityTest {
     private fun descendants(view: View): List<View> = listOf(view) +
         if (view is ViewGroup) (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) } else emptyList()
 
+    @Test fun playbackErrorSelectionTracksTheSharedRemoteSetting() {
+        val settings = PlaybackSettings(context)
+        Robolectric.buildActivity(SettingsActivity::class.java).setup().use { controller ->
+            val selector = descendants(controller.get().window.decorView).filterIsInstance<Spinner>()
+                .single { it.contentDescription == "Playback errors" }
+            assertEquals("Wait for Next", selector.selectedItem)
+            settings.playbackErrors = PlaybackErrorAction.NEXT
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("Next after 3 seconds", selector.selectedItem)
+            selector.setSelection(2)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(PlaybackErrorAction.TRANSCODE, PlaybackSettings(context).playbackErrors)
+        }
+    }
+
     @Test fun connectionProbeUsesUnsavedFieldsWithoutSavingOrLeavingSettings() {
         val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
         val calls = java.util.concurrent.LinkedBlockingQueue<String>()
@@ -96,7 +111,7 @@ class SettingsActivityTest {
             assertEquals("", port.text.toString())
             server.setText("new.test")
             port.setText("4321")
-            val selector = views.filterIsInstance<Spinner>().single()
+            val selector = views.filterIsInstance<Spinner>().single { it.contentDescription == "Player" }
             assertEquals("Default Player 1", selector.adapter.getItem(0))
             assertEquals("Kitchen TV", selector.adapter.getItem(1))
             selector.setSelection(1)

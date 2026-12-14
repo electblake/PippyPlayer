@@ -4,6 +4,16 @@ For installation-specific endpoints, sample IDs, and read-only queries, see the 
 
 Use **Default Player** for video and M3U/M3U8 URLs. Use **Stash DLNA Player** for Stash pages and DLNA `upnp://` URLs. Paste the URL and press **Play**. DLNA folders include all nested videos in server order. Videos play in order and stop after the last item. **Previous** and **Next** change items; the controller shows the current title and item number. Hosted playlists support relative URLs and optional `#EXTINF` titles. HLS manifests remain a single stream. Playlist text uses UTF-8.
 
+## Playback errors
+
+Choose **Playback errors** in the TV settings or below the player controls on the remote. The choice applies to all players and takes effect on the next playback error.
+
+- **Wait for Next** keeps the failed item selected until you act. This is the default.
+- **Next after 3 seconds** advances when there is another item. Manual navigation, pause, stop or loading a new source cancels the pending advance.
+- **Try transcode** tries one HLS stream offered by Stash for the same scene at the current playback position. It prefers 480p. If no HLS stream is available or the transcode fails, the player stays on the item so you can choose Next.
+
+This setting applies to playback after a playlist loads. Use **Debug and cache → Show logs → Copy logs** to investigate a playlist that never starts.
+
 ## Stash URL Player
 
 Select **+** and choose **Stash URL Player**. Paste a full Stash scene or collection URL such as `https://stash.example/performers/7/scenes?sortby=date` and press **Play**. The player queries `/graphql` on the same scheme, host and port. It requests scenes in pages, honors `sortby` and `sortdir`, and plays the stream URLs returned by Stash. Each play fetches a fresh list.

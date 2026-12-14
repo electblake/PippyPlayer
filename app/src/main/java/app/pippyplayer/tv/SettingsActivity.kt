@@ -21,8 +21,10 @@ import kotlinx.coroutines.launch
 
 class SettingsActivity : Activity() {
     private val scope = MainScope()
+    private lateinit var stopObserving: () -> Unit
 
     override fun onDestroy() {
+        stopObserving()
         scope.cancel()
         super.onDestroy()
     }
@@ -52,6 +54,23 @@ class SettingsActivity : Activity() {
             label(title).labelFor = id
             content.addView(this)
         }
+        label("Playback errors", 20f)
+        val actionsOnError = Spinner(this).apply {
+            contentDescription = "Playback errors"
+            adapter = ArrayAdapter(this@SettingsActivity, android.R.layout.simple_spinner_dropdown_item,
+                PlaybackErrorAction.entries.map { it.label })
+            setSelection(shared.playbackErrors.ordinal)
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>, view: View?, position: Int, id: Long) {
+                    val action = PlaybackErrorAction.entries[position]
+                    if (shared.playbackErrors != action) shared.playbackErrors = action
+                }
+                override fun onNothingSelected(parent: AdapterView<*>) = Unit
+            }
+        }
+        content.addView(actionsOnError)
+        stopObserving = shared.observePlaybackErrors { actionsOnError.setSelection(it.ordinal) }
+        label("Applies to all players. Try transcode uses one alternate HLS stream for a Stash scene when available.")
         label("Stash API", 20f)
         label("Enter the server URL including http:// or https:// for saved scene filters. Leave the key blank for an open server. The URL player sends the same key to pasted links. Use trusted servers and remotes.", 16f)
         val stashServer = serverField("Stash server URL", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
