@@ -29,7 +29,7 @@ class PlayerRuntimeTest {
     @Test fun visibleOverlayRegistersForControlAndStopReleasesIt() {
         val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
         val loop = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
-        val controls = TvControls { fail("Triple Select must not reach the foreground app") }
+        val controls = TvControls { fail("Held Select must not reach the foreground app") }
         TvControlsView.controller = controls
         runtime.window.visibility = View.VISIBLE
         loop.idle()
@@ -41,7 +41,10 @@ class PlayerRuntimeTest {
                 assertTrue(controls.handle(event) { true })
             }
         }
-        repeat(3) { select() }
+        val key = android.view.KeyEvent.KEYCODE_DPAD_CENTER
+        assertTrue(controls.handle(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, key)) { true })
+        loop.idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(controls.handle(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, key)) { true })
         assertEquals(View.VISIBLE, runtime.window.visibility)
         select()
         loop.idleFor(1, java.util.concurrent.TimeUnit.SECONDS)

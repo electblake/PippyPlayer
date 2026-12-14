@@ -135,16 +135,17 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <dialog id="gestureHelp" aria-labelledby="gestureTitle">
 <h2 id="gestureTitle">TV remote gestures</h2>
 <dl>
-<dt>Enter or exit</dt>
-<dd>Press <strong>Select</strong> three times quickly while a video is visible.</dd>
+<dt>Enter controls</dt>
+<dd>Hold <strong>Select</strong> for one second while a video is visible. Release when the border appears.</dd>
 <dt>Choose a player</dt>
 <dd>With multiple players, move the bright border with the arrows and press <strong>Select</strong>.</dd>
 <dt>Playback controls</dt>
 <dd>Use <strong>Left / Right</strong> for Previous, Stop and Next. Press <strong>Select</strong> to confirm. Stop clears the queue.</dd>
 <dt>Exit controls</dt>
-<dd><strong>Down</strong> then <strong>Select</strong> exits without stopping video. <strong>Back</strong> returns to the picker or exits.</dd>
+<dd>Press <strong>Select</strong> three times quickly or choose Exit with <strong>Down</strong> then <strong>Select</strong>. <strong>Back</strong> returns to the picker or exits.</dd>
 </dl>
-<p>Requires Android TV 13+ with D-pad center replay. Enable PippyPlayer TV remote in Accessibility settings on the TV.</p>
+<p id="remoteServiceStatus"></p>
+<p>On TVs without Select replay, the foreground app may also respond to the hold.</p>
 <form method="dialog"><button>Close</button></form>
 </dialog>
 <dialog id="playerTypes" aria-labelledby="addTitle"><h2 id="addTitle">Add player</h2>
@@ -912,6 +913,9 @@ function refresh(s){
         if(!controllers.has(player.id))mountPlayer(state);
         controllers.get(player.id).showStatus(state);
     }
+    document.querySelector('#remoteServiceStatus').textContent=s.tvRemoteConnected
+        ? 'PippyPlayer TV remote is connected.'
+        : 'Enable PippyPlayer TV remote in Accessibility settings on the TV (Android TV 13+).';
     if(!playbackErrors.disabled)playbackErrors.value=s.playbackErrors;
     document.querySelector('#debugEnabled').checked=s.debugEnabled;
     updatePositionAvailability();

@@ -15,7 +15,7 @@ class TvRemoteService : AccessibilityService() {
     private val controls = TvControls { performGlobalAction(GLOBAL_ACTION_DPAD_CENTER) }
 
     override fun onServiceConnected() {
-        DiagnosticLog.write(this, "TV remote Select replay available=" + canReplay())
+        DiagnosticLog.write(this, "TV remote connected, exclusive Select=" + canReplay())
         TvControlsView.controller = controls
         controls.updatePlayers(TvControlsView.visiblePlayers)
     }
@@ -25,7 +25,7 @@ class TvRemoteService : AccessibilityService() {
     override fun onKeyEvent(event: KeyEvent): Boolean {
         // SystemUI synthesizes a virtual keyboard pair for each replayed Select.
         if (event.deviceId == KeyCharacterMap.VIRTUAL_KEYBOARD && event.keyCode == KEYCODE_DPAD_CENTER &&
-            event.flags and FLAG_FROM_SYSTEM != 0) return false
+            event.flags and FLAG_FROM_SYSTEM != 0 && canReplay()) return false
         return controls.handle(event, ::canReplay)
     }
 
@@ -56,10 +56,24 @@ internal class TvControls(private val replaySelect: () -> Unit) {
     private var action: TvAction? = null
     private var taps = 0
     private val commit = Runnable { commitTaps() }
+    private var entryKey: Int? = null
+    private var entryConsumed = false
+    private var entryPending = false
+    private val enter = Runnable {
+        entryPending = false
+        focused = players.first()
+        action = if (players.size == 1) TvAction.STOP else null
+        render()
+    }
+
+    private fun cancelEntry() {
+        handler.removeCallbacks(enter)
+        entryPending = false
+    }
 
     fun updatePlayers(visible: Collection<TvPlayer>) {
         val remaining = visible.toList()
-        if (remaining.isEmpty() && focused == null && taps > 0) commitTaps()
+        if (remaining.isEmpty()) cancelEntry()
         (players - remaining.toSet()).forEach { it.show(false, false, null) }
         players = remaining
         if (players.isEmpty() || (focused != null && focused !in players)) exit() else render()
@@ -85,18 +99,22 @@ internal class TvControls(private val replaySelect: () -> Unit) {
         val key = event.keyCode
         val select = key == KEYCODE_DPAD_CENTER || key == KEYCODE_ENTER || key == KEYCODE_NUMPAD_ENTER ||
             key == KEYCODE_BUTTON_A || key == KEYCODE_BUTTON_SELECT
+        // Keep the initiating key pair together, even after the hold opens the menu.
+        if (key == entryKey) {
+            if (event.action == ACTION_UP) {
+                val click = entryPending && entryConsumed && !event.isCanceled
+                cancelEntry()
+                entryKey = null
+                if (click) replaySelect()
+            }
+            return entryConsumed
+        }
         if (event.action == ACTION_UP) {
             if (!captured.remove(key)) return false
             if (select && event.isCanceled) taps = 0
-            if (select && !event.isCanceled && players.isNotEmpty()) {
-                if (++taps == 3) {
-                    taps = 0
-                    if (focused != null) exit() else {
-                        focused = players.first()
-                        if (players.size == 1) action = TvAction.STOP
-                        render()
-                    }
-                } else handler.postDelayed(commit, ViewConfiguration.getMultiPressTimeout().toLong())
+            if (select && !event.isCanceled && focused != null) {
+                if (++taps == 3) exit()
+                else handler.postDelayed(commit, ViewConfiguration.getMultiPressTimeout().toLong())
             }
             return true
         }
@@ -104,7 +122,15 @@ internal class TvControls(private val replaySelect: () -> Unit) {
         if (event.repeatCount > 0) return key in captured
         if (players.isEmpty()) return false
         if (select) {
-            if (focused == null && !canReplay()) return false
+            if (focused == null) {
+                if (entryKey != null) return false
+                entryKey = key
+                // Only reserve the press when Android can deliver a short click on release.
+                entryConsumed = canReplay()
+                entryPending = true
+                handler.postDelayed(enter, 1000L)
+                return entryConsumed
+            }
             handler.removeCallbacks(commit)
         } else {
             // Back must dismiss the controls even while a highlighted Stop is pending.
@@ -129,13 +155,8 @@ internal class TvControls(private val replaySelect: () -> Unit) {
 
     private fun commitTaps() {
         handler.removeCallbacks(commit)
-        val count = taps
         taps = 0
-        val player = focused
-        if (player == null) {
-            repeat(count) { replaySelect() }
-            return
-        }
+        val player = focused!!
         // A double tap in control mode must never select a player and stop it in one gesture.
         when (val choice = action) {
             null -> action = TvAction.STOP

@@ -42,32 +42,59 @@ class TvControlsTest {
     private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(
         ViewConfiguration.getMultiPressTimeout().toLong(), TimeUnit.MILLISECONDS)
 
-    @Test fun onlyConsumesSelectWhenVisibleAndReplayAvailable() {
+    private fun hold(exclusive: Boolean = false) {
+        val key = KEYCODE_DPAD_CENTER
+        assertEquals(exclusive, controls.handle(KeyEvent(ACTION_DOWN, key)) { exclusive })
+        shadowOf(Looper.getMainLooper()).idleFor(999, TimeUnit.MILLISECONDS)
+        assertFalse(a.selected)
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.MILLISECONDS)
+        assertTrue(a.selected)
+        assertEquals(exclusive, controls.handle(KeyEvent(0, 1001, ACTION_DOWN, key, 2)) { exclusive })
+        assertEquals(exclusive, controls.handle(KeyEvent(ACTION_UP, key)) { exclusive })
+        settle()
+        assertTrue(a.executed.isEmpty())
+    }
+
+    @Test fun holdWorksWithoutReplayAndReleaseNeverPressesStop() {
         press(consumed = false)
         controls.updatePlayers(listOf(a))
-        assertFalse(controls.handle(KeyEvent(ACTION_DOWN, KEYCODE_ENTER)) { false })
-        press(KEYCODE_DPAD_UP, false)
-        press()
-        assertEquals(0, replayed)
-        settle()
-        assertEquals(1, replayed)
-        press()
-        press()
-        settle()
-        assertEquals(3, replayed)
-        triple()
+        repeat(3) {
+            for (type in listOf(ACTION_DOWN, ACTION_UP))
+                assertFalse(controls.handle(KeyEvent(type, KEYCODE_DPAD_CENTER)) { false })
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
+        assertFalse(a.selected)
+        hold()
         assertEquals(TvAction.STOP, a.icon)
         triple()
         settle()
         assertFalse(a.selected)
         assertTrue(a.executed.isEmpty())
-        assertEquals(3, replayed)
+        assertEquals(0, replayed)
         press(KEYCODE_BACK, false)
+    }
+
+    @Test fun exclusiveShortClickReplaysOnReleaseAndHoldDoesNotReplay() {
+        controls.updatePlayers(listOf(a))
+        press()
+        assertEquals(1, replayed)
+        hold(exclusive = true)
+        assertEquals(1, replayed)
+    }
+
+    @Test fun disappearingPlayerCancelsHold() {
+        controls.updatePlayers(listOf(a))
+        assertFalse(controls.handle(KeyEvent(ACTION_DOWN, KEYCODE_ENTER)) { false })
+        controls.updatePlayers(emptyList())
+        controls.updatePlayers(listOf(b))
+        shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
+        assertFalse(b.selected)
+        assertFalse(controls.handle(KeyEvent(ACTION_UP, KEYCODE_ENTER)) { false })
     }
 
     @Test fun spatialPickerBackAndExitDoNotChangePlayback() {
         controls.updatePlayers(listOf(a, b, c))
-        triple()
+        hold()
         assertTrue(a.selected && b.dimmed && c.dimmed)
         assertNull(a.icon)
         press(KEYCODE_DPAD_DOWN)
@@ -83,7 +110,7 @@ class TvControlsTest {
         assertNull(b.icon)
         triple()
         assertFalse(a.dimmed || b.selected || c.dimmed)
-        triple()
+        hold()
         press()
         settle()
         press(KEYCODE_DPAD_DOWN)
@@ -96,7 +123,7 @@ class TvControlsTest {
 
     @Test fun actionsTargetSelectedPlayerAndStopReleasesInput() {
         controls.updatePlayers(listOf(a, b))
-        triple()
+        hold()
         press(KEYCODE_DPAD_RIGHT)
         press()
         settle()
@@ -116,7 +143,7 @@ class TvControlsTest {
 
     @Test fun backCancelsPendingStopWithoutNavigatingTheForegroundApp() {
         controls.updatePlayers(listOf(a))
-        triple()
+        hold()
         press()
         press(KEYCODE_BACK)
         settle()
@@ -125,7 +152,7 @@ class TvControlsTest {
         assertEquals(0, replayed)
     }
 
-    @Test fun hidingLastPlayerPreservesPendingForegroundClick() {
+    @Test fun hidingLastPlayerDoesNotDuplicateForegroundClick() {
         controls.updatePlayers(listOf(a))
         press()
         controls.updatePlayers(emptyList())
@@ -135,7 +162,7 @@ class TvControlsTest {
 
     @Test fun removalCancelsPendingStopAndReleasesOtherPlayers() {
         controls.updatePlayers(listOf(a))
-        triple()
+        hold()
         press()
         controls.updatePlayers(listOf(b))
         settle()

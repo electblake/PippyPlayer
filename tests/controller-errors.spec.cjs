@@ -631,7 +631,7 @@ test.describe('mobile remote',()=>{
         await help.tap();
         const dialog=page.getByRole('dialog',{name:'TV remote gestures'});
         await expect(dialog).toBeInViewport({ratio:1});
-        for(const text of ['three times quickly','bright border','Previous, Stop and Next','Back','D-pad center replay'])
+        for(const text of ['one second','three times quickly','bright border','Previous, Stop and Next','Back','Accessibility settings'])
             await expect(dialog).toContainText(text);
         expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
         await dialog.getByRole('button',{name:'Close'}).tap();
