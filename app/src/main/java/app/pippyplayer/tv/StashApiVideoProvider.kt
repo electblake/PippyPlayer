@@ -191,7 +191,8 @@ internal object StashApiVideoProvider : VideoProvider {
             variables.put("criteria", combined)
         }
         val filter = variables.getJSONObject("filter").put("per_page", PAGE_SIZE)
-        if (filter.opt("sort") == "random") filter.put("sort", "random_${kotlin.random.Random.nextInt(100_000_000)}")
+        val random = filter.opt("sort") == "random"
+        if (random) filter.put("sort", "random_${kotlin.random.Random.nextInt(100_000_000)}")
         val entries = mutableListOf<PlaylistEntry>()
         var number = 1
         do {
@@ -219,8 +220,7 @@ internal object StashApiVideoProvider : VideoProvider {
                 ))
             }
         } while (entries.size < result.getInt("count") && scenes.length() > 0)
-        // Stash can issue session-specific stream URLs. Resolve them afresh on each play.
-        return LoadedPlaylist(entries, cacheable = false)
+        return LoadedPlaylist(entries, cacheable = true, shuffleOnReplay = random)
     }
 
     private val diagnosticReason = Regex(

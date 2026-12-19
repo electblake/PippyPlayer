@@ -4,7 +4,11 @@ import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URI
 
-internal data class LoadedPlaylist(val entries: List<PlaylistEntry>, val cacheable: Boolean)
+internal data class LoadedPlaylist(
+    val entries: List<PlaylistEntry>,
+    val cacheable: Boolean,
+    val shuffleOnReplay: Boolean = false,
+)
 
 enum class PlayerType(
     val label: String,

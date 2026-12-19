@@ -183,7 +183,7 @@ class PlaybackSettings(private val context: Context) {
     }
 
     var playlistCacheHours: Int
-        get() = shared.getInt("playlistCacheHours", 24)
+        get() = shared.getInt("playlistCacheHours", 6)
         set(value) { shared.edit { putInt("playlistCacheHours", value) } }
 
     var debugEnabled: Boolean

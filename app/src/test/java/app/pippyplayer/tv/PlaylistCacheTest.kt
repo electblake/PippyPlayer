@@ -41,6 +41,38 @@ class PlaylistCacheTest {
         assertEquals(3, requests)
     }
 
+    @Test fun targetedExpiryAndSixHourDefaultApplyToMemoryAndDisk() = runBlocking {
+        val hours = PlaybackSettings(RuntimeEnvironment.getApplication()).playlistCacheHours
+        assertEquals(6, hours)
+        for (type in listOf(PlayerType.STASH_API, PlayerType.STASH_DLNA)) {
+            var time = 0L
+            val directory = folder.newFolder()
+            var requests = 0
+            val fetch: (String) -> LoadedPlaylist = {
+                LoadedPlaylist(listOf(PlaylistEntry("http://media.test/" + ++requests, null, sceneId = "7")), true)
+            }
+            fun cache() = PlaylistCache(directory, type, fetch) { time }
+            val server = "http://server.test"
+            val a = "$server/performers/1/scenes"
+            val b = "$server/performers/2/scenes"
+            val first = cache().load(a, server, hours)
+            val other = cache().load(b, server, hours)
+            time = 1000L
+            cache().expire(a, server)
+            val fresh = cache().load(a, server, hours)
+            assertNotEquals(first, fresh)
+            time = 21_599_999L
+            assertEquals(other, cache().load(b, server, hours))
+            assertEquals(3, requests)
+            time++
+            assertNotEquals(other, cache().load(b, server, hours))
+            assertEquals(fresh, cache().load(a, server, hours))
+            assertEquals(4, requests)
+            cache().clear()
+            assertNotEquals(fresh, cache().load(a, server, hours))
+        }
+    }
+
     @Test fun concurrentPlayersShareOneFetch() = runBlocking {
         val directory = folder.newFolder()
         val entered = CountDownLatch(1)

@@ -123,6 +123,10 @@ summary:focus-visible{outline:2px solid Highlight;outline-offset:2px}
 [data-type="STASH_SCENES"]{--accent:#12665c}
 [data-type="STASH_PERFORMER"]{--accent:#6a408e}
 [data-type="STASH_TAG"]{--accent:#923452}
+.performer-search{display:flex;gap:8px;align-items:center}
+.performer-search input{min-width:0;flex:1;margin:4px 0}
+.performer-search button{width:48px;padding:0;flex:none}
+.performer-search svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .stash-order label{flex:1;margin:0}
 .stash-order select{display:block;margin-top:6px;font:400 16px system-ui,sans-serif}
 .suggestions{max-height:32vh;overflow:auto}
@@ -246,7 +250,7 @@ function selectPlayer(id,focus=false){
 }
 const stashSearch={
     STASH_SCENES:{title:'Scene selection',path:'/stash/scene-filters',label:'Saved scene filter',items:'saved scene filters'},
-    STASH_PERFORMER:{title:'Performer selection',path:'/stash/performers',label:'Performer name',items:'performers',collection:true},
+    STASH_PERFORMER:{inlineSearch:true,title:'Performer selection',path:'/stash/performers',label:'Performer name',items:'performers',collection:true},
     STASH_TAG:{title:'Tag selection',path:'/stash/tags',label:'Tag name',items:'tags',collection:true}
 };
 function playerGroup(title,open){
@@ -293,15 +297,15 @@ function mountStashOrder(anchor,defaultLabel,onChange){
         }
     };
 }
-function mountStashSearch(form,source,config,play){
+function mountStashSearch(form,source,config,play,recents){
     source.type='hidden';
     form.querySelector('.primary').hidden=true;
     let saved,filterPicker,clear;
-    const primary=mountPicker(source,form.querySelector('[data-source-label]'),config,item=>select(item),()=>{selected=undefined;});
+    const primary=mountPicker(source,form.querySelector('[data-source-label]'),config,item=>select(item),()=>{selected=undefined;},recents);
     const orientationLabel=document.createElement('label');
     orientationLabel.innerHTML='<span>Orientation</span><select><option value="">Use filter default</option><option value="PORTRAIT">Portrait</option><option value="LANDSCAPE">Landscape</option></select>';
     primary.results.after(orientationLabel);
-    orientationLabel.after(primary.browse);
+    if(!config.inlineSearch)orientationLabel.after(primary.browse);
     const orientation=orientationLabel.querySelector('select');
     let selected,override='';
     function reflectOrientation(item){
@@ -374,7 +378,7 @@ function mountStashSearch(form,source,config,play){
         playSelection();
     };
 }
-function mountPicker(anchor,label,config,onSelect,onEdit){
+function mountPicker(anchor,label,config,onSelect,onEdit,recents){
     const search=document.createElement('input');
     search.type='search';search.className='stash-search';search.autocomplete='off';
     search.id=anchor.id+'-search';
@@ -382,13 +386,24 @@ function mountPicker(anchor,label,config,onSelect,onEdit){
     const results=document.createElement('div');
     results.className='suggestions';results.setAttribute('aria-live','polite');
     const browse=document.createElement('button');
-    browse.type='button';browse.className='stash-browse';browse.textContent='Browse '+config.items;
+    browse.type='button';
     const error=document.createElement('div');
     error.setAttribute('role','alert');
     error.hidden=true;
     error.className='stash-error';
-    label.before(browse);
-    anchor.after(search,error,results);
+    if(config.inlineSearch){
+        const row=document.createElement('div');
+        row.className='performer-search';
+        browse.setAttribute('aria-label','Search performers');
+        browse.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>';
+        row.append(search,browse);
+        anchor.after(row,error,results);
+    }else{
+        browse.className='stash-browse';
+        browse.textContent='Browse '+config.items;
+        label.before(browse);
+        anchor.after(search,error,results);
+    }
     const request=path=>sharedRequest(path,undefined,error);
     let revision=0;
     function dismiss(){
@@ -411,14 +426,14 @@ function mountPicker(anchor,label,config,onSelect,onEdit){
     };
     let choices,timer;
     browse.onclick=()=>{
-        search.value='';
-        updateResults();
+        if(!config.inlineSearch)search.value='';
+        updateResults(true);
     };
     search.onfocus=()=>{
-        if(!search.value.trim()&&!results.hasChildNodes())updateResults();
+        if(!search.value.trim())updateResults(false);
     };
-    search.oninput=updateResults;
-    async function updateResults(){
+    search.oninput=()=>updateResults(false);
+    async function updateResults(explicit){
         const current=++revision;
         if(config.collection)onEdit();
         clearTimeout(timer);
@@ -426,6 +441,10 @@ function mountPicker(anchor,label,config,onSelect,onEdit){
         error.hidden=true;
         const query=search.value.trim();
         if(config.collection){
+            if(!query&&(!explicit||config.inlineSearch)){
+                results.replaceChildren(...recents().map(choiceButton));
+                return;
+            }
             if(!query)return loadPage(1,0);
             async function loadPage(page,shown){
                 const response=await request(config.path+'?page='+page);
@@ -448,11 +467,13 @@ function mountPicker(anchor,label,config,onSelect,onEdit){
                     results.append(more);
                 }
             }
-            timer=setTimeout(async()=>{
+            async function searchByName(){
                 if(current!==revision)return;
                 const response=await request(config.path+'?'+new URLSearchParams({name:query}));
                 render(current,await response.json());
-            },200);
+            }
+            if(explicit)await searchByName();
+            else timer=setTimeout(searchByName,200);
         }else{
             choices??=request(config.path).then(response=>response.json());
             const lower=query.toLowerCase();
@@ -620,7 +641,10 @@ function submitSource(url,name){
     form.requestSubmit();
 }
 if(stashSearch[initial.type]){
-    replaySelection=mountStashSearch(form,urlInput,stashSearch[initial.type],submitSource);
+    const recents=()=>recentUrls.map(url=>({
+        id:decodeURIComponent(url.split('?')[0]),name:recentName(url)
+    }));
+    replaySelection=mountStashSearch(form,urlInput,stashSearch[initial.type],submitSource,recents);
     form.querySelector('[data-selection-title]').textContent=stashSearch[initial.type].title;
     if(initial.type==='STASH_TAG')form.querySelector('.stash-search').after(status,errorView);
     recentSources.querySelector('summary').firstChild.textContent='Recent selections ';
@@ -708,7 +732,7 @@ if(stash){
         const star=document.createElement('button');
         star.type='button';
         star.setAttribute('aria-label',value===1?'1 star':value+' stars');
-        star.onclick=()=>rate(value);
+        star.onclick=()=>rate(star.getAttribute('aria-pressed')==='true'?0:value);
         row.append(star);
         stars.push(star);
     }

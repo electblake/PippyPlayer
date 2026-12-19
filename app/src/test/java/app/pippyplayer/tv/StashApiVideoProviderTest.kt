@@ -127,7 +127,7 @@ class StashApiVideoProviderTest {
         server.start()
         fun rate(stars: Int?) = StashApiVideoProvider.rating(origin, "key", "7", stars)
         assertTrue(rate(null).isNull("rating100"))
-        for (stars in 1..5) {
+        for (stars in 0..5) {
             assertEquals(stars * 20, rate(stars).getInt("rating100"))
             assertEquals(stars * 20, rate(null).getInt("rating100"))
         }

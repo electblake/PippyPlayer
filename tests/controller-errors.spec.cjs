@@ -88,6 +88,48 @@ test('Tag selection shows loading and an empty result next to the picker',async(
 });
 
 for(const kind of ['Performer','Tag']){
+    test(kind+' shows recent choices on focus and clear, and searches current text',async({page})=>{
+        const type='STASH_'+kind.toUpperCase(),queries=[],plays=[];
+        const history={recentUrls:['7?sortby=date','8'],recentUrlNames:{'7?sortby=date':'Seven','8':'Eight'}};
+        const state={players:[{...player('1'),type}],histories:{[type]:history}};
+        await page.route('http://pippy.test/**',route=>{
+            const req=route.request(),url=new URL(req.url());
+            if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+            if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
+            if(url.pathname.startsWith('/session/stash/')){
+                const name=url.searchParams.get('name');
+                queries.push(name);
+                return route.fulfill({json:[{id:'1',name:name+' result'}]});
+            }
+            if(url.pathname.endsWith('/source'))plays.push(Object.fromEntries(new URLSearchParams(req.postData())));
+            return route.fulfill({body:'OK'});
+        });
+        await page.goto('http://pippy.test/session');
+        const input=page.getByLabel(kind+' name',{exact:true}),choices=page.locator('.suggestions').first().locator('button');
+        await expect(page.locator('#player-1-recentSources')).not.toHaveAttribute('open','');
+        await input.focus();
+        await expect(choices).toHaveText(['Seven','Eight']);
+        expect(queries).toEqual([]);
+        for(const term of ['Alpha','Beta']){
+            await input.fill(term);
+            if(kind==='Performer'){
+                await expect(page.getByText('Browse performers')).toHaveCount(0);
+                const icon=page.getByRole('button',{name:'Search performers'});
+                const a=await input.boundingBox(),b=await icon.boundingBox();
+                expect(b.x).toBeGreaterThanOrEqual(a.x+a.width);
+                expect(Math.abs(a.y-b.y)).toBeLessThan(8);
+                await icon.click();
+            }
+            await expect(choices).toHaveText([term+' result']);
+            expect(queries.at(-1)).toBe(term);
+        }
+        await input.clear();
+        await expect(choices).toHaveText(['Seven','Eight']);
+        await choices.first().click();
+        await expect.poll(()=>plays[0]).toMatchObject({selectionName:'Seven',url:'7?sortby=date&sortdir=desc'});
+        await expect(input).toHaveValue('Seven');
+        await expect(choices).toHaveCount(0);
+    });
     test('Stash '+kind+' searches partial names and reorders the selected record',async({page})=>{
         await page.setViewportSize({width:390,height:844});
         const type='STASH_'+kind.toUpperCase();
@@ -1039,7 +1081,7 @@ test('adding players selects their source, color and shared history by type',asy
     await expect(page.locator('#player-4-recentUrls .recent-select')).toHaveText('https://stash.example/scenes/9');
     await expect(page.locator('#player-selector-4')).toHaveCSS('background-color','rgb(140, 74, 21)');
 });
-for(const [type,collection] of [['STASH_PERFORMER','performers'],['STASH_TAG','tags'],['STASH_SCENES','saved scene filters']]){
+for(const [type,collection] of [['STASH_TAG','tags'],['STASH_SCENES','saved scene filters']]){
     test(type+' browses and plays without typing',async({page})=>{
         const scenes=type==='STASH_SCENES';
         const state={players:[{...player('1'),type}],histories:{[type]:{recentUrls:[],recentUrlNames:{}}}};
@@ -1095,6 +1137,12 @@ test('Stash stars reflect server ratings across scene changes',async({page})=>{
     await expect(page.locator('[data-action=favourite],[data-control=favouriteSources]')).toHaveCount(0);
     const row=page.getByRole('group',{name:'Scene rating'});
     await expect(row).toHaveText('★★★☆☆');
+    for(const value of [2,3,4,3,0,1,0,2,0,3,0,4,0,5,0]){
+        const pressed=value||ratings['7']/20;
+        await row.getByRole('button',{name:pressed===1?'1 star':pressed+' stars',exact:true}).click();
+        await expect(row).toHaveText('★'.repeat(value)+'☆'.repeat(5-value));
+        expect(ratings['7']).toBe(value*20);
+    }
     await row.getByLabel('5 stars').click();
     await expect(row).toHaveText('★★★★★');
     expect(ratings['7']).toBe(100);

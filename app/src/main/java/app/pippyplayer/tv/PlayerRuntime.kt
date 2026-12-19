@@ -22,6 +22,12 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import android.view.View
 import android.view.WindowManager
 import org.json.JSONObject
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runInterruptible
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -52,6 +58,15 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     lateinit var player: ExoPlayer
     val queue = PlaybackQueue()
     val main = Handler(Looper.getMainLooper())
+    internal val stars = TextView(this).apply {
+        setTextColor(android.graphics.Color.WHITE)
+        alpha = 0.68f
+        textSize = 16f
+        setSingleLine()
+        setShadowLayer(3f, 0f, 1f, android.graphics.Color.BLACK)
+        setPadding(12, 4, 12, 6)
+        visibility = View.GONE
+    }
     lateinit var videoSurface: SurfaceView
     lateinit var window: FrameLayout
     lateinit var manager: WindowManager
@@ -181,6 +196,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         window = FrameLayout(this@PlayerRuntime).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
             addView(videoSurface, FrameLayout.LayoutParams(-1, -1, Gravity.TOP or Gravity.LEFT))
+            addView(stars, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END))
             addView(debugView, FrameLayout.LayoutParams(-1, -2))
             addView(loadingView, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             visibility = View.GONE
@@ -227,6 +243,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
                         replaceVideoSurface()
                     }
                     queue.selectId(mediaItem.mediaId)
+                    if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) readRating()
                     syncQueueWindow()
                 }
                 resetDebugInfo()
@@ -256,11 +273,51 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         player.repeatMode = if (settings.repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         setDebugEnabled(PlayerState.debugEnabled)
     }
-    private lateinit var ratingServer: String
+    private data class RatingSource(val server: String, val key: String, val url: String, val playlistServer: String)
+    private lateinit var ratingSource: RatingSource
+    private var sceneRating: Deferred<JSONObject>? = null
 
-    fun activeScene(revision: Long, sceneId: String): Pair<String, String> {
+    private fun clearRating() {
+        sceneRating?.cancel()
+        sceneRating = null
+        stars.text = ""
+        stars.visibility = View.GONE
+    }
+
+    private fun displayRating(scene: JSONObject) {
+        val count = if (scene.isNull("rating100")) 0 else scene.getInt("rating100") / 20
+        stars.text = "★".repeat(count)
+        stars.visibility = if (count == 0) View.GONE else View.VISIBLE
+    }
+
+    private fun readRating() {
+        clearRating()
+        val sceneId = queue.current.sceneId ?: return
+        val source = ratingSource
+        sceneRating = CoroutineScope(Dispatchers.Main).async {
+            val scene = runInterruptible(Dispatchers.IO) {
+                StashApiVideoProvider.rating(source.server, source.key, sceneId, null)
+            }
+            displayRating(scene)
+            scene
+        }
+    }
+
+    suspend fun rateScene(revision: Long, sceneId: String, value: Int?): JSONObject {
         val entry = queue.current.takeIf { sourceRequest.revision == revision && it.sceneId == sceneId }!!
-        return ratingServer to entry.sceneId!!
+        val current = sceneRating!!
+        if (value == null) return current.await()
+        val source = ratingSource
+        val scene = runInterruptible(Dispatchers.IO) {
+            StashApiVideoProvider.rating(source.server, source.key, entry.sceneId!!, value)
+        }
+        if (sceneRating === current) {
+            current.cancel()
+            sceneRating = CompletableDeferred(scene)
+            displayRating(scene)
+        }
+        PlaylistCache(this, type, source.key).expire(source.url, source.playlistServer)
+        return scene
     }
 
     fun snapshot(): JSONObject =
@@ -309,8 +366,9 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         playWhenLoaded = true
         showWhenLoaded = true
         val server = if (type.usesStashServer) shared.stashServer else shared.upnpServer
+        val key = shared.stashApiKey
         sourceRequest.load(url, server, requestId, trace) { entries ->
-            ratingServer = if (type == PlayerType.STASH_API) url else shared.stashServer
+            ratingSource = RatingSource(if (type == PlayerType.STASH_API) url else shared.stashServer, key, url, server)
             frameDrops = ""
             queue.load(entries)
             if (favouriteUri != null) queue.select(queue.entries.indexOfFirst { it.uri == favouriteUri })
@@ -401,6 +459,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         showWhenLoaded = false
         player.stop()
         player.clearMediaItems()
+        clearRating()
         queue.clear()
         frameDrops = ""
         settings.positionReleased = true
@@ -434,12 +493,14 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     fun loadQueue() {
         cancelErrorAction()
         if (queue.count == 0) {
+            clearRating()
             player.stop()
             player.clearMediaItems()
             window.visibility = View.GONE
             return
         }
         updatingQueueWindow = true
+        readRating()
         player.setMediaItems(queue.windowItems(), queue.index - queue.windowStart, 0L)
         updatingQueueWindow = false
         if (playWhenLoaded) player.prepare()
@@ -622,6 +683,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     fun release() {
         DiagnosticLog.write(this, "player=$id RELEASE begin")
         sourceRequest.cancel()
+        clearRating()
         player.stop()
         manager.removeView(window)
         player.release()

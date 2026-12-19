@@ -94,7 +94,68 @@ class PlayerRuntimeTest {
         server.stop(0)
     }
 
-    @Test fun recentSelectionsReplayFreshScenesAcrossPlayersOfOnlyTheSameType() = runBlocking {
+    @Test fun ratingsFollowThePlayingSceneAndOnlyWritesExpireTheQueueSource() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        var fetches = 0
+        var score = 60
+        server.createContext("/graphql") { exchange ->
+            val request = JSONObject(exchange.requestBody.bufferedReader().use { it.readText() })
+            val variables = request.getJSONObject("variables")
+            val data = if ("findScenes(" in request.getString("query")) {
+                fetches++
+                val clips = listOf(1, 2).joinToString { """{"id":"$it","title":null,"paths":{"stream":"/$it.mp4"},"files":[],"sceneStreams":[]}""" }
+                """{"findScenes":{"count":2,"scenes":[$clips]}}"""
+            } else {
+                if (variables.has("rating")) score = variables.getInt("rating")
+                val value = if (variables.getString("id") == "1") score else null
+                """{"scene":{"rating100":$value}}"""
+            }
+            val bytes = """{"data":$data}""".toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val settings = PlaybackSettings(context)
+        val runtime = PlayerRuntime(context, settings.addPlayer(PlayerType.STASH_API), settings, resources)
+        val url = "http://127.0.0.1:" + server.address.port + "/performers/7/scenes"
+        suspend fun rating(id: String): JSONObject {
+            val response = async(start = CoroutineStart.UNDISPATCHED) {
+                runtime.rateScene(runtime.sourceRequest.revision, id, null)
+            }
+            val loop = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+            val deadline = System.nanoTime() + 10_000_000_000L
+            while (!response.isCompleted && System.nanoTime() < deadline) {
+                loop.idle()
+                kotlinx.coroutines.delay(5)
+            }
+            assertTrue(response.isCompleted)
+            return response.await()
+        }
+        runtime.loadSource(url, "first")
+        assertEquals(60, rating("1").getInt("rating100"))
+        assertEquals("★★★", runtime.stars.text.toString())
+        runtime.loadSource(url, "again")
+        rating("1")
+        assertEquals(1, fetches)
+        val revision = runtime.sourceRequest.revision
+        for (stars in listOf(1, 5, 2, 0, 3)) {
+            runtime.rateScene(revision, "1", stars)
+            assertEquals("★".repeat(stars), runtime.stars.text.toString())
+            assertEquals(stars != 0, runtime.stars.visibility == View.VISIBLE)
+            assertEquals(revision, runtime.sourceRequest.revision)
+            assertEquals(2, runtime.queue.count)
+        }
+        runtime.next()
+        assertEquals(View.GONE, runtime.stars.visibility)
+        assertTrue(rating("2").isNull("rating100"))
+        assertEquals(View.GONE, runtime.stars.visibility)
+        runtime.loadSource(url, "refresh")
+        assertEquals(2, fetches)
+        runtime.release()
+        server.stop(0)
+    }
+
+    @Test fun uncachedRecentSelectionsReplayFreshScenesAcrossPlayersOfOnlyTheSameType() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val requests = java.util.concurrent.CopyOnWriteArrayList<JSONObject>()
         var definitions = 0
@@ -121,6 +182,7 @@ class PlayerRuntimeTest {
         server.start()
         val shared = PlaybackSettings(context)
         shared.stashServer = "http://127.0.0.1:${server.address.port}"
+        shared.playlistCacheHours = 0
         for (type in listOf(PlayerType.STASH_TAG, PlayerType.STASH_PERFORMER, PlayerType.STASH_SCENES)) {
             val firstId = shared.addPlayer(type)
             shared.player(firstId).sorting = PlaylistSort.NAME

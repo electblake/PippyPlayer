@@ -7,14 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-18
+
 ### Added
 
 - Added **Archive** to save a player and remove its tab. Restore it from **New player** with its name and settings intact.
 - Added **Loop Playlist** to each player's playback controls. It starts enabled. Turning it off stops playback and frees the grid position after the last video.
 - Added a dropped-frame report to the remote with playback time, playlist position, resolution and decoder details when available.
+- Added the current scene's rating to the lower corner of Stash videos. The stars update during playback and disappear for unrated scenes.
+- Added recent choices to empty performer and tag fields when focused or cleared.
 
 ### Changed
 
+- Replaced **Browse performers** with a search icon beside the name field.
+- Made a second tap on the highest filled star clear the rating. Tapping any other star sets that rating directly.
+- Changed the default playlist cache duration to six hours. Existing custom durations are preserved.
+- Cached Stash GraphQL playlists in memory and kept random playback shuffled on replay. Rating a scene expires only the current playlist for its next load.
 - Refreshed the video surface when switching playlist items or restarting a playlist.
 - Removed repeated labels, instructional text and decorative separators from the web remote.
 

@@ -31,7 +31,7 @@ One service-owned coordinator provides a shared playback looper, load control an
 
 ## Playlist cache
 
-Setting includes **Cache duration (hours)** (24 by default; 0 disables caching) and **Clear playlist cache**. Parsed M3U and DLNA playlists are cached in app-private storage across players and restarts. Concurrent requests for the same resolved playlist share a single fetch. Expiry is measured from the last completed fetch and uses the current duration setting. Changing the UPnP server selects a separate cache entry.
+Setting includes **Cache duration (hours)** (6 by default, 0 disables caching) and **Clear playlist cache**. Parsed M3U and DLNA playlists are cached in app-private storage across players and restarts. Stash GraphQL playlists stay in memory because their stream links can be session-specific. Saving or clearing a rating expires only the playlist that supplied the scene. The playing queue continues unchanged. Concurrent requests for the same resolved playlist share a single fetch. Expiry is measured from the last completed fetch and uses the current duration setting. Changing the UPnP server selects a separate cache entry.
 
 Clear playlist cache removes only cached playlist metadata. Saved sources, display names, player settings, and playing queues remain unchanged. The next playlist load fetches fresh data; an already-running fetch does not refill a cache cleared while it was downloading. Video bytes, direct streams, and live HLS manifests are not cached by this feature. Android may reclaim the app cache.
 
