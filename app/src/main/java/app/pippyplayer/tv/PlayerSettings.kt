@@ -27,6 +27,12 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     var edgeSoftness: Int
         get() = preferences.getInt("edgeSoftness", 0)
         set(value) { preferences.edit { putInt("edgeSoftness", value) } }
+    var cornerRadius: Int
+        get() = preferences.getInt("cornerRadius", 0)
+        set(value) { preferences.edit { putInt("cornerRadius", value) } }
+    var fadeFalloff: Int
+        get() = preferences.getInt("fadeFalloff", 50)
+        set(value) { preferences.edit { putInt("fadeFalloff", value) } }
     val offsetX: Int get() = preferences.getInt("offsetX", 0)
     val offsetY: Int get() = preferences.getInt("offsetY", 0)
     val cropTop: Int get() = preferences.getInt("cropTop", 0)

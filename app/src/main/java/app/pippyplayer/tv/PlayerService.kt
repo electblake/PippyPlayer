@@ -183,6 +183,7 @@ class PlayerService : Service() {
                                 },
                                 size = fields["size"]?.toInt(), zoom = fields["zoom"]?.toFloat(),
                                 volume = fields["volume"]?.toInt(),
+                                cornerRadius = fields["cornerRadius"]?.toInt(), fadeFalloff = fields["fadeFalloff"]?.toInt(),
                                 opacity = fields["opacity"]?.toInt(), edgeSoftness = fields["edgeSoftness"]?.toInt(),
                                 offsetX = fields["offsetX"]?.toInt(), offsetY = fields["offsetY"]?.toInt(),
                                 cropTop = fields["cropTop"]?.toInt(), cropRight = fields["cropRight"]?.toInt(),

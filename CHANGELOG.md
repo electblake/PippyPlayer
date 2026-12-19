@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-19
+
+### Added
+
+- Added **Corner radius** and **Fade falloff** to each player's **Display** controls. Combine rounded corners with soft edges for a spotlight effect.
+
+### Changed
+
+- Changed the remote to keep one top-level control group open at a time. Nested groups retain their state.
+- Widened slider handles and their touch targets across the remote.
+
+### Fixed
+
+- Prevented sliders from jumping when you grab a handle off-center. Tapping the track still jumps to the selected value.
+- Restored spacing above and below **Debug**.
+
 ## [0.38.0] - 2026-12-18
 
 ### Added

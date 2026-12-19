@@ -21,6 +21,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class PlayerServiceTest {
     private fun checkStashSearch(context: Context, get: (String) -> String) {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -154,7 +155,7 @@ class PlayerServiceTest {
             request("/players/$secondId/config", "POST", "volume=81")
             request("/players/$secondId/config", "POST", "offsetX=-14&offsetY=5")
             request("/players/$secondId/config", "POST", "offsetX=21")
-            request("/players/$secondId/config", "POST", "opacity=53")
+            request("/players/$secondId/config", "POST", "opacity=53&cornerRadius=75&fadeFalloff=10")
             request("/players/$secondId/config", "POST", "edgeSoftness=28")
             request("/players/$secondId/config", "POST", "cropTop=-10&cropRight=-15&cropBottom=-20&cropLeft=-25")
             request("/players/$secondId/config", "POST", "cropLeft=-30")
@@ -176,6 +177,10 @@ class PlayerServiceTest {
             assertEquals(secondName, second.getString("name"))
             assertEquals(100, first.getInt("opacity"))
             assertEquals(0, first.getInt("edgeSoftness"))
+            assertEquals(0, first.getInt("cornerRadius"))
+            assertEquals(50, first.getInt("fadeFalloff"))
+            assertEquals(75, second.getInt("cornerRadius"))
+            assertEquals(10, second.getInt("fadeFalloff"))
             assertEquals(53, second.getInt("opacity"))
             assertEquals(28, second.getInt("edgeSoftness"))
             assertEquals(60, first.getInt("size"))

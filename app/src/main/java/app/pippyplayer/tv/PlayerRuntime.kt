@@ -197,7 +197,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             visibility = View.GONE
         }
         window = PlayerWindow(this@PlayerRuntime).apply {
-            softness = settings.edgeSoftness
+            setShape(settings.edgeSoftness, settings.cornerRadius, settings.fadeFalloff)
             addView(videoSurface, FrameLayout.LayoutParams(-1, -1, Gravity.TOP or Gravity.LEFT))
             addView(stars, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END))
             addView(debugView, FrameLayout.LayoutParams(-1, -2))
@@ -351,6 +351,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("hasPrevious", queue.hasPrevious).put("hasNext", queue.hasNext)
             .put("positionReleased", settings.positionReleased)
             .put("position", position.name).put("playing", player.isPlaying)
+            .put("cornerRadius", settings.cornerRadius).put("fadeFalloff", settings.fadeFalloff)
             .put("opacity", settings.opacity).put("edgeSoftness", settings.edgeSoftness)
             .put("offsetX", settings.offsetX).put("offsetY", settings.offsetY)
             .put("cropTop", settings.cropTop).put("cropRight", settings.cropRight)
@@ -506,7 +507,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     // A translucent SurfaceView also blends its black backing layer over the video below.
-    private val needsTexture get() = settings.opacity < 100 || settings.edgeSoftness > 0
+    private val needsTexture get() = settings.opacity < 100 || settings.edgeSoftness > 0 || settings.cornerRadius > 0
 
     private fun createVideoView(): View =
         if (!needsTexture) SurfaceView(this).also { player.setVideoSurfaceView(it) }
@@ -533,18 +534,20 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             window.addView(videoSurface, 0, previous.layoutParams)
             window.removeView(previous)
         }
-        if (window.softness != settings.edgeSoftness) window.softness = settings.edgeSoftness
+        window.setShape(settings.edgeSoftness, settings.cornerRadius, settings.fadeFalloff)
         setGlobalHidden(globallyHidden)
     }
 
     fun configure(
         position: Position?, size: Int?, zoom: Float?, volume: Int?, offsetX: Int? = null, offsetY: Int? = null,
         cropTop: Int? = null, cropRight: Int? = null, cropBottom: Int? = null, cropLeft: Int? = null,
-        opacity: Int? = null, edgeSoftness: Int? = null,
+        opacity: Int? = null, edgeSoftness: Int? = null, cornerRadius: Int? = null, fadeFalloff: Int? = null,
     ) {
         if (opacity != null) settings.opacity = opacity
         if (edgeSoftness != null) settings.edgeSoftness = edgeSoftness
-        if (opacity != null || edgeSoftness != null) updateDisplay()
+        if (cornerRadius != null) settings.cornerRadius = cornerRadius
+        if (fadeFalloff != null) settings.fadeFalloff = fadeFalloff
+        if (opacity != null || edgeSoftness != null || cornerRadius != null || fadeFalloff != null) updateDisplay()
         DiagnosticLog.write(this, "player=$id CONFIG position=$position size=$size zoom=$zoom volume=$volume offset=$offsetX,$offsetY crop=$cropTop,$cropRight,$cropBottom,$cropLeft")
         if (volume != null) {
             this.volume = volume

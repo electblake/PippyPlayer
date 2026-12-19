@@ -77,8 +77,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .timeline>.row{margin-top:0}
 .range label{display:flex;justify-content:space-between}
 .range output{font-variant-numeric:tabular-nums;color:var(--primary)}
-.slider{margin:0 6px;--_thumb:44px;--_track:12px;color:color-mix(in srgb,var(--accent) 80%,var(--on-surface))}
+.slider{touch-action:pan-y;margin:0 6px;--_thumb:44px;--_track:12px;color:color-mix(in srgb,var(--accent) 80%,var(--on-surface))}
 .slider>input[type=range]{height:44px;touch-action:pan-y}
+.slider>input[type=range]::-webkit-slider-thumb{box-sizing:border-box;inline-size:36px;border-inline:12px solid transparent;background-clip:content-box;transform:none!important}
+.slider>input[type=range]::-moz-range-thumb{box-sizing:border-box;inline-size:36px;border-inline:12px solid transparent;background-clip:content-box;transform:none!important}
+@media(pointer:coarse){
+    .slider:has(>input:enabled)::after{content:"";position:absolute;inset:0;z-index:2;touch-action:pan-y}
+}
 .slider:has(:focus-visible){outline:2px solid var(--primary)}
 fieldset{border:0;padding:0;margin:0}[data-control="status"]{font-size:13px;overflow-wrap:anywhere;}
 .player-panel p:empty{display:none}
@@ -116,6 +121,8 @@ summary:focus-visible{outline:2px solid Highlight;outline-offset:2px}
 .control-group>summary{cursor:pointer;font-size:14px;font-weight:650}
 .control-group[open]>summary{margin-bottom:12px}
 .player-panel>.control-group+details{margin-top:12px}
+#developerTools{margin-block:12px}
+.control-group{scroll-margin-top:76px}
 .range:has(.reset-range){display:grid;grid-template-columns:minmax(0,1fr) 48px;column-gap:8px;align-items:center}
 .range:has(.reset-range) label{grid-column:1/-1}
 .playlist-actions{display:flex;gap:8px;margin-top:10px}
@@ -166,7 +173,7 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <section id="archive" hidden><h3>Archived players</h3><div id="archivedPlayers"></div></section>
 <form method="dialog"><button>Cancel</button></form></dialog>
 <p id="noPlayers" hidden>No players</p><pre id="controllerError" role="alert" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;color:CanvasText"></pre><div id="playerPanels"></div><template id="playerTemplate"><form id="controls"><div class="player-heading"><span class="player-kind"></span><button type="button" data-archive-player><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg></button><button type="button" data-delete-player><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button></div>
-<details class="card control-group" open><summary>Playback</summary>
+<details class="card control-group"><summary>Playback</summary>
 <div class="range timeline">
 <div class="slider"><input type="range" id="scrubber" aria-label="Playback position" min="0" step="1" value="0" disabled><span></span></div>
 <div class="row"><span id="elapsed"></span><span id="duration"></span></div>
@@ -195,21 +202,23 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <label>Skip ratings at or below<select id="skipStars"><option value="0">Off</option><option value="1">1 star</option><option value="2">2 stars</option><option value="3">3 stars</option><option value="4">4 stars</option><option value="5">5 stars</option></select></label>
 <p class="frame-drops"></p>
 </details>
-<details class="card control-group" open><summary data-selection-title>Source selection</summary><label data-source-label for="url">Video URL</label><input id="url" name="url" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+<details class="card control-group"><summary data-selection-title>Source selection</summary><label data-source-label for="url">Video URL</label><input id="url" name="url" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" required>
 <label for="playlistLimit">Limit</label><input type="number" id="playlistLimit" min="1" step="1" required inputmode="numeric">
 <details id="favouriteSources"><summary>Favourites <span id="favouriteCount">(0)</span></summary><button id="playFavourites" type="button" disabled>Play favourites</button><label for="favouriteSearch">Search favourites</label><input id="favouriteSearch" type="search" placeholder="Name or URL" autocomplete="off"><ul id="favouriteUrls" aria-label="Favourites"></ul><p id="favouriteEmpty" role="status"></p></details><button class="primary" type="submit">Play</button><p id="status" role="status"></p><pre id="requestError" role="alert" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;font:13px system-ui;color:CanvasText;user-select:text"></pre>
 <section><div class="playlist-actions"><button id="clearPlaylistCache" type="button">Clear playlist cache</button><button id="cancelSource" type="button" hidden>Cancel</button></div><p id="playlistCacheStatus" role="status" style="font-size:13px"></p></section></details>
 <details class="card control-group" id="recentSources"><summary>Recent URLs <span id="recentCount">(0)</span></summary><label for="historySearch">Search recent URLs</label><input id="historySearch" type="search" placeholder="Name or URL" autocomplete="off"><ul id="recentUrls" aria-label="Recent URLs"></ul><p id="historyEmpty" role="status"></p></details>
-<details class="card control-group" open><summary>Position</summary>
+<details class="card control-group"><summary>Position</summary>
 <fieldset aria-label="Position presets"><div class="grid" id="positions"></div></fieldset>
 <div class="range"><label for="offsetX">Horizontal screen offset <output id="offsetXValue">0%</output></label><div class="slider"><input type="range" id="offsetX" name="offsetX" min="-100" max="100" value="0"><span></span></div></div>
 <div class="range"><label for="offsetY">Vertical screen offset <output id="offsetYValue">0%</output></label><div class="slider"><input type="range" id="offsetY" name="offsetY" min="-100" max="100" value="0"><span></span></div></div></details>
-<details class="card control-group" open><summary>Sizing</summary>
+<details class="card control-group"><summary>Sizing</summary>
 <div class="range"><label for="size">Size <output id="sizeValue">30%</output></label><div class="slider"><input type="range" id="size" name="size" min="15" max="90" value="30"><span></span></div></div>
 <div class="range"><label for="zoom">Zoom <output id="zoomValue">1.0×</output></label><div class="slider"><input type="range" id="zoom" name="zoom" min="1" max="3" step="0.1" value="1"><span></span></div></div></details>
-<details class="card control-group" open><summary>Display</summary>
+<details class="card control-group"><summary>Display</summary>
 <div class="range"><label for="opacity">Opacity <output id="opacityValue">100%</output></label><div class="slider"><input type="range" id="opacity" name="opacity" min="0" max="100" value="100"><span></span></div></div>
-<div class="range"><label for="edgeSoftness">Edge softness <output id="edgeSoftnessValue">0%</output></label><div class="slider"><input type="range" id="edgeSoftness" name="edgeSoftness" min="0" max="100" value="0"><span></span></div></div></details>
+<div class="range"><label for="edgeSoftness">Edge softness <output id="edgeSoftnessValue">0%</output></label><div class="slider"><input type="range" id="edgeSoftness" name="edgeSoftness" min="0" max="100" value="0"><span></span></div></div>
+<div class="range"><label for="fadeFalloff">Fade falloff <output id="fadeFalloffValue">50%</output></label><div class="slider"><input type="range" id="fadeFalloff" name="fadeFalloff" min="0" max="100" value="50"><span></span></div></div>
+<div class="range"><label for="cornerRadius">Corner radius <output id="cornerRadiusValue">0%</output></label><div class="slider"><input type="range" id="cornerRadius" name="cornerRadius" min="0" max="100" value="0"><span></span></div></div></details>
 <details class="card control-group"><summary>Cropping</summary>
 <div class="range"><label for="cropTop">Top crop <output id="cropTopValue">0%</output></label><div class="slider"><input type="range" id="cropTop" name="cropTop" min="-50" max="0" value="0"><span></span></div></div>
 <div class="range"><label for="cropRight">Right crop <output id="cropRightValue">0%</output></label><div class="slider"><input type="range" id="cropRight" name="cropRight" min="-50" max="0" value="0"><span></span></div></div>
@@ -265,6 +274,10 @@ async function sharedRequest(path,options,error=document.querySelector('#control
 }
 async function readState(){return (await sharedRequest('/state')).json();}
 function selectPlayer(id,focus=false){
+    if(developerTools.name!=='controls-'+id){
+        developerTools.open=false;
+        developerTools.name='controls-'+id;
+    }
     activePlayerId=id;
     if(id===undefined)delete document.body.dataset.type;
     else document.body.dataset.type=controllers.get(id).panel.dataset.type;
@@ -742,7 +755,7 @@ panel.querySelector('[data-control="clearPlaylistCache"]').onclick=async()=>{
     await sharedRequest('/playlist-cache/clear',{method:'POST'});
     status.textContent='Playlist cache cleared.';
 };
-const displayFields=['opacity','edgeSoftness'];
+const displayFields=['opacity','edgeSoftness','fadeFalloff','cornerRadius'];
 const rangeFields = [...displayFields,'size','zoom','volume','offsetX','offsetY','cropTop','cropRight','cropBottom','cropLeft'];
 let position = 'BOTTOM_RIGHT';
 let confirmedPosition;
@@ -804,6 +817,7 @@ function syncUrlOrder(){
     if(collection)urlOrder.read(new URL(urlInput.value).searchParams);
 }
 function submitSource(url,name){
+    if(!form.querySelector(':scope > .control-group[open]'))form.querySelector('[data-selection-title]').parentElement.open=true;
     selectionName=name;
     urlInput.value=url;urlDirty=true;
     if(urlOrder)syncUrlOrder();
@@ -983,10 +997,51 @@ positions.forEach((value,i)=>{
     b.onclick=()=>setPosition(value);
     panel.querySelector('[data-control="positions"]').append(b);
 });
+// Native touch ranges jump to the finger even when it lands inside the thumb.
+let activeSlider=null;
+function enableSliderTouch(input){
+    const track=input.parentElement;
+    track.onpointerdown=event=>{
+        if(event.target!==track||!event.isPrimary||input.disabled||event.button!==0)return;
+        const {left,width}=track.getBoundingClientRect();
+        const min=Number(input.min),max=Number(input.max);
+        if(max===min)return;
+        const start=event.clientX-left;
+        const initial=input.valueAsNumber;
+        activeSlider=input;
+        const thumb=18+(width-36)*(initial-min)/(max-min);
+        const grabbed=Math.abs(start-thumb)<=18;
+        let moved=false;
+        track.setPointerCapture(event.pointerId);
+        if(input===scrubber)dragging=true;
+        function move(x){
+            const before=input.value;
+            if(!grabbed)input.valueAsNumber=min+(max-min)*(x-18)/(width-36);
+            else if(x<start)input.valueAsNumber=initial-(initial-min)*(start-x)/start;
+            else if(x>start)input.valueAsNumber=initial+(max-initial)*(x-start)/(width-start);
+            else input.valueAsNumber=initial;
+            if(input.value!==before)input.dispatchEvent(new Event('input',{bubbles:true}));
+        }
+        track.onpointermove=e=>{
+            if(e.pointerId!==event.pointerId)return;
+            if(!moved&&Math.abs(e.clientX-event.clientX)<Math.max(5,Math.abs(e.clientY-event.clientY)))return;
+            moved=true;
+            move(e.clientX-left);
+        };
+        track.onpointerup=track.onpointercancel=e=>{
+            if(e.pointerId!==event.pointerId)return;
+            if(e.type==='pointerup'&&(moved||!grabbed))move(e.clientX-left);
+            activeSlider=null;
+            if(input===scrubber)dragging=false;
+            if(input.valueAsNumber!==initial||moved)input.dispatchEvent(new Event('change',{bubbles:true}));
+            track.onpointermove=track.onpointerup=track.onpointercancel=null;
+        };
+    };
+}
 function updateTrack(input){
     const min=Number(input.min),max=Number(input.max);
     const remaining=max===min?100:100*(max-input.valueAsNumber)/(max-min);
-    input.parentElement.style.setProperty('--_end',remaining+'%');
+    input.parentElement.style.setProperty('--_end','calc('+remaining+'% + '+(18-0.36*remaining)+'px)');
 }
 function labels(){
     for(const id of rangeFields){
@@ -1073,6 +1128,7 @@ function timestamp(ms){
     const pad=n=>String(n).padStart(2,'0');
     return (hours?hours+':'+pad(minutes):minutes)+':'+pad(seconds%60);
 }
+panel.querySelectorAll('.slider>input').forEach(enableSliderTouch);
 let dragging=false;
 let seeking=false;
 function preview(){
@@ -1157,7 +1213,7 @@ if(!limitDirty&&document.activeElement!==limit)limit.value=s.playlistLimit;
 if(stash&&!pendingFields.has('skipStars'))skipStars.value=s.skipStars;
 for(const id of rangeFields){
     const input=panel.querySelector('[data-control="'+id+'"]');
-    if(!pendingFields.has(id)&&document.activeElement!==input)input.value=s[id];
+    if(!pendingFields.has(id)&&document.activeElement!==input&&input!==activeSlider)input.value=s[id];
 }
 if(!positionWrites)selectPosition(confirmedPosition);
 if(!urlDirty&&document.activeElement!==urlInput){urlInput.value=s.url;if(urlOrder)syncUrlOrder();}
@@ -1217,6 +1273,9 @@ const emptySelection=s.sourceRequestId&&!s.queueLength&&errorView.hidden;
 status.textContent=sourceBusy?loadingMessage:s.allSkipped?'All videos skipped by rating.':emptySelection&&s.type==='STASH_TAG'?'No scenes match this tag and the current filters.':
     emptySelection&&s.type==='STASH_PATH'?'No matching scenes in this folder.':
     s.playing?'Playing':s.loading&&errorView.hidden?s.loadingText:s.queueLength?s.playbackState:'';}
+const groups=panel.querySelectorAll(':scope > .control-group');
+for(const group of groups)group.name='controls-'+initial.id;
+groups[initial.queueLength&&!initial.sourceLoading?0:1].open=true;
 start();
     controllers.set(initial.id,{panel,tab,button,showStatus,pendingPosition:()=>positionWrites>0?position:null,reservedPositions:()=>[confirmedPosition,position].filter(Boolean),dispose:cancelLocalSource});
 }

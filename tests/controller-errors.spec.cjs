@@ -6,7 +6,7 @@ test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
-const player=id=>({type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,edgeSoftness:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,playlistLimit:750,skipStars:1,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
+const player=id=>({type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,playlistLimit:750,skipStars:1,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
 
 test('Path browses folders by remote, restores focus and replays recents without browsing',async({page})=>{
     const type='STASH_PATH',source='7?sortby=date&sortdir=desc',name='/Videos/A & B';
@@ -355,6 +355,7 @@ test('source error survives polling, layout changes, tab switches and reload unt
     const initialReads=reads;
     await expect.poll(()=>reads,{timeout:10000}).toBeGreaterThanOrEqual(initialReads+3);
     await expect(page.locator('#player-1-requestError')).toHaveText(failure);
+    await page.getByText('Playback',{exact:true}).filter({visible:true}).click();
     await page.locator('#player-1-volume').fill('27');
     await page.locator('#player-1-volume').dispatchEvent('change');
     await page.getByRole('tab',{name:'Player 2',exact:true}).click();
@@ -456,11 +457,13 @@ test('controls sync across remotes while URL drafts survive and config writes ch
     await expect(page.locator('#player-1-size')).toHaveValue('60');
     await expect(page.locator('#player-1-volume')).toHaveValue('80');
     await expect(page.locator('#player-1-url')).toHaveValue('https://draft.test/video');
+    await page.getByText('Playback',{exact:true}).filter({visible:true}).click();
     await page.locator('#player-1-volume').fill('17');
     await expect.poll(()=>configs.length).toBe(1);
     expect(configs).toEqual([['volume']]);
     expect(state.players[0].size).toBe(60);
     expect(state.players[1].volume).toBe(50);
+    await page.getByText('Source selection',{exact:true}).filter({visible:true}).click();
     await page.locator('#player-panel-1 .primary').click();
     await expect(page.locator('#player-1-status')).toHaveText('Playing');
     expect(configs.length).toBe(1);
@@ -509,9 +512,11 @@ test('position collapses per player and sends only the edited screen offset',asy
     const position=first.getByText('Position',{exact:true});
     const x=first.getByRole('slider',{name:/^Horizontal screen offset/,includeHidden:true});
     const y=first.getByRole('slider',{name:/^Vertical screen offset/,includeHidden:true});
+    await page.getByText('Position',{exact:true}).filter({visible:true}).click();
     await expect(first.getByRole('button',{name:'center',exact:false}).first()).toBeVisible();
     await position.click();
     await expect(x).toBeHidden();
+    await page.getByText('Sizing',{exact:true}).filter({visible:true}).click();
     await expect(first.getByRole('slider',{name:/^Size/})).toBeVisible();
     await page.getByRole('tab',{name:'Player 2',exact:true}).click();
     await expect(page.locator('#player-panel-2').getByRole('slider',{name:/^Horizontal screen offset/,includeHidden:true})).toHaveValue('0');
@@ -525,6 +530,7 @@ test('position collapses per player and sends only the edited screen offset',asy
     await expect(first.locator('#player-1-offsetXValue')).toHaveText('-24%');
     await expect(first.locator('#player-1-offsetYValue')).toHaveText('13%');
     await page.reload();
+    await page.getByText('Position',{exact:true}).filter({visible:true}).click();
     await expect(x).toHaveValue('-24');
     await expect(y).toHaveValue('13');
     await expect(first.getByRole('button',{name:'bottom right',exact:true})).toHaveAttribute('aria-pressed','true');
@@ -633,6 +639,7 @@ test('limit and cancel target only the pending playlist, including after reload'
     });
     await page.goto('http://pippy.test/session');
     const cancel=page.getByRole('button',{name:'Cancel',exact:true}),limit=page.getByLabel('Limit',{exact:true});
+    await page.getByText('Source selection',{exact:true}).filter({visible:true}).click();
     await expect(limit).toHaveValue('750');
     await expect(cancel).toBeHidden();
     await limit.fill('12');
@@ -713,6 +720,7 @@ test('stop aborts the local pending request without a stale error or a stuck loa
     await page.locator('#player-1-url').fill('https://slow.test/video');
     await page.locator('#player-panel-1 .primary').click();
     await expect(page.locator('#player-panel-1 [data-action=stop]')).toBeEnabled();
+    await page.getByText('Playback',{exact:true}).filter({visible:true}).click();
     await page.locator('#player-panel-1 [data-action=stop]').click();
     await expect(page.locator('#player-panel-1 .primary')).toBeEnabled();
     await expect(page.locator('#player-1-requestError')).toBeHidden();
@@ -824,8 +832,8 @@ test('recent URLs delete after the pencil, retain focus and stay deleted across 
 test.describe('mobile remote',()=>{
     test.use({isMobile:true,hasTouch:true});
 
-    test('sticky tabs, player actions, cache and eleven independent resets',async({page})=>{
-        const current={...player('1'),opacity:65,edgeSoftness:34,volume:71,size:60,zoom:2,offsetX:-27,offsetY:19,cropLeft:-8,cropRight:-9,cropTop:-10,cropBottom:-11};
+    test('sticky tabs, player actions, cache and thirteen independent resets',async({page})=>{
+        const current={...player('1'),opacity:65,edgeSoftness:34,fadeFalloff:20,cornerRadius:40,volume:71,size:60,zoom:2,offsetX:-27,offsetY:19,cropLeft:-8,cropRight:-9,cropTop:-10,cropBottom:-11};
         const writes=[];
         await page.route('http://pippy.test/**',route=>{
             const req=route.request(),url=new URL(req.url());
@@ -845,9 +853,10 @@ test.describe('mobile remote',()=>{
         await panel.getByRole('button',{name:'Clear playlist cache'}).tap();
         await expect(panel.getByText(/Playlist cache cleared/)).toBeVisible();
         await panel.getByText('Cropping',{exact:true}).tap();
-        await expect(panel.locator('.reset-range svg')).toHaveCount(11);
+        await expect(panel.locator('.reset-range svg')).toHaveCount(13);
         const expected=[];
-        for(const [field,label,value] of [['volume','volume',50],['offsetX','horizontal screen offset',0],['offsetY','vertical screen offset',0],['size','size',30],['zoom','zoom',1],['opacity','opacity',100],['edgeSoftness','edge softness',0],['cropTop','top crop',0],['cropRight','right crop',0],['cropBottom','bottom crop',0],['cropLeft','left crop',0]]){
+        for(const [field,label,value] of [['volume','volume',50],['offsetX','horizontal screen offset',0],['offsetY','vertical screen offset',0],['size','size',30],['zoom','zoom',1],['opacity','opacity',100],['edgeSoftness','edge softness',0],['fadeFalloff','fade falloff',50],['cornerRadius','corner radius',0],['cropTop','top crop',0],['cropRight','right crop',0],['cropBottom','bottom crop',0],['cropLeft','left crop',0]]){
+            await panel.locator('#player-1-'+field).evaluate(input=>input.closest('details').open=true);
             const reset=panel.getByRole('button',{name:'Reset '+label});
             await reset.tap();
             expected.push({[field]:String(value)});
@@ -859,6 +868,64 @@ test.describe('mobile remote',()=>{
         expect((await page.locator('.player-navigation').boundingBox()).y).toBe(0);
     });
 
+    test('top-level groups include Debug and leave nested favourites alone',async({page})=>{
+        await page.route('http://pippy.test/session',route=>route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')}));
+        await page.route('http://pippy.test/session/state',route=>route.fulfill({json:stateResponse({players:[player('1')],recentUrls:[],recentUrlNames:{}})}));
+        await page.goto('http://pippy.test/session');
+        const groups=page.locator('.player-panel > details, #developerTools');
+        const open=page.locator('.player-panel > details[open], #developerTools[open]');
+        const favourites=page.locator('#player-1-favouriteSources');
+        await favourites.locator('summary').click();
+        await expect(open).toHaveCount(1);
+        for(const group of await groups.all()){
+            if(!await group.evaluate(el=>el.open))await group.locator(':scope > summary').click();
+            await expect(open).toHaveCount(1);
+            await expect(group).toHaveAttribute('open','');
+            await expect(favourites).toHaveAttribute('open','');
+        }
+        const debug=page.locator('#developerTools');
+        for(const expanded of [true,false]){
+            if(!expanded)await debug.locator('summary').click();
+            const gaps=await groups.evaluateAll(items=>items.slice(1).map((item,i)=>item.getBoundingClientRect().top-items[i].getBoundingClientRect().bottom));
+            expect(new Set(gaps)).toEqual(new Set([12]));
+            await expect(debug).toHaveCSS('margin-bottom','12px');
+        }
+    });
+
+    test('touch grabs preserve values, reach endpoints, jump on track taps and scroll vertically',async({page})=>{
+        const current={...player('1'),queueLength:1};
+        await page.route('http://pippy.test/**',route=>{
+            const request=route.request(),pathName=new URL(request.url()).pathname;
+            if(pathName==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+            if(pathName==='/session/state')return route.fulfill({json:stateResponse({players:[current],recentUrls:[],recentUrlNames:{}})});
+            current.volume=Number(new URLSearchParams(request.postData()).get('volume'));
+            return route.fulfill({body:'OK'});
+        });
+        await page.goto('http://pippy.test/session');
+        const input=page.locator('#player-1-volume');
+        await expect(input).toBeVisible();
+        const {x,y,width,height}=await input.boundingBox();
+        const cdp=await page.context().newCDPSession(page);
+        const touch=(type,dx,dy=0)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:x+dx,y:y+height/2+dy}]});
+        for(const [value,side,target] of [[50,-12,0],[0,12,100],[100,-12,0]]){
+            const start=18+(width-36)*value/100+side;
+            await touch('touchStart',start);
+            await expect(input).toHaveValue(String(value));
+            await touch('touchMove',start+side/4);
+            await expect(input).toHaveValue(String(value));
+            await touch('touchMove',target?width:0);
+            await touch('touchEnd');
+            await expect.poll(()=>current.volume).toBe(target);
+        }
+        await page.touchscreen.tap(x+width/2,y+height/2);
+        await expect.poll(()=>current.volume).toBe(50);
+        await touch('touchStart',width/2);
+        for(let y=0;y<160;y+=15)await touch('touchMove',width/2,-y);
+        await touch('touchEnd');
+        await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(0);
+        expect(current.volume).toBe(50);
+    });
+
     test('touch targets fit the phone and slider fills follow player updates',async({page})=>{
         const current={...player('1'),offsetX:-50};
         await page.route('http://pippy.test/session',route=>route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')}));
@@ -866,6 +933,7 @@ test.describe('mobile remote',()=>{
         await page.goto('http://pippy.test/session');
         await expect(page.getByRole('tab')).toBeVisible();
         const targets=page.locator('[role=tab],.rename-player,#addPlayer,#scrollTop,#pauseAll,#hideAll,.playback button');
+        await page.getByText('Playback',{exact:true}).filter({visible:true}).click();
         for(const button of await targets.all()){
             const {x,width,height}=await button.boundingBox();
             expect(Math.min(width,height)).toBeGreaterThanOrEqual(44);
@@ -876,8 +944,9 @@ test.describe('mobile remote',()=>{
         const box=await add.boundingBox(),icon=await add.locator('svg').boundingBox();
         expect(icon.x+icon.width/2).toBeCloseTo(box.x+box.width/2);
         expect(icon.y+icon.height/2).toBeCloseTo(box.y+box.height/2);
+        await page.getByText('Position',{exact:true}).filter({visible:true}).click();
         const offset=page.locator('[data-control="offsetX"]');
-        const fillRatio=()=>offset.evaluate(input=>input.nextElementSibling.offsetWidth/input.offsetWidth);
+        const fillRatio=()=>offset.evaluate(input=>(input.nextElementSibling.offsetWidth+8-18)/(input.offsetWidth-36));
         await expect.poll(fillRatio).toBeCloseTo(0.25,1);
         current.offsetX=50;
         await expect.poll(fillRatio).toBeCloseTo(0.75,1);
@@ -912,6 +981,7 @@ test.describe('mobile remote',()=>{
         const viewport=()=>page.evaluate(()=>[visualViewport.scale,visualViewport.pageLeft,visualViewport.pageTop]);
         for(const [selector,command] of [['[data-position="TOP_LEFT"]','TOP_LEFT'],['[data-action="toggle-repeat"]','toggle-repeat']]){
             const button=page.locator(selector);
+            await button.evaluate(el=>el.closest('details').open=true);
             await button.scrollIntoViewIfNeeded();
             const before=await viewport();
             const {x,y,width,height}=await button.boundingBox();
@@ -947,6 +1017,7 @@ test('positions are reserved across players during writes and freed after moves 
     const first=page.locator('#player-panel-1'),second=page.locator('#player-panel-2');
     await expect(first.locator('[data-position="TOP_LEFT"]')).toBeDisabled();
     await expect(second.locator('[data-position="BOTTOM_RIGHT"]')).toBeDisabled();
+    await page.getByText('Position',{exact:true}).filter({visible:true}).click();
     await first.locator('[data-position="MIDDLE_CENTER"]').click();
     await expect.poll(()=>typeof release).toBe('function');
     await expect(first.locator('[data-position="TOP_RIGHT"]')).toBeDisabled();
@@ -1023,7 +1094,7 @@ test('diagnostic logs tail only while shown, preserve scroll, and copy on the HT
     await expect(tools.getByRole('button',{name:'Clear playlist cache'})).toHaveCount(0);
     await heading.click();
     await expect(tools.getByRole('switch')).toBeVisible();
-    await expect(page.locator('details:has(> [data-selection-title])').getByRole('button',{name:'Clear playlist cache'})).toBeVisible();
+    await expect(page.locator('details:has(> [data-selection-title]) [data-control="clearPlaylistCache"]')).toBeHidden();
     await expect(page.getByRole('button',{name:'Copy logs'})).toBeDisabled();
     await page.getByRole('button',{name:'Show logs'}).click();
     const viewer=page.getByRole('textbox',{name:'Diagnostic logs',exact:true});
@@ -1388,17 +1459,18 @@ for(const kind of ['Tag','Performer']){
         await expect(playback.locator('[data-action^="skip-"]')).toHaveCount(0);
         await expect(playback.locator('[data-jump]:disabled')).toHaveCount(6);
         await expect(playback.locator('[data-speed]')).toHaveText(['0.5×','1×','1.25×','1.5×','2×']);
+        await page.getByText('Playback',{exact:true}).filter({visible:true}).click();
         await expect(playback.getByLabel('Playback position')).toBeVisible();
         await expect(playback.getByRole('button',{name:'Previous video'})).toBeVisible();
         await expect(playback.getByRole('button',{name:'Next video'})).toBeVisible();
-        await playback.locator('summary').click();
+        await headers.nth(1).click();
         await expect(playback.getByLabel('Playback position')).toBeHidden();
         await expect(source.getByLabel(kind+' name',{exact:true})).toBeVisible();
         await playback.locator('summary').click();
-        await headers.nth(1).click();
+
         await expect(source.getByLabel(kind+' name',{exact:true})).toBeHidden();
         await expect(playback.getByLabel('Playback position')).toBeVisible();
-        await headers.nth(1).click();
+
         const volume=playback.locator('[data-control="volume"]');
         await expect(volume).toBeVisible();
         await headers.first().click();
@@ -1411,7 +1483,7 @@ for(const kind of ['Tag','Performer']){
         await expect(panel.getByRole('button',{name:'Long'})).toBeVisible();
         await filter.fill('sho');
         await panel.getByRole('button',{name:'Short',exact:true}).click();
-        await summary.click();
+        await headers.nth(1).click();
         await expect(summary).toHaveText('Saved scene filter');
         await expect(filter).toBeHidden();
         await expect(panel.getByLabel('Orientation')).toHaveValue('PORTRAIT');
@@ -1432,6 +1504,7 @@ for(const kind of ['Tag','Performer']){
         await expect.poll(()=>plays[2]).toBe(base+'&savedFilter=9');
         await panel.getByRole('button',{name:'Clear filter'}).click();
         await expect.poll(()=>plays[3]).toBe(base);
+        await headers.nth(1).click();
         await expect(panel.getByLabel(kind+' name',{exact:true})).toHaveValue('Example');
     });
 }
@@ -1455,6 +1528,7 @@ test('archiving the last player and restoring it once retains loop and layout se
         return route.fulfill({body:'OK'});
     });
     await page.goto('http://pippy.test/session');
+    await page.getByText('Playback',{exact:true}).filter({visible:true}).click();
     const loop=page.getByRole('switch',{name:'Loop Playlist'});
     await expect(loop).toBeChecked();
     const drops=page.locator('.frame-drops');
@@ -1472,6 +1546,7 @@ test('archiving the last player and restoring it once retains loop and layout se
     await page.getByRole('dialog').getByRole('button',{name:'Living room'}).click();
     await expect(page.getByRole('tab')).toHaveCount(1);
     await expect(page.getByRole('tab',{selected:true})).toHaveText('Living room');
+    await page.getByText('Playback',{exact:true}).filter({visible:true}).click();
     await expect(loop).not.toBeChecked();
     await expect(page.locator('#player-1-size')).toHaveValue('61');
     await page.getByRole('button',{name:'Add player'}).click();
@@ -1540,9 +1615,10 @@ test('primary results expire, clear without editing and stay dismissed after lat
     await expect(list).toHaveText('Seven');
     const playback=page.getByText('Playback',{exact:true});
     await playback.click();
-    await expect(page.getByLabel('Playback position')).toBeHidden();
+    await expect(page.getByLabel('Playback position')).toBeVisible();
     await expect(list).toBeEmpty();
     await expect(input).toHaveValue('Sev');
+    await page.getByText('Performer selection',{exact:true}).filter({visible:true}).click();
     await input.fill('late');
     await expect.poll(()=>waiting).toBe(true);
     await clear.focus();

@@ -28,9 +28,11 @@ The remote opens on **Player 1**. Select **+** and choose a blue **Default Playe
 
 Select **Archive** to stop a player and remove its tab while keeping its name, source and settings. To restore the tab, select **+** and choose the name under **Archived players**. Playback stays stopped until you start it. If the old grid position is occupied, the restored player takes a free position.
 
+Opening a top-level group closes the previous one, including **Debug**. Nested groups keep their state. On a touch screen, drag the handle to adjust a slider or tap the track to jump to a value.
+
 **Playback** includes volume. **Sizing** contains size and zoom.
 
-**Display** changes each player as you drag. **Opacity** ranges from invisible (0%) to opaque (100%, the default). Audio and remote controls stay active at 0%. **Edge softness** fades all four edges inward from the cropped window. At 0% the edges are sharp. At 100% the fade reaches halfway across the shorter side. Each slider has its own reset.
+**Display** changes each player as you drag. **Opacity** ranges from invisible (0%) to opaque (100%, the default). Audio and remote controls stay active at 0%. **Edge softness** fades all four edges inward from the cropped window. At 0% the edges are sharp. At 100% the fade reaches halfway across the shorter side. **Fade falloff** changes the transition within that width. The default of 50% gives a linear fade. **Corner radius** rounds the window up to half its shorter side. At 100%, a square becomes a circle. Combine it with soft edges for a spotlight. Each slider has its own reset.
 
 Tap the reset icon beside a slider to restore just that value (volume 50%, size 30%, zoom 1.0× or 0% for each screen offset and crop edge). Open **Recent URLs** or **Recent selections** to replay a previous choice. **Clear playlist cache** in the selection group clears the shared playlist cache for all players.
 
