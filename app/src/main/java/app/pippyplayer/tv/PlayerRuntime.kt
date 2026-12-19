@@ -324,6 +324,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("favourite", queue.count > 0 && shared.favourites.any { it.uri == queue.current.uri })
             .put("preparedItems", player.mediaItemCount)
             .put("sampleBytes", playbackResources.loadControl.allocatedBytes)
+            .put("speed", player.playbackParameters.speed)
             .put("queueIndex", queue.index)
             .put("sorting", queue.sorting.name)
             .put("sourceRequestId", sourceRequest.requestId).put("sourceRevision", sourceRequest.revision).put("sourceLoading", sourceRequest.loading)
@@ -407,6 +408,18 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
     fun next() { if (queue.hasNext) { player.seekToNextMediaItem(); resume() } }
     fun previous() { if (queue.hasPrevious) { player.seekToPreviousMediaItem(); resume() } }
+    fun setSpeed(speed: Float) = player.setPlaybackSpeed(speed)
+
+    fun jump(offset: Int) {
+        val target = queue.index + offset
+        if (target in 0 until queue.count) {
+            queue.select(target)
+            playWhenLoaded = true
+            showWhenLoaded = true
+            loadQueue()
+        }
+    }
+
     fun skip(offset: Long) = seek(player.currentPosition + offset)
     fun seek(positionMs: Long) {
         if (player.isCurrentMediaItemSeekable && player.duration != C.TIME_UNSET) {

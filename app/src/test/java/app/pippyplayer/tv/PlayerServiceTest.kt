@@ -164,6 +164,12 @@ class PlayerServiceTest {
             assertEquals(-20, second.getInt("cropBottom"))
             assertEquals(-30, second.getInt("cropLeft"))
             request("/players/1/play", "POST")
+            for (rate in listOf(0.5, 1.25, 1.5, 2.0, 1.0)) {
+                request("/players/1/speed", "POST", "speed=$rate")
+                val players = JSONObject(request("/state")).getJSONArray("players")
+                assertEquals(rate, players.getJSONObject(0).getDouble("speed"), 0.0)
+                assertEquals(1.0, players.getJSONObject(1).getDouble("speed"), 0.0)
+            }
             for (direction in listOf("backward", "forward")) {
                 for (suffix in listOf("", "-30", "-60")) {
                     request("/players/1/skip-$direction$suffix", "POST")

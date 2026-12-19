@@ -206,6 +206,16 @@ class PlayerService : Service() {
                         withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).previous() }
                         call.respondText("OK")
                     }
+                    post("/jump") {
+                        val offset = call.receiveParameters().getAll("offset")!!.single().toInt()
+                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).jump(offset) }
+                        call.respondText("OK")
+                    }
+                    post("/speed") {
+                        val speed = call.receiveParameters().getAll("speed")!!.single().toFloat()
+                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).setSpeed(speed) }
+                        call.respondText("OK")
+                    }
                     post("/play") {
                         withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).resume() }
                         call.respondText("OK")

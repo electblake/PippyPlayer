@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-18
+
+### Added
+
+- Added independent playback speeds for each player. Choose 0.5×, 1×, 1.25×, 1.5× or 2×.
+- Added buttons below **Previous** and **Next** to jump 5, 10 or 50 playlist items in either direction.
+- Added a scroll-to-top button beside **Add player** that keeps the current tab selected.
+
+### Changed
+
+- Made name and search fields select existing text on focus so typing replaces it.
+- Moved tag search beside the name field. The performer and tag search buttons now dismiss visible results without clearing the text.
+
+### Removed
+
+- Removed the six timed skip buttons. Drag the playback slider to seek within a video.
+
+### Fixed
+
+- Kept the active field visible when selecting or editing text and when the keyboard reduces the available space.
+- Centred the plus icon in **Add player**.
+
 ## [0.33.1] - 2026-12-18
 
 ### Fixed

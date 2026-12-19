@@ -270,6 +270,24 @@ class PlayerRuntimeTest {
         second.release()
     }
 
+    @Test fun jumpsStartTheDestinationAndKeepThePreparedWindowBounded() {
+        val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
+        runtime.queue.load(List(101) { PlaylistEntry("http://127.0.0.1:1/$it.mp4", "$it") })
+        runtime.loadQueue()
+        runtime.pause()
+        for ((offset, target) in listOf(50 to 50, -10 to 40, 5 to 45, -5 to 40, 10 to 50, -50 to 0)) {
+            runtime.jump(offset)
+            assertEquals(target, runtime.queue.index)
+            assertEquals(target.toString(), runtime.player.currentMediaItem!!.mediaId)
+            assertTrue(runtime.player.playWhenReady)
+            assertEquals(0L, runtime.player.currentPosition)
+            assertTrue(runtime.player.mediaItemCount <= 3)
+        }
+        runtime.jump(-5)
+        assertEquals(0, runtime.queue.index)
+        runtime.release()
+    }
+
     @Test fun navigationAndUnchangedSortingRetainNeighbourMediaSources() {
         val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
         runtime.queue.load(List(5) { PlaylistEntry("http://127.0.0.1:1/$it.mp4", "$it") })

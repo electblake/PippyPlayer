@@ -6,7 +6,7 @@ test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
-const player=id=>({type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
+const player=id=>({type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
 
 for(const type of ['STASH_TAG','STASH_PERFORMER','STASH_SCENES']){
     test(type+' searches, replays and removes recent selections across tabs',async({page})=>{
@@ -79,7 +79,7 @@ test('Tag selection shows loading and an empty result next to the picker',async(
     await page.goto('http://pippy.test/session');
     const status=page.locator('[data-control="status"]');
     await expect(status).toBeEmpty();
-    await page.getByText('Browse tags').click();
+    await page.getByRole('button',{name:'Search tags'}).click();
     await page.getByRole('button',{name:'Sample'}).click();
     await expect(status).toHaveText('Loading scenes…');
     finish();
@@ -112,16 +112,17 @@ for(const kind of ['Performer','Tag']){
         expect(queries).toEqual([]);
         for(const term of ['Alpha','Beta']){
             await input.fill(term);
-            if(kind==='Performer'){
-                await expect(page.getByText('Browse performers')).toHaveCount(0);
-                const icon=page.getByRole('button',{name:'Search performers'});
-                const a=await input.boundingBox(),b=await icon.boundingBox();
-                expect(b.x).toBeGreaterThanOrEqual(a.x+a.width);
-                expect(Math.abs(a.y-b.y)).toBeLessThan(8);
-                await icon.click();
-            }
+            const icon=page.getByRole('button',{name:'Search '+kind.toLowerCase()+'s'});
+            const a=await input.boundingBox(),b=await icon.boundingBox();
+            expect(b.x).toBeGreaterThanOrEqual(a.x+a.width);
+            expect(Math.abs(a.y-b.y)).toBeLessThan(8);
+            await icon.click();
             await expect(choices).toHaveText([term+' result']);
             expect(queries.at(-1)).toBe(term);
+            await page.getByRole('button',{name:'Dismiss results'}).click();
+            await expect(input).toHaveValue(term);
+            await expect(choices).toHaveCount(0);
+            await expect(page.getByRole('button',{name:'Search '+kind.toLowerCase()+'s'})).toBeVisible();
         }
         await input.clear();
         await expect(choices).toHaveText(['Seven','Eight']);
@@ -482,6 +483,8 @@ test('renaming a tab updates its labels across remotes and preserves the player 
     const pencil=page.getByRole('button',{name:'Rename Player 2',exact:true});
     await expect(page.locator('#addPlayer')).toBeFocused();
     await page.keyboard.press('Tab');
+    await expect(page.locator('#scrollTop')).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(pencil).toBeFocused();
     page.once('dialog',dialog=>dialog.dismiss());
     await page.keyboard.press('Enter');
@@ -723,13 +726,17 @@ test.describe('mobile remote',()=>{
         await page.route('http://pippy.test/session/state',route=>route.fulfill({json:stateResponse({players:[current],recentUrls:[],recentUrlNames:{},debugEnabled:false})}));
         await page.goto('http://pippy.test/session');
         await expect(page.getByRole('tab')).toBeVisible();
-        const targets=page.locator('[role=tab],.rename-player,#addPlayer,.playback button');
+        const targets=page.locator('[role=tab],.rename-player,#addPlayer,#scrollTop,.playback button');
         for(const button of await targets.all()){
             const {x,width,height}=await button.boundingBox();
             expect(Math.min(width,height)).toBeGreaterThanOrEqual(44);
             expect(x).toBeGreaterThanOrEqual(0);
             expect(x+width).toBeLessThanOrEqual(390);
         }
+        const add=page.locator('#addPlayer');
+        const box=await add.boundingBox(),icon=await add.locator('svg').boundingBox();
+        expect(icon.x+icon.width/2).toBeCloseTo(box.x+box.width/2);
+        expect(icon.y+icon.height/2).toBeCloseTo(box.y+box.height/2);
         const offset=page.locator('[data-control="offsetX"]');
         const fillRatio=()=>offset.evaluate(input=>input.nextElementSibling.offsetWidth/input.offsetWidth);
         await expect.poll(fillRatio).toBeCloseTo(0.25,1);
@@ -764,7 +771,7 @@ test.describe('mobile remote',()=>{
             await expect(page.locator('[data-control="'+name+'"]')).toHaveCSS('touch-action','pan-y');
         }
         const viewport=()=>page.evaluate(()=>[visualViewport.scale,visualViewport.pageLeft,visualViewport.pageTop]);
-        for(const [selector,command] of [['[data-position="TOP_LEFT"]','TOP_LEFT'],['[data-action="skip-forward"]','skip-forward']]){
+        for(const [selector,command] of [['[data-position="TOP_LEFT"]','TOP_LEFT'],['[data-action="toggle-repeat"]','toggle-repeat']]){
             const button=page.locator(selector);
             await button.scrollIntoViewIfNeeded();
             const before=await viewport();
@@ -978,8 +985,8 @@ test('favourites are shared, searchable, playable and removable across players',
     await expect(page.locator('#player-1-favouriteCount')).toHaveText('(0)');
     await expect(page.locator('#player-panel-1 [data-action="favourite"]')).toBeEnabled();
 });
-test('remote skips and scrubs without polling interrupting a drag',async({page})=>{
-    const current={...player('1'),seekable:true,elapsed:60000,duration:3600000,queueLength:1};
+test('remote jumps and scrubs without polling interrupting a drag',async({page})=>{
+    const current={...player('1'),seekable:true,elapsed:60000,duration:3600000,queueLength:101,queueIndex:50};
     const actions=[];
     let reads=0;
     await page.route('http://pippy.test/**',async route=>{
@@ -989,15 +996,18 @@ test('remote skips and scrubs without polling interrupting a drag',async({page})
             reads++;
             return route.fulfill({json:stateResponse({players:[current],recentUrls:[],recentUrlNames:{},debugEnabled:false})});
         }
-        actions.push(url.pathname);
-        if(url.pathname.endsWith('/seek'))current.elapsed=Number(new URLSearchParams(request.postData()).get('positionMs'));
+        if(url.pathname.endsWith('/jump'))actions.push(Number(new URLSearchParams(request.postData()).get('offset')));
+        if(url.pathname.endsWith('/seek')){
+            current.elapsed=Number(new URLSearchParams(request.postData()).get('positionMs'));
+            actions.push(current.elapsed);
+        }
         return route.fulfill({body:'OK'});
     });
     await page.goto('http://pippy.test/session');
-    const buttons=page.locator('.playback button');
-    await expect(buttons).toHaveCount(12);
-    for(let i=6;i<12;i++)await buttons.nth(i).click();
-    expect(actions).toEqual(['backward-60','backward-30','backward','forward','forward-30','forward-60'].map(s=>'/session/players/1/skip-'+s));
+    const jumps=page.locator('[data-jump]');
+    await expect(jumps).toHaveText(['−50','−10','−5','+5','+10','+50']);
+    for(const jump of await jumps.all())await jump.click();
+    await expect.poll(()=>actions.slice()).toEqual([-50,-10,-5,5,10,50]);
     const slider=page.getByRole('slider',{name:'Playback position'});
     await expect(slider).toHaveAttribute('aria-valuetext','1:00 of 1:00:00');
     await slider.click();
@@ -1015,7 +1025,9 @@ test('remote skips and scrubs without polling interrupting a drag',async({page})
     await expect.poll(()=>current.elapsed).toBe(target);
     current.seekable=false;
     await expect(slider).toBeDisabled();
-    await expect(buttons.last()).toBeDisabled();
+    await expect(jumps.last()).toBeEnabled();
+    current.queueIndex=100;
+    await expect(jumps.last()).toBeDisabled();
 });
 
 test('adding players selects their source, color and shared history by type',async({page})=>{
@@ -1107,13 +1119,14 @@ for(const [type,collection] of [['STASH_TAG','tags'],['STASH_SCENES','saved scen
             return route.fulfill({body:'OK'});
         });
         await page.goto('http://pippy.test/session');
-        const browse=page.getByRole('button',{name:'Browse '+collection});
+        const browse=page.getByRole('button',{name:(scenes?'Browse ':'Search ')+collection});
         await browse.click();
         await expect(page.locator('.suggestions').first()).toHaveText('Loading '+collection+'…');
         release();
         if(!scenes)await page.getByRole('button',{name:'Load more'}).click();
         await page.getByRole('button',{name:'Second choice'}).click();
         await expect.poll(()=>plays.slice()).toEqual([[scenes?'42':'42?sortby=date&sortdir=desc','Second choice']]);
+        if(!scenes)await page.getByLabel('Tag name',{exact:true}).clear();
         await browse.click();
         await expect(page.locator('.suggestions').first()).toHaveText('No '+collection+' found.');
     });
@@ -1181,7 +1194,9 @@ for(const kind of ['Tag','Performer']){
         )).resolves.toEqual([kind+' name','Sort scenes by','Direction','Orientation']);
         const playback=groups.first();
         await expect(playback.locator('summary')).toHaveText('Playback');
-        await expect(playback.locator('[data-action^="skip-"]')).toHaveCount(6);
+        await expect(playback.locator('[data-action^="skip-"]')).toHaveCount(0);
+        await expect(playback.locator('[data-jump]:disabled')).toHaveCount(6);
+        await expect(playback.locator('[data-speed]')).toHaveText(['0.5×','1×','1.25×','1.5×','2×']);
         await expect(playback.getByLabel('Playback position')).toBeVisible();
         await expect(playback.getByRole('button',{name:'Previous video'})).toBeVisible();
         await expect(playback.getByRole('button',{name:'Next video'})).toBeVisible();
@@ -1270,4 +1285,39 @@ test('archiving the last player and restoring it once retains loop and layout se
     await expect(page.locator('#player-1-size')).toHaveValue('61');
     await page.getByRole('button',{name:'Add player'}).click();
     await expect(page.locator('#archivedPlayers button')).toHaveCount(0);
+});
+
+test('name selection and results keep the field visible',async({page})=>{
+    const type='STASH_TAG';
+    const state={players:[{...player('1'),type}],histories:{[type]:{recentUrls:[],recentUrlNames:{}}}};
+    await page.route('http://pippy.test/**',route=>{
+        const url=new URL(route.request().url());
+        if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
+        return route.fulfill({json:Array.from({length:20},(_,i)=>({id:String(i),name:'Tag '+i}))});
+    });
+    await page.goto('http://pippy.test/session');
+    const field=page.getByLabel('Tag name',{exact:true});
+    await field.evaluate(el=>{el.value='Sample';el.scrollIntoView({block:'center'});});
+    const scroll=()=>page.evaluate(()=>window.scrollY);
+    const start=await scroll();
+    await field.click();
+    expect(await scroll()).toBe(start);
+    const selection=()=>field.evaluate(el=>[el.selectionStart,el.selectionEnd]);
+    await expect.poll(selection,{timeout:1000}).toEqual([0,6]);
+    await page.keyboard.type('Other');
+    await expect(field).toHaveValue('Other');
+    await expect(page.locator('.suggestions button')).toHaveCount(20);
+    expect(await scroll()).toBe(start);
+    await field.press('Shift+ArrowLeft');
+    expect(await selection()).toEqual([4,5]);
+    await field.press('Tab');
+    await field.focus();
+    expect(await selection()).toEqual([0,5]);
+    expect(await scroll()).toBe(start);
+    await page.setViewportSize({width:390,height:320});
+    await expect(field).toBeInViewport({ratio:1});
+    await page.getByRole('button',{name:'Scroll to top'}).click();
+    await expect.poll(scroll).toBe(0);
+    await expect(page.getByRole('tab',{selected:true})).toHaveText('Player 1');
 });
