@@ -283,8 +283,8 @@ class PlayerRuntimeTest {
         runtime.configure(null, null, 1.4f, null, cropLeft = -8)
         val oldSurface = runtime.videoSurface
         runtime.next()
-        assertNotSame(oldSurface, runtime.videoSurface)
-        assertNull(oldSurface.parent)
+        assertSame(oldSurface, runtime.videoSurface)
+        assertSame(runtime.window, oldSurface.parent)
         assertSame(runtime.videoSurface, runtime.window.getChildAt(0))
         assertEquals(1.4f, runtime.videoSurface.scaleX)
         assertTrue((runtime.videoSurface.layoutParams as FrameLayout.LayoutParams).leftMargin < 0)

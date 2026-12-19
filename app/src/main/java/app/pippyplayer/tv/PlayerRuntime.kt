@@ -238,10 +238,6 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
                 previousProgress = null
                 previousProgressPosition = null
                 if (mediaItem != null && !updatingQueueWindow) {
-                    if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
-                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
-                        replaceVideoSurface()
-                    }
                     queue.selectId(mediaItem.mediaId)
                     if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) readRating()
                     syncQueueWindow()
@@ -425,22 +421,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             window.visibility = View.GONE
         } else resume()
     }
-    // Give the new item its own output buffers without recreating the player or its queue.
-    private fun replaceVideoSurface() {
-        val previous = videoSurface
-        videoSurface = SurfaceView(this).apply {
-            scaleX = zoom
-            scaleY = zoom
-        }
-        window.addView(videoSurface, 0, previous.layoutParams)
-        player.setVideoSurfaceView(videoSurface)
-        window.removeView(previous)
-    }
 
     internal fun finishPlaylist() {
         if (settings.loopPlaylist) {
             queue.select(0)
-            replaceVideoSurface()
             loadQueue()
         } else {
             stop()
