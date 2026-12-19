@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-19
+
+### Added
+
+- Added **Flip and Rotate** to every player. Mirror video horizontally or vertically and rotate it from −360° to 360° during playback. Each player keeps its settings across videos and restarts.
+
 ## [0.40.0] - 2026-12-19
 
 ### Added

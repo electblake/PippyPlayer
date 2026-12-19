@@ -369,6 +369,8 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("positionReleased", settings.positionReleased)
             .put("position", position.name).put("playing", player.isPlaying)
             .put("cornerRadius", settings.cornerRadius).put("fadeFalloff", settings.fadeFalloff)
+            .put("flipHorizontal", settings.flipHorizontal).put("flipVertical", settings.flipVertical)
+            .put("rotation", settings.rotation)
             .put("opacity", settings.opacity).put("edgeSoftness", settings.edgeSoftness)
             .put("offsetX", settings.offsetX).put("offsetY", settings.offsetY)
             .put("cropTop", settings.cropTop).put("cropRight", settings.cropRight)
@@ -534,19 +536,29 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     // A translucent SurfaceView also blends its black backing layer over the video below.
-    private val needsTexture get() = settings.opacity < 100 || settings.edgeSoftness > 0 || settings.cornerRadius > 0
+    private val needsTexture get() = settings.flipHorizontal || settings.flipVertical || settings.rotation % 360 != 0 ||
+        settings.opacity < 100 || settings.edgeSoftness > 0 || settings.cornerRadius > 0
 
     private fun createVideoView(): View =
         if (!needsTexture) SurfaceView(this).also { player.setVideoSurfaceView(it) }
         else TextureView(this).also { texture ->
-            texture.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateZoom(texture) }
+            texture.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateTransform(texture) }
             player.setVideoTextureView(texture)
         }
 
-    private fun updateZoom(view: View) {
+    private fun updateTransform(view: View) {
         if (view is TextureView) {
-            // Scale the sampled image inside the texture, keeping the window clip fixed.
-            view.setTransform(Matrix().apply { setScale(zoom, zoom, view.width / 2f, view.height / 2f) })
+            // Zoom the source first, then transform around the visible window after asymmetric cropping.
+            val params = view.layoutParams as FrameLayout.LayoutParams
+            val x = layout.width / 2f - params.leftMargin
+            val y = layout.height / 2f - params.topMargin
+            val angle = settings.rotation % 360
+            view.isOpaque = angle % 180 == 0
+            view.setTransform(Matrix().apply {
+                setScale(zoom, zoom, view.width / 2f, view.height / 2f)
+                postScale(if (settings.flipHorizontal) -1f else 1f, if (settings.flipVertical) -1f else 1f, x, y)
+                postRotate(angle.toFloat(), x, y)
+            })
         } else {
             view.scaleX = zoom
             view.scaleY = zoom
@@ -557,10 +569,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         if ((videoSurface is TextureView) != needsTexture) {
             val previous = videoSurface
             videoSurface = createVideoView()
-            updateZoom(videoSurface)
             window.addView(videoSurface, 0, previous.layoutParams)
             window.removeView(previous)
         }
+        updateTransform(videoSurface)
         window.setShape(settings.edgeSoftness, settings.cornerRadius, settings.fadeFalloff)
         setGlobalHidden(globallyHidden)
     }
@@ -568,13 +580,18 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     fun configure(
         position: Position?, size: Int?, zoom: Float?, volume: Int?, offsetX: Int? = null, offsetY: Int? = null,
         cropTop: Int? = null, cropRight: Int? = null, cropBottom: Int? = null, cropLeft: Int? = null,
+        flipHorizontal: Boolean? = null, flipVertical: Boolean? = null, rotation: Int? = null,
         opacity: Int? = null, edgeSoftness: Int? = null, cornerRadius: Int? = null, fadeFalloff: Int? = null,
     ) {
         if (opacity != null) settings.opacity = opacity
         if (edgeSoftness != null) settings.edgeSoftness = edgeSoftness
         if (cornerRadius != null) settings.cornerRadius = cornerRadius
         if (fadeFalloff != null) settings.fadeFalloff = fadeFalloff
-        if (opacity != null || edgeSoftness != null || cornerRadius != null || fadeFalloff != null) updateDisplay()
+        if (flipHorizontal != null) settings.flipHorizontal = flipHorizontal
+        if (flipVertical != null) settings.flipVertical = flipVertical
+        if (rotation != null) settings.rotation = rotation
+        if (opacity != null || edgeSoftness != null || cornerRadius != null || fadeFalloff != null ||
+            flipHorizontal != null || flipVertical != null || rotation != null) updateDisplay()
         DiagnosticLog.write(this, "player=$id CONFIG position=$position size=$size zoom=$zoom volume=$volume offset=$offsetX,$offsetY crop=$cropTop,$cropRight,$cropBottom,$cropLeft")
         if (volume != null) {
             this.volume = volume
@@ -721,7 +738,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             videoLayout.topMargin = -crop.top
             videoSurface.layoutParams = videoLayout
         }
-        updateZoom(videoSurface)
+        updateTransform(videoSurface)
         return windowChanged
     }
     fun updateWindow() {

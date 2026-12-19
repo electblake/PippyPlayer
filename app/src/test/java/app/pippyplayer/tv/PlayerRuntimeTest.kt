@@ -599,6 +599,29 @@ class PlayerRuntimeTest {
         runtime.release()
     }
 
+    @Test fun flipsAndRotationUseTheCroppedCenterAndResetToDirectPlayback() {
+        val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
+        runtime.configure(null, null, null, null, cropLeft = -20, flipHorizontal = true)
+        val texture = runtime.videoSurface as android.view.TextureView
+        val x = runtime.layout.width / 2f - (texture.layoutParams as FrameLayout.LayoutParams).leftMargin
+        val y = runtime.layout.height / 2f
+        fun checkPoint(dx: Float, dy: Float) {
+            val point = floatArrayOf(x + 4f, y + 2f)
+            texture.getTransform(null).mapPoints(point)
+            assertEquals(x + dx, point[0], 0.01f)
+            assertEquals(y + dy, point[1], 0.01f)
+        }
+        checkPoint(-4f, 2f)
+        runtime.configure(null, null, null, null, flipVertical = true, rotation = 90)
+        assertSame(texture, runtime.videoSurface)
+        checkPoint(2f, -4f)
+        runtime.configure(null, null, null, null, flipHorizontal = false, rotation = -90)
+        checkPoint(-2f, -4f)
+        runtime.configure(null, null, null, null, flipVertical = false, rotation = 360)
+        assertTrue(runtime.videoSurface is android.view.SurfaceView)
+        runtime.release()
+    }
+
     @Test fun displaySettingsSurviveHideCropResizeAndRecreation() {
         val shared = PlaybackSettings(context)
         val runtime = PlayerRuntime(context, "1", shared, resources)

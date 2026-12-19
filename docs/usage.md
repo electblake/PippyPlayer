@@ -34,6 +34,8 @@ Opening a top-level group closes the previous one, including **Debug**. Nested g
 
 **Display** changes each player as you drag. **Opacity** ranges from invisible (0%) to opaque (100%, the default). Audio and remote controls stay active at 0%. **Edge softness** fades all four edges inward from the cropped window. At 0% the edges are sharp. At 100% the fade reaches halfway across the shorter side. **Fade falloff** changes the transition within that width. The default of 50% gives a linear fade. **Corner radius** rounds the window up to half its shorter side. At 100%, a square becomes a circle. Combine it with soft edges for a spotlight. Each slider has its own reset.
 
+**Flip and Rotate** mirrors the video horizontally or vertically, then rotates it around the center of the player from −360° to 360°. The window stays fixed, so the edges of a rotated picture may be clipped. Each player keeps its own settings across videos and restarts. Reset **Rotation** to return to 0° without changing either flip.
+
 Tap the reset icon beside a slider to restore just that value (volume 50%, size 30%, zoom 1.0× or 0% for each screen offset and crop edge). Open **Recent URLs** or **Recent selections** to replay a previous choice. **Clear playlist cache** in **Playlist** clears the shared playlist cache for all players.
 
 Stopping a player releases its grid position. Pausing keeps the position reserved. Choose a preset to reserve a position again. When you start a new source, the player uses its previous position if free or an available position if another player has taken it.

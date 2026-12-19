@@ -27,6 +27,18 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     var opacity: Int
         get() = preferences.getInt("opacity", 100)
         set(value) { preferences.edit { putInt("opacity", value) } }
+    var flipHorizontal: Boolean
+        get() = preferences.getBoolean("flipHorizontal", false)
+        set(value) { preferences.edit { putBoolean("flipHorizontal", value) } }
+
+    var flipVertical: Boolean
+        get() = preferences.getBoolean("flipVertical", false)
+        set(value) { preferences.edit { putBoolean("flipVertical", value) } }
+
+    var rotation: Int
+        get() = preferences.getInt("rotation", 0)
+        set(value) { preferences.edit { putInt("rotation", value) } }
+
     var edgeSoftness: Int
         get() = preferences.getInt("edgeSoftness", 0)
         set(value) { preferences.edit { putInt("edgeSoftness", value) } }
