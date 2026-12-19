@@ -15,6 +15,34 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class StashApiVideoProviderTest {
+    @Test fun folderQueuesDescendantsAndKeepsSortOrientationAndLimit() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val pages = java.util.concurrent.CopyOnWriteArrayList<JSONObject>()
+        server.createContext("/graphql") { exchange ->
+            val variables = JSONObject(exchange.requestBody.bufferedReader().readText()).getJSONObject("variables")
+            pages.add(variables)
+            val index = variables.getJSONObject("filter").getInt("page")
+            val bytes = """{"data":{"findScenes":{"count":3,"scenes":[{"id":"$index","sceneStreams":[],"paths":{"stream":"/$index"},"files":[]}]}}}""".toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val provider = PlaylistCache(RuntimeEnvironment.getApplication(), PlayerType.STASH_PATH, limit = 2)
+        val items = provider.load("42?sortby=title&sortdir=asc&orientation=LANDSCAPE", "http://127.0.0.1:${server.address.port}", 0)
+        server.stop(0)
+        assertEquals(listOf("1", "2"), items.map { it.sceneId })
+        assertEquals(2, pages.size)
+        for (page in pages) {
+            assertEquals("title", page.getJSONObject("filter").getString("sort"))
+            val criteria = page.getJSONObject("criteria")
+            assertEquals("LANDSCAPE", criteria.getJSONObject("orientation").getJSONArray("value").getString(0))
+            val parent = criteria.getJSONObject("files_filter").getJSONObject("parent_folder")
+            assertEquals("42", parent.getJSONArray("value").getString(0))
+            assertEquals("INCLUDES", parent.getString("modifier"))
+            assertEquals(-1, parent.getInt("depth"))
+        }
+    }
+
     @Test fun performerWithSavedFilter() = combinedScenes(PlayerType.STASH_PERFORMER, "performers")
 
     @Test fun tagWithSavedFilter() = combinedScenes(PlayerType.STASH_TAG, "tags")

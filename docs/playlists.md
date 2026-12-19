@@ -32,6 +32,12 @@ On the TV, open **Setting → Stash API**. Enter the server URL including the sc
 
 In the remote, select **+ → Stash Scenes Player**. Type part of a saved scene filter name and select a suggestion to play it. The TV reads the selected filter when fetching the playlist. Leave **Sort scenes by** on **Use filter default** to follow the saved order, or choose another order for playback without editing the saved filter.
 
+## Stash Path Player
+
+Set the Stash server URL and optional API key in **Setting → Stash API**. Choose **+ → Stash Path Player** and open **Browse folders** or type part of a path. Use Up and Down to move, Enter to open a folder and Left to go back. Choose **Play** beside the folder path to queue scenes in that folder and its subfolders.
+
+Focus an empty **Path** field to replay a recently selected path. Path players share this history. The sort order, orientation, saved scene filter, rating threshold and playlist limit apply to the selected folder.
+
 ## Stash Performer Player and Stash Tag Player
 
 Use the same TV server URL and API key as Stash Scenes Player. Select **+ → Stash Performer Player** or **+ → Stash Tag Player**. Type part of a name and select a suggestion to play its scenes. Focus an empty name field to see recent choices. Clear the text to see them again. The magnifying glass beside **Performer name** searches immediately. The remote shows up to 20 search matches. Type more letters to narrow the list.

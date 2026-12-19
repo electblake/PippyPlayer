@@ -69,7 +69,10 @@ class PlayerService : Service() {
                         val params = call.request.queryParameters
                         val page = params["page"]
                         val records = withContext(Dispatchers.IO) {
-                            if (page != null) {
+                            if (collection == StashCollection.FOLDER) {
+                                StashApiVideoProvider.folders(shared.stashServer, shared.stashApiKey,
+                                    params["parent"], params["q"], params.getAll("page")!!.single().toInt(), ::logStash)
+                            } else if (page != null) {
                                 StashApiVideoProvider.browse(shared.stashServer, shared.stashApiKey, collection, page.toInt(), ::logStash)
                             } else {
                                 StashApiVideoProvider.search(shared.stashServer, shared.stashApiKey, collection, params.getAll("q")!!.single(), ::logStash)

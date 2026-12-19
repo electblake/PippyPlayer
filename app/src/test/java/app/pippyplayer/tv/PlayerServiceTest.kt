@@ -31,6 +31,13 @@ class PlayerServiceTest {
         server.createContext("/graphql") { exchange ->
             val body = JSONObject(exchange.requestBody.bufferedReader().use { it.readText() })
             val variables = body.getJSONObject("variables")
+            if ("findFolders" in body.getString("query")) {
+                searches.add(exchange.requestHeaders.getFirst("ApiKey") to variables.getJSONObject("criteria").toString())
+                val bytes = """{"data":{"findFolders":{"count":101,"folders":[{"id":"5","name":"/Videos","basename":"Videos"}]}}}""".toByteArray()
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+                return@createContext
+            }
             val key = if (variables.has("page")) "page" else "q"
             searches.add(exchange.requestHeaders.getFirst("ApiKey") to variables.get(key).toString())
             val result = if ("findTags" in body.getString("query")) "findTags" else "findPerformers"
@@ -48,8 +55,20 @@ class PlayerServiceTest {
             assertEquals(101, page.getInt("count"))
             assertEquals("8", page.getJSONArray(field).getJSONObject(0).getString("id"))
         }
-        server.stop(0)
         assertEquals(List(2) { listOf("test-key" to "A & B", "test-key" to "2") }.flatten(), searches)
+        searches.clear()
+        val root = JSONObject(get("/stash/folders?page=1"))
+        assertTrue(root.getBoolean("hasNext"))
+        assertEquals("/Videos", root.getJSONArray("folders").getJSONObject(0).getString("name"))
+        assertFalse(JSONObject(get("/stash/folders?page=2&parent=5")).getBoolean("hasNext"))
+        get("/stash/folders?page=1&q=A+%26+B")
+        server.stop(0)
+        assertTrue(searches.all { it.first == "test-key" })
+        assertEquals("IS_NULL", JSONObject(searches[0].second).getJSONObject("parent_folder").getString("modifier"))
+        val parent = JSONObject(searches[1].second).getJSONObject("parent_folder")
+        assertEquals("5", parent.getJSONArray("value").getString(0))
+        assertEquals(0, parent.getInt("depth"))
+        assertEquals("A & B", JSONObject(searches[2].second).getJSONObject("path").getString("value"))
     }
 
     @Test fun actualHttpRoutesKeepPlayerConfigurationAndLifecycleIndependent() {

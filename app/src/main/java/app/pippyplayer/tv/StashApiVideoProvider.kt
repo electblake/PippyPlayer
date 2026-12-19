@@ -8,6 +8,7 @@ import org.json.JSONObject
 
 internal enum class StashCollection(val field: String, val search: String) : VideoProvider {
     PERFORMER("performers", "findPerformers"),
+    FOLDER("folders", "findFolders"),
     TAG("tags", "findTags");
 
     override fun resolveUrl(url: String, serverAddress: String): String {
@@ -32,7 +33,7 @@ internal object StashApiVideoProvider : VideoProvider {
             }
         }
     """
-    private val collections = setOf("performers", "tags", "studios", "groups", "movies")
+    private val collections = setOf("folders", "performers", "tags", "studios", "groups", "movies")
 
     override fun resolveUrl(url: String, serverAddress: String) = url
 
@@ -51,7 +52,10 @@ internal object StashApiVideoProvider : VideoProvider {
         } else {
             val field = collections.single { it == kind }
             val criterion = JSONObject().put("value", ids)
-            val criteria = if (includeChildTags) {
+            val criteria = if (field == "folders") {
+                val parent = criterion.put("modifier", "INCLUDES").put("depth", -1)
+                JSONObject().put("files_filter", JSONObject().put("parent_folder", parent))
+            } else if (includeChildTags) {
                 // Stash 0.30.1 loses the performer_tags SQL table inside OR.
                 // Match either hierarchy by negating the case where neither matches.
                 criterion.put("modifier", "EXCLUDES").put("depth", -1)
@@ -83,6 +87,27 @@ internal object StashApiVideoProvider : VideoProvider {
             "mutation Rate(\$id: ID!, \$rating: Int!) { scene: sceneUpdate(input: {id: \$id, rating100: \$rating}) { rating100 } }"
         }
         return graphql(URI(server).resolve("/graphql"), query, variables, apiKey, log).getJSONObject("scene")
+    }
+
+    fun folders(server: String, apiKey: String, parent: String?, search: String?, page: Int, log: (String) -> Unit): JSONObject {
+        val query = """
+            query BrowseFolders(${'$'}criteria: FolderFilterType!, ${'$'}page: Int!) {
+                findFolders(folder_filter: ${'$'}criteria, filter: { sort: "path", direction: ASC, page: ${'$'}page, per_page: $PAGE_SIZE }) {
+                    count
+                    folders { id name: path basename }
+                }
+            }
+        """
+        val criteria = JSONObject()
+        when {
+            search != null -> criteria.put("path", JSONObject().put("modifier", "INCLUDES").put("value", search))
+            parent != null -> criteria.put("parent_folder", JSONObject().put("modifier", "INCLUDES")
+                .put("value", JSONArray().put(parent)).put("depth", 0))
+            else -> criteria.put("parent_folder", JSONObject().put("modifier", "IS_NULL"))
+        }
+        val variables = JSONObject().put("criteria", criteria).put("page", page)
+        val result = graphql(URI(server).resolve("/graphql"), query, variables, apiKey, log).getJSONObject("findFolders")
+        return result.put("hasNext", page * PAGE_SIZE < result.getInt("count"))
     }
 
     fun browse(server: String, apiKey: String, collection: StashCollection, page: Int, log: (String) -> Unit = {}): JSONObject {

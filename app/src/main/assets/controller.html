@@ -128,6 +128,7 @@ summary:focus-visible{outline:2px solid Highlight;outline-offset:2px}
 [data-type="STASH_API"]{--accent:#8c4a15}
 [data-type="STASH_SCENES"]{--accent:#12665c}
 [data-type="STASH_PERFORMER"]{--accent:#6a408e}
+[data-type="STASH_PATH"]{--accent:#40569c}
 [data-type="STASH_TAG"]{--accent:#923452}
 .picker-search{display:flex;gap:8px;align-items:center}
 .picker-search input::-webkit-search-cancel-button{display:none}
@@ -160,6 +161,7 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <button type="button" data-type="STASH_API">Stash URL Player</button>
 <button type="button" data-type="STASH_SCENES">Stash Scenes Player</button>
 <button type="button" data-type="STASH_PERFORMER">Stash Performer Player</button>
+<button type="button" data-type="STASH_PATH">Stash Path Player</button>
 <button type="button" data-type="STASH_TAG">Stash Tag Player</button>
 <section id="archive" hidden><h3>Archived players</h3><div id="archivedPlayers"></div></section>
 <form method="dialog"><button>Cancel</button></form></dialog>
@@ -296,6 +298,7 @@ visualViewport.addEventListener('resize',revealField);
 const stashSearch={
     STASH_SCENES:{title:'Scene selection',path:'/stash/scene-filters',label:'Saved scene filter',items:'saved scene filters'},
     STASH_PERFORMER:{title:'Performer selection',path:'/stash/performers',label:'Performer name',items:'performers',collection:true},
+    STASH_PATH:{title:'Path selection',path:'/stash/folders',label:'Path',items:'folders',collection:true,folders:true},
     STASH_TAG:{browseAll:true,title:'Tag selection',path:'/stash/tags',label:'Tag name',items:'tags',collection:true}
 };
 function playerGroup(title,open){
@@ -436,7 +439,7 @@ function mountPicker(anchor,label,config,onSelect,onEdit,recents){
     error.setAttribute('role','alert');
     error.hidden=true;
     error.className='stash-error';
-    let clearButton;
+    let clearButton,navigating=false;
     if(config.collection){
         const row=document.createElement('div');
         row.className='picker-search';
@@ -451,10 +454,11 @@ function mountPicker(anchor,label,config,onSelect,onEdit,recents){
             browse.focus({preventScroll:true});
         };
         const syncIcon=()=>{
-            const open=!!results.childElementCount;
-            browse.setAttribute('aria-label',open?'Dismiss results':'Search '+config.items);
+            const open=!!results.childElementCount&&(!config.folders||navigating);
+            browse.setAttribute('aria-label',open?'Dismiss results':config.folders?'Browse folders':'Search '+config.items);
             browse.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+(open
                 ?'<path d="M5 16l7-8 7 8"/>'
+                :config.folders?'<path d="M2 6V4h8l2 3h10v13H2Z"/>'
                 :'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>')+'</svg>';
         };
         syncIcon();
@@ -469,6 +473,7 @@ function mountPicker(anchor,label,config,onSelect,onEdit,recents){
     }
     const request=path=>sharedRequest(path,undefined,error);
     let revision=0,expiry;
+    const trail=[];
     function outside(event){
         const path=event.composedPath();
         if([search,browse,clearButton,results].some(node=>path.includes(node)))return;
@@ -484,9 +489,17 @@ function mountPicker(anchor,label,config,onSelect,onEdit,recents){
         clearTimeout(expiry);
         clearTimeout(timer);
         revision++;
+        navigating=false;
+        trail.length=0;
         results.replaceChildren();
     }
     results.onkeydown=event=>{
+        if(navigating&&event.key==='ArrowLeft'){
+            event.preventDefault();
+            if(trail.length)upFolder();
+            else {dismiss();browse.focus();}
+            return;
+        }
         if(event.key==='Escape'){
             search.focus({preventScroll:true});
             dismiss();
@@ -500,16 +513,19 @@ function mountPicker(anchor,label,config,onSelect,onEdit,recents){
     search.onkeydown=event=>{
         if(event.key==='Enter')event.preventDefault();
         if(event.key==='ArrowDown')results.querySelector('button')?.focus();
+        if(config.folders&&event.key==='Enter'&&!search.value)openFolders('');
         if(event.key==='Escape'){event.preventDefault();dismiss();}
     };
     let choices,timer;
     browse.onclick=()=>{
+        if(config.folders&&!navigating)return openFolders('');
         if(config.collection&&results.childElementCount)return dismiss();
         if(!config.collection)search.value='';
         updateResults(true);
     };
     search.onfocus=()=>{
         if(!search.value.trim())updateResults(false);
+        else if(config.folders)dismiss();
     };
     search.oninput=()=>{
         if(clearButton)clearButton.hidden=!search.value;
@@ -524,6 +540,14 @@ function mountPicker(anchor,label,config,onSelect,onEdit,recents){
         results.textContent='Loading '+config.items+'…';
         error.hidden=true;
         const query=search.value.trim();
+        if(config.folders){
+            navigating=false;
+            trail.length=0;
+            if(query){
+                timer=setTimeout(()=>openFolders(query),200);
+                return;
+            }
+        }
         if(config.collection){
             if(!query&&(!explicit||!config.browseAll)){
                 results.replaceChildren(...recents().map(choiceButton));
@@ -567,10 +591,57 @@ function mountPicker(anchor,label,config,onSelect,onEdit,recents){
             render(current,(await choices).filter(item=>item.name.toLowerCase().includes(lower)));
         }
     }
+    function upFolder(){
+        const previous=trail.pop();
+        openFolders(previous.query,previous.page,previous.item.id);
+    }
+    async function openFolders(query,page=1,restoreId,paging=false){
+        const current=++revision;
+        clearTimeout(timer);
+        clearTimeout(expiry);
+        document.addEventListener('click',outside);
+        navigating=true;
+        error.hidden=true;
+        results.textContent='Loading folders…';
+        const parent=trail.at(-1)?.item;
+        const params=new URLSearchParams({page});
+        if(parent)params.set('parent',parent.id);
+        if(query)params.set('q',query);
+        const response=await request(config.path+'?'+params);
+        const {folders,hasNext}=await response.json();
+        if(current!==revision)return;
+        results.replaceChildren();
+        function action(text,run){
+            const button=document.createElement('button');
+            button.type='button';
+            button.textContent=text;
+            button.onclick=run;
+            results.append(button);
+            return button;
+        }
+        let focus;
+        if(parent){
+            action('Up one level',upFolder);
+            focus=choiceButton(parent);
+            focus.textContent='Play '+parent.name;
+            results.append(focus);
+        }
+        if(page>1)action('Previous folders',()=>openFolders(query,page-1,undefined,true));
+        for(const item of folders){
+            const row=action(parent?item.basename:item.name,()=>{
+                trail.push({item,query,page});
+                openFolders('');
+            });
+            if(!focus||item.id===restoreId||(paging&&item===folders[0]))focus=row;
+        }
+        if(hasNext)action('Next folders',()=>openFolders(query,page+1,undefined,true));
+        if(!results.childElementCount)results.textContent='No folders found.';
+        if(!query||restoreId||paging)focus?.focus();
+    }
     function choiceButton(item){
         const button=document.createElement('button');
         button.type='button';button.textContent=item.name;
-        button.onclick=()=>{select(item);onSelect(item);};
+        button.onclick=()=>{select(item);onSelect(item);if(config.folders)browse.focus({preventScroll:true});};
         return button;
     }
     function render(current,matches){
@@ -662,7 +733,7 @@ function mountPlayer(initial){
         } finally {deleteButton.disabled=false;}
     };
 const form = panel, status = panel.querySelector('[data-control="status"]');
-const loadingMessage=initial.type==='STASH_TAG'?'Loading scenes…':'Loading source…';
+const loadingMessage=['STASH_TAG','STASH_PATH'].includes(initial.type)?'Loading scenes…':'Loading source…';
 const positions = ['TOP_LEFT','TOP_CENTER','TOP_RIGHT','MIDDLE_LEFT','MIDDLE_CENTER','MIDDLE_RIGHT','BOTTOM_LEFT','BOTTOM_CENTER','BOTTOM_RIGHT'];
 const arrows = ['↖','↑','↗','←','◎','→','↙','↓','↘'];
 panel.querySelector('[data-control="clearPlaylistCache"]').onclick=async()=>{
@@ -1142,8 +1213,9 @@ if(s.playing&&s.error===null&&errorView.textContent===lastPlaybackError){
 }
 if(s.playbackState==='Error')lastPlaybackError=s.error;
 const busy=sourceBusy||(errorView.hidden&&s.loading&&!s.playing);status.classList.toggle('loading',busy);status.setAttribute('aria-busy',String(busy));
-const emptyTag=s.type==='STASH_TAG'&&s.sourceRequestId&&!s.queueLength&&errorView.hidden;
-status.textContent=sourceBusy?loadingMessage:s.allSkipped?'All videos skipped by rating.':emptyTag?'No scenes match this tag and the current filters.':
+const emptySelection=s.sourceRequestId&&!s.queueLength&&errorView.hidden;
+status.textContent=sourceBusy?loadingMessage:s.allSkipped?'All videos skipped by rating.':emptySelection&&s.type==='STASH_TAG'?'No scenes match this tag and the current filters.':
+    emptySelection&&s.type==='STASH_PATH'?'No matching scenes in this folder.':
     s.playing?'Playing':s.loading&&errorView.hidden?s.loadingText:s.queueLength?s.playbackState:'';}
 start();
     controllers.set(initial.id,{panel,tab,button,showStatus,pendingPosition:()=>positionWrites>0?position:null,reservedPositions:()=>[confirmedPosition,position].filter(Boolean),dispose:cancelLocalSource});

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-18
+
+### Added
+
+- Added **Stash Path Player**. Browse or search folders, play scenes from a folder and its subfolders, and replay recent paths from any Path player.
+
 ## [0.37.0] - 2026-12-18
 
 ### Added

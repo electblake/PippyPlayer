@@ -8,7 +8,69 @@ let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
 const player=id=>({type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,edgeSoftness:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,playlistLimit:750,skipStars:1,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
 
-for(const type of ['STASH_TAG','STASH_PERFORMER','STASH_SCENES']){
+test('Path browses folders by remote, restores focus and replays recents without browsing',async({page})=>{
+    const type='STASH_PATH',source='7?sortby=date&sortdir=desc',name='/Videos/A & B';
+    const history={recentUrls:[source],recentUrlNames:{[source]:name}};
+    const state={players:[{...player('1'),type}],histories:{[type]:history}};
+    const requests=[],plays=[];
+    await page.route('http://pippy.test/**',route=>{
+        const request=route.request(),url=new URL(request.url());
+        if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
+        if(url.pathname==='/session/stash/folders'){
+            const parent=url.searchParams.get('parent'),q=url.searchParams.get('q');
+            if(url.searchParams.get('page')==='2')return route.fulfill({json:{folders:[{id:'9',name:'/Videos/Z',basename:'Z'}],hasNext:false}});
+            requests.push([parent,q]);
+            const folders=parent==='7'?[]:parent==='5'||q?[{id:'7',name,basename:'A & B'}]:[{id:'5',name:'/Videos',basename:'Videos'}];
+            return route.fulfill({json:{folders,hasNext:parent==='5'}});
+        }
+        const body=new URLSearchParams(request.postData());
+        plays.push([body.get('url'),body.get('selectionName')]);
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    const field=page.getByRole('searchbox',{name:'Path',exact:true});
+    const button=name=>page.getByRole('button',{name,exact:true});
+    await field.focus();
+    await expect(button(name)).toBeVisible();
+    expect(requests).toEqual([]);
+    await field.press('Enter');
+    await expect(button('/Videos')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(button('Play /Videos')).toBeFocused();
+    await button('Next folders').click();
+    await expect(button('Z')).toBeFocused();
+    await button('Previous folders').click();
+    await expect(button('A & B')).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowDown');
+    await expect(button('A & B')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(button('Play '+name)).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(button('A & B')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(button('Play '+name)).toBeFocused();
+    expect(plays).toEqual([]);
+    await page.keyboard.press('Enter');
+    await expect.poll(()=>plays.length).toBe(1);
+    await field.focus();
+    await expect(field).toHaveValue(name);
+    await expect(button(name)).toBeHidden();
+    await button('Clear path').click();
+    await field.focus();
+    await field.press('ArrowDown');
+    await expect(button(name)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(()=>plays).toEqual([[source,name],[source,name]]);
+    await field.fill('A & B');
+    await expect(button(name)).toBeVisible();
+    expect(requests.at(-1)).toEqual([null,'A & B']);
+    state.players[0].sourceRequestId='empty';
+    await expect(page.locator('#player-1-status')).toHaveText('No matching scenes in this folder.');
+});
+
+for(const type of ['STASH_TAG','STASH_PERFORMER','STASH_SCENES','STASH_PATH']){
     test(type+' searches, replays and removes recent selections across tabs',async({page})=>{
         const source=type==='STASH_SCENES'?'42':'42?sortby=title&sortdir=asc';
         const history={recentUrls:[source],recentUrlNames:{[source]:'Sample & Co'}};
@@ -592,7 +654,7 @@ test('limit and cancel target only the pending playlist, including after reload'
 });
 
 test('skip threshold follows sorting and only applies to players with ratings',async({page})=>{
-    const types=['DEFAULT','STASH_API','STASH_DLNA','STASH_TAG','STASH_PERFORMER','STASH_SCENES'];
+    const types=['DEFAULT','STASH_API','STASH_DLNA','STASH_TAG','STASH_PERFORMER','STASH_SCENES','STASH_PATH'];
     const players=types.map((type,i)=>({...player(String(i)),type}));
     const histories=Object.fromEntries(types.map(type=>[type,{recentUrls:[],recentUrlNames:{}}]));
     await page.route('http://pippy.test/**',route=>{
@@ -605,8 +667,8 @@ test('skip threshold follows sorting and only applies to players with ratings',a
         return route.fulfill({body:'OK'});
     });
     await page.goto('http://pippy.test/session');
-    await expect(page.locator('[data-control=skipStars]')).toHaveCount(5);
-    await expect(page.locator('.stash-order + label > [data-control=skipStars]')).toHaveCount(4);
+    await expect(page.locator('[data-control=skipStars]')).toHaveCount(6);
+    await expect(page.locator('.stash-order + label > [data-control=skipStars]')).toHaveCount(5);
     await page.locator('#player-selector-3').click();
     const threshold=page.getByRole('tabpanel').getByLabel('Skip ratings at or below');
     await expect(threshold).toHaveValue('1');
@@ -1248,7 +1310,7 @@ test('Display streams a drag before release and keeps the latest value per playe
 });
 
 test('playback keeps the timeline, buttons and volume together with diagnostics last',async({page})=>{
-    const types=['DEFAULT','STASH_API','STASH_DLNA','STASH_TAG','STASH_PERFORMER','STASH_SCENES'];
+    const types=['DEFAULT','STASH_API','STASH_DLNA','STASH_TAG','STASH_PERFORMER','STASH_SCENES','STASH_PATH'];
     const players=types.map((type,i)=>({...player(String(i)),type,frameDrops:'Dropped frames: 2'}));
     const histories=Object.fromEntries(types.map(type=>[type,{recentUrls:[],recentUrlNames:{}}]));
     await page.route('http://pippy.test/session',route=>route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')}));
@@ -1262,7 +1324,7 @@ test('playback keeps the timeline, buttons and volume together with diagnostics 
 });
 
 test('Stash stars reflect server ratings across scene changes',async({page})=>{
-    const types=['STASH_API','STASH_DLNA','STASH_TAG','STASH_PERFORMER','STASH_SCENES'];
+    const types=['STASH_API','STASH_DLNA','STASH_TAG','STASH_PERFORMER','STASH_SCENES','STASH_PATH'];
     const players=types.map((type,i)=>({...player(String(i)),type,queueLength:2,sceneId:'7'}));
     const histories=Object.fromEntries(types.map(type=>[type,{recentUrls:[],recentUrlNames:{}}]));
     const ratings={'7':60,'8':null};
@@ -1275,7 +1337,7 @@ test('Stash stars reflect server ratings across scene changes',async({page})=>{
         return route.fulfill({json:{rating100:ratings[id]}});
     });
     await page.goto('http://pippy.test/session');
-    await expect(page.locator('.rating button')).toHaveCount(25);
+    await expect(page.locator('.rating button')).toHaveCount(30);
     await expect(page.locator('[data-action=favourite],[data-control=favouriteSources]')).toHaveCount(0);
     const row=page.getByRole('group',{name:'Scene rating'});
     await expect(row).toHaveText('★★★☆☆');

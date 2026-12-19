@@ -22,6 +22,7 @@ enum class PlayerType(
     STASH_API("Stash URL Player", StashApiVideoProvider),
     STASH_SCENES("Stash Scenes Player", StashScenesVideoProvider, usesStashServer = true),
     STASH_PERFORMER("Stash Performer Player", StashCollection.PERFORMER, usesStashServer = true),
+    STASH_PATH("Stash Path Player", StashCollection.FOLDER, usesStashServer = true),
     STASH_TAG("Stash Tag Player", StashCollection.TAG, usesStashServer = true);
 
     val supportsLocalSorting get() = this == DEFAULT || this == STASH_DLNA
