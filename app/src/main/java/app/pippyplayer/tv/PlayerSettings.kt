@@ -30,6 +30,9 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     var sorting: PlaylistSort
         get() = PlaylistSort.valueOf(preferences.getString("sorting", PlaylistSort.DEFAULT.name)!!)
         set(value) { preferences.edit { putString("sorting", value.name) } }
+    var loopPlaylist: Boolean
+        get() = preferences.getBoolean("loopPlaylist", true)
+        set(value) { preferences.edit { putBoolean("loopPlaylist", value) } }
     var repeatOne: Boolean
         get() = preferences.getBoolean("repeatOne", false)
         set(value) { preferences.edit { putBoolean("repeatOne", value) } }

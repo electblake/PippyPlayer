@@ -69,6 +69,9 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     val networkBytes = AtomicLong()
     var decoderName: String? = null
     var lastResume = "No resume requested"
+    private var frameDrops = ""
+    private var sampledDrops = 0
+    private var sampledDecoder: androidx.media3.exoplayer.DecoderCounters? = null
     private var previousProgress: PlaybackSample? = null
     private var previousProgressPosition: Long? = null
     private val advanceAfterError = Runnable {
@@ -195,6 +198,9 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             override fun onPlaybackStateChanged(playbackState: Int) {
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id STATE $playbackState playing=${player.isPlaying} item=${queue.index}")
                 scheduleProgress()
+                if (playbackState == Player.STATE_ENDED && queue.count > 0 && !sourceRequest.loading) {
+                    finishPlaylist()
+                }
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id PLAY_WHEN_READY value=$playWhenReady reason=$reason")
@@ -216,6 +222,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
                 previousProgress = null
                 previousProgressPosition = null
                 if (mediaItem != null && !updatingQueueWindow) {
+                    if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
+                        replaceVideoSurface()
+                    }
                     queue.selectId(mediaItem.mediaId)
                     syncQueueWindow()
                 }
@@ -271,6 +281,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("cropTop", settings.cropTop).put("cropRight", settings.cropRight)
             .put("cropBottom", settings.cropBottom).put("cropLeft", settings.cropLeft)
             .put("visible", window.visibility == View.VISIBLE)
+            .put("loopPlaylist", settings.loopPlaylist)
             .put("repeatOne", player.repeatMode == Player.REPEAT_MODE_ONE)
             .put("playbackState", playbackState())
             .put("loading", loading.visible).put("loadingText", loading.label)
@@ -279,6 +290,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("seekable", player.isCurrentMediaItemSeekable && player.duration != C.TIME_UNSET)
             .put("error", sourceRequest.error ?: player.playerError?.toString() ?: JSONObject.NULL)
             .put("width", layout.width).put("height", layout.height)
+            .put("frameDrops", frameDrops)
             .put("debugText", debugText)
             .put("elapsed", player.currentPosition)
             .put("duration", player.duration)
@@ -299,6 +311,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         val server = if (type.usesStashServer) shared.stashServer else shared.upnpServer
         sourceRequest.load(url, server, requestId, trace) { entries ->
             ratingServer = if (type == PlayerType.STASH_API) url else shared.stashServer
+            frameDrops = ""
             queue.load(entries)
             if (favouriteUri != null) queue.select(queue.entries.indexOfFirst { it.uri == favouriteUri })
             loadQueue()
@@ -354,6 +367,28 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             window.visibility = View.GONE
         } else resume()
     }
+    // Give the new item its own output buffers without recreating the player or its queue.
+    private fun replaceVideoSurface() {
+        val previous = videoSurface
+        videoSurface = SurfaceView(this).apply {
+            scaleX = zoom
+            scaleY = zoom
+        }
+        window.addView(videoSurface, 0, previous.layoutParams)
+        player.setVideoSurfaceView(videoSurface)
+        window.removeView(previous)
+    }
+
+    internal fun finishPlaylist() {
+        if (settings.loopPlaylist) {
+            queue.select(0)
+            replaceVideoSurface()
+            loadQueue()
+        } else {
+            stop()
+        }
+    }
+
     fun toggleRepeat() {
         player.toggleRepeatOne()
         settings.repeatOne = player.repeatMode == Player.REPEAT_MODE_ONE
@@ -367,6 +402,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         player.stop()
         player.clearMediaItems()
         queue.clear()
+        frameDrops = ""
         settings.positionReleased = true
         resetDebugInfo()
         loadingListener.update()
@@ -442,6 +478,22 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         counters?.ensureUpdated()
         val previous = previousProgress
         val position = player.currentPosition
+        // Reuse this progress tick. No frame callbacks or extra polling.
+        if (counters !== sampledDecoder) {
+            sampledDecoder = counters
+            sampledDrops = 0
+        }
+        if (counters != null && queue.count > 0 && counters.droppedBufferCount > sampledDrops) {
+            val dropped = counters.droppedBufferCount - sampledDrops
+            sampledDrops = counters.droppedBufferCount
+            val format = player.videoFormat
+            frameDrops = buildString {
+                append("Dropped frames: ").append(dropped).append(" at ").append(position / 1000).append("s")
+                if (queue.count > 1) append(" (video ").append(queue.index + 1).append('/').append(queue.count).append(')')
+                if (format != null) append("\n").append(format.width).append('×').append(format.height)
+                decoderName?.let { append("  ").append(it) }
+            }
+        }
         val now = SystemClock.elapsedRealtime()
         val bytes = networkBytes.get()
         DiagnosticLog.write(this, "player=$id PROGRESS state=${playbackState()} playing=${player.isPlaying}" +
@@ -537,16 +589,16 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         val rates = if (sample != null && previous != null && sample.timeMs > previous.timeMs)
             sample.ratesSince(previous) else null
         previousSample = sample
-        fun number(value: Double?) = if (value == null) "—" else String.format(Locale.US, "%.1f", value)
+        fun number(value: Double?) = if (value == null) "n/a" else String.format(Locale.US, "%.1f", value)
         val track = player.videoFormat
         val sourceFps = track?.frameRate?.takeIf { it > 0 }?.toDouble()
         debugText = listOf(
             playbackSnapshot(),
-            "Hardware video decoder: ${decoderName ?: "—"}",
+            "Hardware video decoder: ${decoderName ?: "n/a"}",
             "FPS shown ${number(rates?.displayedFps)} / queued ${number(rates?.decodedFps)} / source ${number(sourceFps)}",
-            "Network input (including preload): ${number(rates?.megabitsPerSecond)} Mbps · Dropped ${counters?.droppedBufferCount ?: "—"}",
-            if (track == null) "Video format —" else "${track.width}×${track.height} · ${track.sampleMimeType}",
-            "Rebuffer threshold: $rebufferMs ms · Next-item preload: single active player only · Shared sample budget: 32 MiB",
+            "Network input (including preload): ${number(rates?.megabitsPerSecond)} Mbps  Dropped ${counters?.droppedBufferCount ?: "n/a"}",
+            if (track == null) "Video format n/a" else "${track.width}×${track.height}  ${track.sampleMimeType}",
+            "Rebuffer threshold: $rebufferMs ms",
             "Before last Resume: $lastResume"
         ).joinToString("\n")
         debugView.text = debugText
@@ -563,9 +615,9 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         else -> "Suppressed"
     }
 
-    fun playbackSnapshot() = "${playbackState()} · ${player.currentPosition / 1000}s · " +
-        "Buffered ${player.totalBufferedDuration} ms · playWhenReady=${player.playWhenReady} · " +
-        "suppression=${player.playbackSuppressionReason} · rendered=${player.videoDecoderCounters?.renderedOutputBufferCount}"
+    fun playbackSnapshot() = "${playbackState()}  ${player.currentPosition / 1000}s  " +
+        "Buffered ${player.totalBufferedDuration} ms  playWhenReady=${player.playWhenReady}  " +
+        "suppression=${player.playbackSuppressionReason}  rendered=${player.videoDecoderCounters?.renderedOutputBufferCount}"
 
     fun release() {
         DiagnosticLog.write(this, "player=$id RELEASE begin")

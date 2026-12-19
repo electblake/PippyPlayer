@@ -87,6 +87,33 @@ class PlaybackSettings(private val context: Context) {
         val ids = JSONArray(shared.getString("players", "[\"1\"]")!!)
         return List(ids.length()) { ids.getString(it) }
     }
+
+    val archivedPlayers: List<PlayerSettings> get() {
+        val ids = JSONArray(shared.getString("archivedPlayers", "[]")!!)
+        return List(ids.length()) { PlayerSettings(context, ids.getString(it)) }
+    }
+
+    fun archivePlayer(id: String) {
+        val active = playerIds - id
+        val archived = archivedPlayers.map { it.id } + id
+        shared.edit {
+            putString("players", JSONArray(active).toString())
+            putString("archivedPlayers", JSONArray(archived).toString())
+        }
+    }
+
+    fun restorePlayer(id: String) {
+        val archived = archivedPlayers
+        val settings = archived.single { it.id == id }
+        val position = availablePosition(settings.position)
+        settings.saveLayout(position, settings.size, settings.zoom)
+        settings.positionReleased = false
+        shared.edit {
+            putString("players", JSONArray(playerIds + id).toString())
+            putString("archivedPlayers", JSONArray(archived.map { it.id } - id).toString())
+        }
+    }
+
     fun reservedPositions(excluding: String? = null): Set<Position> =
         playerIds.filter { it != excluding }.map { PlayerSettings(context, it) }
             .filterNot { it.positionReleased }.map { it.position }.toSet()

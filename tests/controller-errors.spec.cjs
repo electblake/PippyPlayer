@@ -5,8 +5,8 @@ const path=require('node:path');
 test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
-const stateResponse=({recentUrls,recentUrlNames,...state})=>({favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
-const player=id=>({type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',debugText:''});
+const stateResponse=({recentUrls,recentUrlNames,...state})=>({archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
+const player=id=>({type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
 
 for(const type of ['STASH_TAG','STASH_PERFORMER','STASH_SCENES']){
     test(type+' searches, replays and removes recent selections across tabs',async({page})=>{
@@ -449,7 +449,7 @@ test('renaming a tab updates its labels across remotes and preserves the player 
     page.once('dialog',dialog=>dialog.accept(name));
     await page.keyboard.press('Enter');
     await expect(page.getByRole('tab',{name,exact:true})).toHaveAttribute('aria-selected','true');
-    await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
+    await expect(page.locator('[data-player-name]')).toHaveCount(0);
     await expect(page.getByRole('button',{name:'Delete '+name,exact:true})).toBeVisible();
     await expect(page.locator('#player-2-url')).toHaveValue('https://draft.test/video');
     await expect(otherRemote.getByRole('tab',{name,exact:true})).toBeVisible();
@@ -632,7 +632,8 @@ test('recent URLs delete after the pencil, retain focus and stay deleted across 
     }
     await list.getByRole('button',{name:'Delete Second from recent URLs',exact:true}).click();
     await expect(page.locator('#player-1-historySearch')).toBeFocused();
-    await expect(page.locator('#player-1-historyEmpty')).toBeVisible();
+    await expect(list.locator('li')).toHaveCount(0);
+    await expect(page.locator('#player-1-historyEmpty')).toBeHidden();
     await expect(page.locator('#player-1-recentCount')).toHaveText('(0)');
 });
 
@@ -655,7 +656,7 @@ test.describe('mobile remote',()=>{
         });
         await page.goto('http://pippy.test/session');
         const panel=page.getByRole('tabpanel');
-        await expect(panel.locator('.player-heading button svg')).toHaveCount(2);
+        await expect(panel.locator('.player-heading button svg')).toHaveCount(3);
         await expect(page.locator('#playerTabs .rename-player')).toHaveCount(0);
         await panel.getByRole('button',{name:'Clear playlist cache'}).tap();
         await expect(panel.getByText(/Playlist cache cleared/)).toBeVisible();
@@ -1120,7 +1121,7 @@ for(const kind of ['Tag','Performer']){
             return route.fulfill({body:'OK'});
         });
         await page.goto('http://pippy.test/session');
-        const panel=page.getByRole('tabpanel'),filter=panel.getByLabel('Saved scene filter',{exact:true});
+        const panel=page.getByRole('tabpanel'),filter=panel.getByLabel('Filter name',{exact:true});
         const groups=panel.locator(':scope > details.card');
         const summary=groups.last().locator(':scope > summary');
         const headers=groups.locator(':scope > summary');
@@ -1157,7 +1158,7 @@ for(const kind of ['Tag','Performer']){
         await filter.fill('sho');
         await panel.getByRole('button',{name:'Short',exact:true}).click();
         await summary.click();
-        await expect(summary).toHaveText('Saved scene filter: Short');
+        await expect(summary).toHaveText('Saved scene filter');
         await expect(filter).toBeHidden();
         await expect(panel.getByLabel('Orientation')).toHaveValue('PORTRAIT');
         expect(plays).toEqual([]);
@@ -1175,8 +1176,50 @@ for(const kind of ['Tag','Performer']){
         await filter.fill('lon');
         await panel.getByRole('button',{name:'Long',exact:true}).click();
         await expect.poll(()=>plays[2]).toBe(base+'&savedFilter=9');
-        await panel.getByRole('button',{name:'Clear filter: Long'}).click();
+        await panel.getByRole('button',{name:'Clear filter'}).click();
         await expect.poll(()=>plays[3]).toBe(base);
         await expect(panel.getByLabel(kind+' name',{exact:true})).toHaveValue('Example');
     });
 }
+
+test('archiving the last player and restoring it once retains loop and layout settings',async({page})=>{
+    const current={...player('1'),name:'Living room',size:61};
+    const state={players:[current],archivedPlayers:[],recentUrls:[],recentUrlNames:{},debugEnabled:false};
+    await page.route('http://pippy.test/**',route=>{
+        const req=route.request(),url=new URL(req.url());
+        if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
+        if(url.pathname==='/session/players/1/loop-playlist')current.loopPlaylist=new URLSearchParams(req.postData()).get('enabled')==='true';
+        if(url.pathname==='/session/players/1/archive'){
+            state.players=[];
+            state.archivedPlayers=[{id:current.id,name:current.name}];
+        }
+        if(url.pathname==='/session/players/1/restore'){
+            state.archivedPlayers=[];
+            state.players=[current];
+        }
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    const loop=page.getByRole('switch',{name:'Loop Playlist'});
+    await expect(loop).toBeChecked();
+    const drops=page.locator('.frame-drops');
+    await expect(drops).toBeHidden();
+    current.frameDrops='Dropped frames: 7 at 12s (video 2/4)\n3840×2160  test.decoder';
+    await expect(drops).toHaveText(current.frameDrops);
+    current.frameDrops='';
+    await expect(drops).toBeHidden();
+    await loop.click();
+    await expect.poll(()=>current.loopPlaylist).toBe(false);
+    await page.getByRole('button',{name:'Archive Living room'}).click();
+    await expect(page.getByRole('tab')).toHaveCount(0);
+    await page.reload();
+    await page.getByRole('button',{name:'Add player'}).click();
+    await page.getByRole('dialog').getByRole('button',{name:'Living room'}).click();
+    await expect(page.getByRole('tab')).toHaveCount(1);
+    await expect(page.getByRole('tab',{selected:true})).toHaveText('Living room');
+    await expect(loop).not.toBeChecked();
+    await expect(page.locator('#player-1-size')).toHaveValue('61');
+    await page.getByRole('button',{name:'Add player'}).click();
+    await expect(page.locator('#archivedPlayers button')).toHaveCount(0);
+});

@@ -14,11 +14,15 @@ The controller is bundled inside the APK: no hosted website, CDN, companion app,
 
 If the crash report screen appears, select **App updates** to open the updater directly without starting playback. The crash report remains available until you select **Dismiss and reopen**. For installations stuck on 0.7.0, install a newer APK through Downloader over the existing app; the crash-screen update button is available from 0.7.1.
 
-Use the **Repeat current video** button (repeat arrows with a **1**) to toggle looping the current video. Mint highlighting means repeat is on. Turn it off to resume normal playlist progression. Previous and Next still let you choose another video. Repeat is saved independently for each player.
+**Loop Playlist** is on by default for each player. The last video leads back to the first video in the current order. Turn it off to stop playback and release the grid position after the last video.
+
+Use the **Repeat current video** button (repeat arrows with a **1**) to toggle looping the current video. Turn it off to resume normal playlist progression. Previous and Next still let you choose another video. Repeat is saved independently for each player.
 
 ## Multiple players
 
 The remote opens on **Player 1**. Select **+** and choose a blue **Default Player** for video and playlist URLs, a brown **Stash DLNA Player** for UPnP browsing, an amber **Stash URL Player** for full Stash links over GraphQL or a teal **Stash Scenes Player** for saved scene filters. To [search by name](playlists.md#stash-performer-player-and-stash-tag-player), choose the purple **Stash Performer Player** or burgundy **Stash Tag Player**. Existing Stash tabs retain their settings and history as Stash DLNA players. Each player has its own playback, playlist sorting, repeat, visibility, volume, position, size, and zoom controls. Switching tabs keeps every other player running and preserves unfinished URL input. Use the pencil or trash icon inside the selected player to rename or delete it. The tabs stay visible as you scroll.
+
+Select **Archive** to stop a player and remove its tab while keeping its name, source and settings. To restore the tab, select **+** and choose the name under **Archived players**. Playback stays stopped until you start it. If the old grid position is occupied, the restored player takes a free position.
 
 **Playback** includes volume. **Sizing** contains size and zoom. Tap the reset icon beside a slider to restore just that value (volume 50%, size 30%, zoom 1.0× or crop 0% per edge). Open **Recent URLs** or **Recent selections** to replay a previous choice. **Clear playlist cache** in the selection group clears the shared playlist cache for all players.
 
@@ -27,6 +31,8 @@ Stopping a player releases its grid position. Pausing keeps the position reserve
 Recent URLs and their display names are shared among players of the same type. Favourites remain shared across all types.
 
 On Google TV, open **Setting** and find **Import recent URLs**. Choose **Migrate recent URLs to Stash URL Player**, **Migrate recent URLs to Stash DLNA Player** or **Migrate recent URLs to Default Player**. Each button copies the original list into that type without filtering links. Newer entries stay first, duplicates appear once, and existing display names take priority. You can import into multiple types.
+
+When a playback sample detects new dropped frames, **Playback** shows the count for that interval, the playback time at sampling, the playlist item for multi-video queues, and the available video format and decoder. The last report stays visible until another drop is detected, playback stops or a new source loads. Progress sampling runs on playback state changes and every five seconds during playback.
 
 The debug checkbox below the player controls applies to all players. Player settings and the player list survive a service restart, but videos must be started again. On the TV’s **Setting** screen, enter the DLNA **Server address** (IP or hostname only) and **Port** separately. Select **Save DLNA server** to apply them to all Stash DLNA players. Choose a player only for its buffer threshold and use **Save player buffer**. Restart the service to apply buffer changes.
 

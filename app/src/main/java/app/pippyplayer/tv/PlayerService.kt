@@ -34,6 +34,9 @@ class PlayerService : Service() {
                 get("/state") {
                     val state = withContext(Dispatchers.Main) {
                         JSONObject().put("revision", ++stateRevision).put("players", JSONArray(players.values.map { it.snapshot() }))
+                            .put("archivedPlayers", JSONArray(shared.archivedPlayers.map {
+                                JSONObject().put("id", it.id).put("name", it.name)
+                            }))
                             .put("histories", JSONObject().apply {
                                 for (type in players.values.map { it.type }.distinct()) {
                                     val history = shared.history(type)
@@ -111,6 +114,29 @@ class PlayerService : Service() {
                         val url = fields.getAll("url")!!.single()
                         val name = fields.getAll("name")!!.single()
                         withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).history.nameRecentUrl(url, name) }
+                        call.respondText("OK")
+                    }
+                    post("/archive") {
+                        val id = call.parameters["playerId"]!!
+                        withContext(Dispatchers.Main) {
+                            players.remove(id)!!.release()
+                            shared.archivePlayer(id)
+                        }
+                        call.respondText("OK")
+                    }
+                    post("/restore") {
+                        val id = call.parameters["playerId"]!!
+                        withContext(Dispatchers.Main) {
+                            shared.restorePlayer(id)
+                            addPlayer(id)
+                        }
+                        call.respondText("OK")
+                    }
+                    post("/loop-playlist") {
+                        val enabled = call.receiveParameters().getAll("enabled")!!.single().toBooleanStrict()
+                        withContext(Dispatchers.Main) {
+                            players.getValue(call.parameters["playerId"]!!).settings.loopPlaylist = enabled
+                        }
                         call.respondText("OK")
                     }
                     delete {

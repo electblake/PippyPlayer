@@ -218,7 +218,14 @@ class PlayerRuntimeTest {
         val initial = identities()
         runtime.sort(PlaylistSort.DEFAULT)
         assertEquals(initial, identities())
+        runtime.configure(null, null, 1.4f, null, cropLeft = -8)
+        val oldSurface = runtime.videoSurface
         runtime.next()
+        assertNotSame(oldSurface, runtime.videoSurface)
+        assertNull(oldSurface.parent)
+        assertSame(runtime.videoSurface, runtime.window.getChildAt(0))
+        assertEquals(1.4f, runtime.videoSurface.scaleX)
+        assertTrue((runtime.videoSurface.layoutParams as FrameLayout.LayoutParams).leftMargin < 0)
         val next = identities()
         assertEquals(initial.getValue("0"), next.getValue("0"))
         assertEquals(initial.getValue("1"), next.getValue("1"))
@@ -438,6 +445,23 @@ class PlayerRuntimeTest {
         assertEquals(View.GONE, runtime.window.visibility)
         runtime.release()
     }
+    @Test fun playlistEndLoopsFromTheFullQueueOrStopsAndReleasesItsPosition() {
+        val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
+        runtime.queue.load(List(5) { PlaylistEntry("http://127.0.0.1:1/$it.mp4", "$it") })
+        runtime.queue.select(4)
+        runtime.loadQueue()
+        runtime.finishPlaylist()
+        assertEquals(0, runtime.queue.index)
+        assertEquals("0", runtime.player.currentMediaItem!!.mediaId)
+        assertEquals(0L, runtime.player.currentPosition)
+        runtime.settings.loopPlaylist = false
+        runtime.finishPlaylist()
+        assertEquals(0, runtime.queue.count)
+        assertTrue(runtime.settings.positionReleased)
+        assertEquals(View.GONE, runtime.window.visibility)
+        runtime.release()
+    }
+
     @Test fun largeQueueKeepsOnlyNeighboursAndPreservesDuplicateIdentityAcrossSortAndPause() {
         val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
         runtime.queue.load(List(1778) { PlaylistEntry("http://127.0.0.1:1/same.mp4", "Item ${1778 - it}") })

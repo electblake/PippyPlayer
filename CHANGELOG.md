@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added **Archive** to save a player and remove its tab. Restore it from **New player** with its name and settings intact.
+- Added **Loop Playlist** to each player's playback controls. It starts enabled. Turning it off stops playback and frees the grid position after the last video.
+- Added a dropped-frame report to the remote with playback time, playlist position, resolution and decoder details when available.
+
+### Changed
+
+- Refreshed the video surface when switching playlist items or restarting a playlist.
+- Removed repeated labels, instructional text and decorative separators from the web remote.
+
 ## [0.32.0] - 2026-12-18
 
 ### Added
