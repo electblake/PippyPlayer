@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
     private fun createContent(): View {
         val padding = (24 * resources.displayMetrics.density).toInt()
         val content = LinearLayout(this).apply {
+            setBackgroundColor(getColor(R.color.home_background))
             orientation = LinearLayout.HORIZONTAL
             setPadding(padding, padding, padding, padding)
         }
@@ -95,12 +96,15 @@ class MainActivity : ComponentActivity() {
         fun label(parent: LinearLayout, value: String, size: Float = 16f) = TextView(this).apply {
             text = value
             textSize = size
+            setTextColor(getColor(R.color.home_text))
             setPadding(0, 0, 0, padding / 3)
             parent.addView(this)
         }
         fun action(value: String, click: () -> Unit) = Button(this).apply {
             text = value
             isAllCaps = false
+            backgroundTintList = getColorStateList(R.color.home_action)
+            setTextColor(getColorStateList(R.color.home_action_text))
             setOnClickListener { click() }
             actions.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
@@ -131,6 +135,9 @@ class MainActivity : ComponentActivity() {
         }
         address = label(remote, "", 14f).apply { setTextIsSelectable(true) }
         label(remote, "After choosing a video, press Home and open another app. Stop PippyPlayer to close the controller and video.", 14f)
-        return ScrollView(this).apply { addView(content) }
+        return ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }
     }
 }

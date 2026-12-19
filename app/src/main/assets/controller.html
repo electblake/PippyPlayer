@@ -198,10 +198,9 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <div class="range"><label for="cropBottom">Bottom crop <output id="cropBottomValue">0%</output></label><div class="slider"><input type="range" id="cropBottom" name="cropBottom" min="-50" max="0" value="0"><span></span></div></div>
 <div class="range"><label for="cropLeft">Left crop <output id="cropLeftValue">0%</output></label><div class="slider"><input type="range" id="cropLeft" name="cropLeft" min="-50" max="0" value="0"><span></span></div></div></details>
 </form></template>
-<section class="card"><label for="playbackErrors">Playback errors</label>
-<select id="playbackErrors"><option value="WAIT">Wait for Next</option><option value="NEXT">Next after 3 seconds</option><option value="TRANSCODE">Try transcode</option></select>
-</section>
 <details id="developerTools" class="card control-group"><summary>Debug</summary>
+<label for="playbackErrors">Playback errors</label>
+<select id="playbackErrors"><option value="WAIT">Wait for Next</option><option value="NEXT">Next after 3 seconds</option><option value="TRANSCODE">Try transcode</option></select>
 <section><label for="debugEnabled" style="display:flex;align-items:center;gap:10px;margin:18px 0 0"><input id="debugEnabled" type="checkbox" role="switch" style="accent-color:LinkText;width:20px;height:20px">Debug info on TV and remote</label><div id="debugPanel" hidden><pre id="debugInfo" style="white-space:pre-wrap;font-size:13px;overflow-wrap:anywhere"></pre></div></section>
 <section aria-labelledby="diagnosticHeading"><h2 id="diagnosticHeading" style="font-size:16px;margin:0 0 10px">Diagnostic logs</h2><div class="row"><button id="showLogs" type="button" aria-expanded="false" aria-controls="diagnosticPanel">Show logs</button><button id="copyLogs" aria-live="polite" type="button" disabled>Copy logs</button></div><div id="diagnosticPanel" hidden><textarea id="diagnosticLogs" aria-label="Diagnostic logs" readonly spellcheck="false" wrap="off"></textarea></div></section>
 </details></main>
@@ -444,13 +443,15 @@ function mountPicker(anchor,label,config,onSelect,onEdit,recents){
     const request=path=>sharedRequest(path,undefined,error);
     let revision=0;
     function dismiss(){
-        search.focus({preventScroll:true});
         clearTimeout(timer);
         revision++;
         results.replaceChildren();
     }
     results.onkeydown=event=>{
-        if(event.key==='Escape')dismiss();
+        if(event.key==='Escape'){
+            search.focus({preventScroll:true});
+            dismiss();
+        }
         if(event.key==='ArrowDown'||event.key==='ArrowUp'){
             event.preventDefault();
             if(event.key==='ArrowDown')event.target.nextElementSibling?.focus();

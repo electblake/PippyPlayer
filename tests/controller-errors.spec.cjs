@@ -119,7 +119,9 @@ for(const kind of ['Performer','Tag']){
             await icon.click();
             await expect(choices).toHaveText([term+' result']);
             expect(queries.at(-1)).toBe(term);
+            await choices.first().focus();
             await page.getByRole('button',{name:'Dismiss results'}).click();
+            await expect(icon).toBeFocused({timeout:1000});
             await expect(input).toHaveValue(term);
             await expect(choices).toHaveCount(0);
             await expect(page.getByRole('button',{name:'Search '+kind.toLowerCase()+'s'})).toBeVisible();
@@ -850,7 +852,11 @@ test('playback error choices sync with TV settings',async({page})=>{
         return route.fulfill({json:stateResponse(state)});
     });
     await page.goto('http://pippy.test/session');
-    const select=page.getByLabel('Playback errors');
+    const debug=page.locator('#developerTools');
+    const select=debug.getByLabel('Playback errors');
+    await expect(select).toBeHidden();
+    await debug.locator('summary').click();
+    await expect(select).toBeVisible();
     await expect(select).toHaveValue('WAIT');
     await select.selectOption({label:'Next after 3 seconds'});
     await expect.poll(()=>state.playbackErrors).toBe('NEXT');

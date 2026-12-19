@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.34.1] - 2026-12-18
+
+### Changed
+
+- Moved **Playback errors** into **Debug** on the web remote.
+
+### Fixed
+
+- Stopped the dismiss button from returning focus to the performer or tag field and reopening the keyboard.
+- Improved contrast on the Android TV home screen. The focused button turns mint and changes to amber while you press Select.
+
 ## [0.34.0] - 2026-12-18
 
 ### Added

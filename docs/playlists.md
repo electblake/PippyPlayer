@@ -6,7 +6,7 @@ Use **Default Player** for video and M3U/M3U8 URLs. Use **Stash DLNA Player** fo
 
 ## Playback errors
 
-Choose **Playback errors** in the TV settings or below the player controls on the remote. The choice applies to all players and takes effect on the next playback error.
+Choose **Playback errors** in the TV settings or under **Debug** on the remote. The choice applies to all players and takes effect on the next playback error.
 
 - **Wait for Next** keeps the failed item selected until you act. This is the default.
 - **Next after 3 seconds** advances when there is another item. Manual navigation, pause, stop or loading a new source cancels the pending advance.
