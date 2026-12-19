@@ -127,7 +127,7 @@ class PlayerService : Service() {
                         withContext(Dispatchers.Main) {
                             players.getValue(call.parameters["playerId"]!!).configure(
                                 position = fields["position"]?.let { requested ->
-                                    val occupied = players.filterKeys { it != call.parameters["playerId"] }.values.map { it.position }
+                                    val occupied = shared.reservedPositions(call.parameters["playerId"])
                                     Position.entries.filter { it !in occupied }.single { it.name == requested }
                                 },
                                 size = fields["size"]?.toInt(), zoom = fields["zoom"]?.toFloat(),

@@ -265,6 +265,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("sorting", queue.sorting.name)
             .put("sourceRequestId", sourceRequest.requestId).put("sourceRevision", sourceRequest.revision).put("sourceLoading", sourceRequest.loading)
             .put("hasPrevious", queue.hasPrevious).put("hasNext", queue.hasNext)
+            .put("positionReleased", settings.positionReleased)
             .put("position", position.name).put("playing", player.isPlaying)
             .put("offsetX", settings.offsetX).put("offsetY", settings.offsetY)
             .put("cropTop", settings.cropTop).put("cropRight", settings.cropRight)
@@ -290,6 +291,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
     suspend fun loadSource(url: String, requestId: String, favouriteUri: String? = null, selectionName: String? = null) {
         cancelErrorAction()
+        if (settings.positionReleased) configure(shared.availablePosition(position), null, null, null)
         val trace = SourceTrace(this, id, requestId, type)
         trace.record("begin")
         playWhenLoaded = true
@@ -365,6 +367,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         player.stop()
         player.clearMediaItems()
         queue.clear()
+        settings.positionReleased = true
         resetDebugInfo()
         loadingListener.update()
         window.visibility = View.GONE
@@ -382,7 +385,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         }
         if (position == null && size == null && zoom == null && offsetX == null && offsetY == null &&
             cropTop == null && cropRight == null && cropBottom == null && cropLeft == null) return
-        if (position != null) this.position = position
+        if (position != null) {
+            this.position = position
+            settings.positionReleased = false
+        }
         if (size != null) this.size = size
         if (zoom != null) this.zoom = zoom
         settings.saveLayout(this.position, this.size, this.zoom, offsetX, offsetY, cropTop, cropRight, cropBottom, cropLeft)

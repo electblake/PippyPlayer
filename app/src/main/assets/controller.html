@@ -35,7 +35,7 @@ body.dark{--primary:#cfbcff;--on-primary:#381e72;--primary-container:#4f378a;--o
 dialog{--_padding:1.5rem;--_top:calc(var(--_padding, 0) + var(--top, 0));--_bottom:calc(var(--_padding, 0) + var(--bottom, 0));display:block;visibility:hidden;border:none;opacity:0;position:fixed;box-shadow:var(--elevate2);color:var(--on-surface);background-color:var(--surface-container-high);padding:var(--_padding);z-index:100;inset:10% auto auto 50%;min-inline-size:20rem;max-inline-size:100%;max-block-size:80%;overflow-x:hidden;overflow-y:auto;transition:all var(--speed3),0s background-color;border-radius:1.75rem;transform:translate(-50%,-4rem);outline:none}dialog.small{inline-size:25%;block-size:25%}dialog.medium{inline-size:50%;block-size:50%}dialog.large{inline-size:75%;block-size:75%}dialog:is(.active,[open]){visibility:visible;opacity:1;transform:translate(-50%)}dialog:popover-open{visibility:visible;opacity:1;transform:translate(-50%)}dialog:is(.top,.right,.bottom,.left,.max){--_padding:1rem}dialog:is(.top,.bottom){opacity:1;block-size:auto;inline-size:100%;min-inline-size:auto;max-block-size:100%}dialog.top{inset:0 auto auto 0;transform:translateY(-100%);border-radius:0 0 1rem 1rem;padding-block-start:var(--_top)}dialog.bottom{inset:auto auto 0 0;transform:translateY(100%);border-radius:1rem 1rem 0 0;padding-block-end:var(--_bottom)}dialog:is(.left,.right){opacity:1;inset:0 auto auto 0;inline-size:auto;block-size:100%;max-block-size:100%;background-color:var(--surface);padding-block:var(--_top) var(--_bottom)}[dir=rtl] dialog.right,dialog.left{inset:0 auto auto 0;border-radius:0 1rem 1rem 0;transform:translateX(-100%)}[dir=rtl] dialog.left,dialog.right{inset:0 0 auto auto;border-radius:1rem 0 0 1rem;transform:translateX(100%)}dialog.max{inset:0 auto auto 0;inline-size:100%;block-size:100%;max-inline-size:100%;max-block-size:100%;transform:translateY(4rem);background-color:var(--surface);border-radius:0;padding-block:var(--_top) var(--_bottom)}dialog:is(.active,[open]):is(.left,.right,.top,.bottom,.max){transform:translate(0)}dialog:popover-open:is(.left,.right,.top,.bottom,.max){transform:translate(0)}dialog.small:is(.left,.right){inline-size:20rem}dialog.medium:is(.left,.right){inline-size:32rem}dialog.large:is(.left,.right){inline-size:44rem}dialog.small:is(.top,.bottom){block-size:16rem}dialog.medium:is(.top,.bottom){block-size:24rem}dialog.large:is(.top,.bottom){block-size:32rem}
 </style>
 <style>
-html{touch-action:pan-x pan-y}
+html{scroll-padding-top:72px;touch-action:pan-x pan-y}
 button,summary,input[type=range]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 [hidden]{display:none!important}
 :root{color-scheme:light dark}
@@ -90,21 +90,25 @@ summary:focus-visible{outline:2px solid Highlight;outline-offset:2px}
 :is([data-control="recentUrls"],[data-control="favouriteUrls"]) button:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
 @media(pointer:coarse){:is([data-control="recentUrls"],[data-control="favouriteUrls"]) button{min-height:44px}:is([data-control="recentUrls"],[data-control="favouriteUrls"]) .recent-edit,:is([data-control="recentUrls"],[data-control="favouriteUrls"]) .recent-delete{width:44px;flex-basis:44px}}
 
-.player-navigation{display:flex;gap:8px;align-items:center}
+.player-navigation{position:sticky;top:0;z-index:5;background:var(--surface);padding-block:4px;display:flex;gap:8px;align-items:center}
 #playerTabs{flex:1;min-width:0;gap:8px;overflow-x:auto;padding:4px 0}
 #addPlayer{width:48px;flex:none;font-size:26px}
 .player-tab{display:flex;flex:none;gap:2px}
-.player-tab [role=tab]{display:block;max-width:11rem;overflow:hidden;text-overflow:ellipsis;border-radius:24px 8px 8px 24px}
+.player-tab [role=tab]{display:block;max-width:11rem;overflow:hidden;text-overflow:ellipsis;border-radius:24px}
 .player-tab button:focus-visible{outline-offset:-4px}
-.player-tab .rename-player{width:48px;padding:0;border-radius:8px 24px 24px 8px}
+
 .player-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 4px}
-.player-heading>div{min-width:0}
+.player-heading>div{min-width:0;flex:1}
 .player-heading h1[data-player-name]{font-size:22px;margin:2px 0 0;overflow-wrap:anywhere}
-.player-heading button{background:transparent;color:var(--error)}
-.rename-player svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.player-heading button{flex:none}
-:is(.layout-details,.control-group)>summary{cursor:pointer;font-size:14px;font-weight:650}
-:is(.layout-details,.control-group)[open]>summary{margin-bottom:12px}
-.layout-details+.layout-details{margin-top:24px}
+.player-heading button,.reset-range{background:transparent;color:var(--accent);width:48px;padding:0;flex:none}
+.player-heading [data-delete-player]{color:var(--error)}
+.player-heading svg,.reset-range svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.control-group>summary{cursor:pointer;font-size:14px;font-weight:650}
+.control-group[open]>summary{margin-bottom:12px}
+.player-panel>.control-group+details{margin-top:12px}
+.range:has(.reset-range){display:grid;grid-template-columns:minmax(0,1fr) 48px;column-gap:8px;align-items:center}
+.range:has(.reset-range) label{grid-column:1/-1}
+[data-control="clearPlaylistCache"]{margin-top:10px}
 #developerTools>section+section{margin-top:24px}
 #diagnosticLogs{width:100%;height:20rem;resize:vertical;overflow:auto;white-space:pre;font:12px/1.5 monospace;background:Field;color:FieldText;border:1px solid ButtonBorder;padding:8px;margin-top:12px}textarea:focus-visible{outline:3px solid LinkText;outline-offset:3px}
 [data-type="DEFAULT"]{--accent:#205c99}
@@ -136,8 +140,7 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <button type="button" data-type="STASH_PERFORMER">Stash Performer Player</button>
 <button type="button" data-type="STASH_TAG">Stash Tag Player</button>
 <form method="dialog"><button>Cancel</button></form></dialog>
-<p id="noPlayers" hidden>No players yet. Select + to add a player.</p><pre id="controllerError" role="alert" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;color:CanvasText"></pre><div id="playerPanels"></div><template id="playerTemplate"><form id="controls"><div class="player-heading"><div><span class="player-kind"></span><h1 data-player-name></h1></div><button type="button" data-delete-player>Delete player</button></div><details class="card control-group" open><summary data-selection-title>Source selection</summary><label for="url">Video URL</label><input id="url" name="url" type="text" inputmode="url" placeholder="Video or playlist URL" autocomplete="off" autocapitalize="none" spellcheck="false" required>
-<details id="recentSources"><summary>Recent URLs <span id="recentCount">(0)</span></summary><p>Select a URL to play it immediately. Most recent first.</p><label for="historySearch">Search recent URLs</label><input id="historySearch" type="search" placeholder="Search by name or URL" autocomplete="off"><ul id="recentUrls" aria-label="Recent URLs"></ul><p id="historyEmpty" role="status">URLs you play will appear here.</p></details><details id="favouriteSources"><summary>Favourites <span id="favouriteCount">(0)</span></summary><p>Shared across all players. Select a video to play the playlist from that video.</p><button id="playFavourites" type="button" disabled>Play favourites</button><label for="favouriteSearch">Search favourites</label><input id="favouriteSearch" type="search" placeholder="Search by name or URL" autocomplete="off"><ul id="favouriteUrls" aria-label="Favourites"></ul><p id="favouriteEmpty" role="status">Star a playing video to save it here.</p></details><button class="primary" type="submit">Play</button><p id="status" role="status"></p><pre id="requestError" role="alert" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;font:13px system-ui;color:CanvasText;user-select:text"></pre></details>
+<p id="noPlayers" hidden>No players yet. Select + to add a player.</p><pre id="controllerError" role="alert" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;color:CanvasText"></pre><div id="playerPanels"></div><template id="playerTemplate"><form id="controls"><div class="player-heading"><div><span class="player-kind"></span><h1 data-player-name></h1></div><button type="button" data-delete-player><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button></div>
 <details class="card control-group" open><summary>Playback</summary><div class="playback" role="group" aria-label="Playback controls"><button type="button" data-action="play" aria-label="Resume playback" title="Resume playback"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class=""><path d="m7 4 14 8-14 8z"/></svg></button><button type="button" data-action="pause" aria-label="Pause playback" title="Pause playback"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class=""><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button><button type="button" data-action="stop" aria-label="Stop playback" title="Stop playback"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class=""><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button><button type="button" data-action="toggle-repeat" aria-label="Repeat current video" title="Repeat current video: off" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="seek"><path d="m17 2 4 4-4 4M3 11V8a2 2 0 0 1 2-2h16M7 22l-4-4 4-4m14-1v3a2 2 0 0 1-2 2H3"/><text x="12" y="15.5" text-anchor="middle">1</text></svg></button><button type="button" data-action="toggle-visibility" aria-label="Show player and resume" title="Show player and resume" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="seek"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path id="eyeSlash" d="m3 3 18 18"/></svg></button><button type="button" data-action="favourite" aria-label="Add current video to favourites" title="Add current video to favourites" aria-pressed="false" disabled>☆</button>
 <button type="button" data-action="skip-backward-60" aria-label="Skip backward 1 minute" title="Skip backward 1 minute" disabled>&minus;1m</button>
 <button type="button" data-action="skip-backward-30" aria-label="Skip backward 30 seconds" title="Skip backward 30 seconds" disabled>&minus;30s</button>
@@ -150,27 +153,31 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <div class="slider"><input type="range" id="scrubber" aria-label="Playback position" min="0" step="1" value="0" disabled><span></span></div>
 <div class="row"><span id="elapsed"></span><span id="duration"></span></div>
 </div>
-<p id="nowPlaying" aria-live="polite"></p><div class="row"><button type="button" data-action="previous" aria-label="Previous video" title="Previous video" disabled>Previous</button><button type="button" data-action="next" aria-label="Next video" title="Next video" disabled>Next</button></div><div class="range"><label for="sorting">Sorting</label><select id="sorting"><option value="DEFAULT">Default</option><option value="LENGTH_SHORTEST">Length (Shortest)</option><option value="LENGTH_LONGEST">Length (Longest)</option><option value="NAME">Name</option><option value="RANDOM">Random</option></select></div></details>
-<details class="card control-group" open><summary>Position and display</summary>
-<details class="layout-details" open><summary>Position</summary>
+<p id="nowPlaying" aria-live="polite"></p><div class="row"><button type="button" data-action="previous" aria-label="Previous video" title="Previous video" disabled>Previous</button><button type="button" data-action="next" aria-label="Next video" title="Next video" disabled>Next</button></div><div class="range"><label for="sorting">Sorting</label><select id="sorting"><option value="DEFAULT">Default</option><option value="LENGTH_SHORTEST">Length (Shortest)</option><option value="LENGTH_LONGEST">Length (Longest)</option><option value="NAME">Name</option><option value="RANDOM">Random</option></select></div>
+<div class="range"><label for="volume">Volume <output id="volumeValue">50%</output></label><div class="slider"><input type="range" id="volume" name="volume" min="0" max="100" value="50"><span></span></div></div></details>
+<details class="card control-group" open><summary data-selection-title>Source selection</summary><label data-source-label for="url">Video URL</label><input id="url" name="url" type="text" inputmode="url" placeholder="Video or playlist URL" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+<details id="favouriteSources"><summary>Favourites <span id="favouriteCount">(0)</span></summary><p>Shared across all players. Select a video to play the playlist from that video.</p><button id="playFavourites" type="button" disabled>Play favourites</button><label for="favouriteSearch">Search favourites</label><input id="favouriteSearch" type="search" placeholder="Search by name or URL" autocomplete="off"><ul id="favouriteUrls" aria-label="Favourites"></ul><p id="favouriteEmpty" role="status">Star a playing video to save it here.</p></details><button class="primary" type="submit">Play</button><p id="status" role="status"></p><pre id="requestError" role="alert" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;font:13px system-ui;color:CanvasText;user-select:text"></pre>
+<section><button id="clearPlaylistCache" type="button">Clear playlist cache</button><p id="playlistCacheStatus" role="status" style="font-size:13px"></p></section></details>
+<details class="card control-group" id="recentSources"><summary>Recent URLs <span id="recentCount">(0)</span></summary><p>Select a URL to play it immediately. Most recent first.</p><label for="historySearch">Search recent URLs</label><input id="historySearch" type="search" placeholder="Search by name or URL" autocomplete="off"><ul id="recentUrls" aria-label="Recent URLs"></ul><p id="historyEmpty" role="status">URLs you play will appear here.</p></details>
+<details class="card control-group" open><summary>Position</summary>
 <fieldset aria-label="Position presets"><div class="grid" id="positions"></div></fieldset>
 <div class="range"><label for="offsetX">Horizontal screen offset <output id="offsetXValue">0%</output></label><div class="slider"><input type="range" id="offsetX" name="offsetX" min="-100" max="100" value="0"><span></span></div></div>
 <div class="range"><label for="offsetY">Vertical screen offset <output id="offsetYValue">0%</output></label><div class="slider"><input type="range" id="offsetY" name="offsetY" min="-100" max="100" value="0"><span></span></div></div></details>
-<details class="layout-details"><summary>Cropping</summary>
+<details class="card control-group" open><summary>Sizing</summary>
+<div class="range"><label for="size">Size <output id="sizeValue">30%</output></label><div class="slider"><input type="range" id="size" name="size" min="15" max="90" value="30"><span></span></div></div>
+<div class="range"><label for="zoom">Zoom <output id="zoomValue">1.0×</output></label><div class="slider"><input type="range" id="zoom" name="zoom" min="1" max="3" step="0.1" value="1"><span></span></div></div></details>
+<details class="card control-group"><summary>Cropping</summary>
 <div class="range"><label for="cropTop">Top crop <output id="cropTopValue">0%</output></label><div class="slider"><input type="range" id="cropTop" name="cropTop" min="-50" max="0" value="0"><span></span></div></div>
 <div class="range"><label for="cropRight">Right crop <output id="cropRightValue">0%</output></label><div class="slider"><input type="range" id="cropRight" name="cropRight" min="-50" max="0" value="0"><span></span></div></div>
 <div class="range"><label for="cropBottom">Bottom crop <output id="cropBottomValue">0%</output></label><div class="slider"><input type="range" id="cropBottom" name="cropBottom" min="-50" max="0" value="0"><span></span></div></div>
 <div class="range"><label for="cropLeft">Left crop <output id="cropLeftValue">0%</output></label><div class="slider"><input type="range" id="cropLeft" name="cropLeft" min="-50" max="0" value="0"><span></span></div></div></details>
-<div class="range"><label for="size">Size <output id="sizeValue">30%</output></label><div class="slider"><input type="range" id="size" name="size" min="15" max="90" value="30"><span></span></div></div>
-<div class="range"><label for="zoom">Zoom <output id="zoomValue">1.0×</output></label><div class="slider"><input type="range" id="zoom" name="zoom" min="1" max="3" step="0.1" value="1"><span></span></div></div>
-<div class="range"><label for="volume">Volume <output id="volumeValue">50%</output></label><div class="slider"><input type="range" id="volume" name="volume" min="0" max="100" value="50"><span></span></div></div></details></form></template>
+</form></template>
 <section class="card"><label for="playbackErrors">Playback errors</label>
 <select id="playbackErrors"><option value="WAIT">Wait for Next</option><option value="NEXT">Next after 3 seconds</option><option value="TRANSCODE">Try transcode</option></select>
 <p>Applies to all players. Try transcode requests one alternate HLS stream for a Stash scene when available.</p></section>
-<details id="developerTools" class="card control-group"><summary>Debug and cache</summary>
+<details id="developerTools" class="card control-group"><summary>Debug</summary>
 <section><label for="debugEnabled" style="display:flex;align-items:center;gap:10px;margin:18px 0 0"><input id="debugEnabled" type="checkbox" role="switch" style="accent-color:LinkText;width:20px;height:20px">Debug info on TV and remote</label><div id="debugPanel" hidden><pre id="debugInfo" style="white-space:pre-wrap;font-size:13px;overflow-wrap:anywhere"></pre><p style="font-size:13px">Network input includes current playback and next-video preloading, not your connection’s maximum speed. Buffered time measures playable media ahead. The decoder name identifies the active hardware video decoder.</p></div></section>
 <section aria-labelledby="diagnosticHeading"><h2 id="diagnosticHeading" style="font-size:16px;margin:0 0 10px">Diagnostic logs</h2><div class="row"><button id="showLogs" type="button" aria-expanded="false" aria-controls="diagnosticPanel">Show logs</button><button id="copyLogs" aria-live="polite" type="button" disabled>Copy logs</button></div><div id="diagnosticPanel" hidden><p style="font-size:13px">Live tail · Latest 200 TV lines and up to 100 errors from this remote session. Copy includes the displayed logs.</p><textarea id="diagnosticLogs" aria-label="Diagnostic logs" readonly spellcheck="false" wrap="off"></textarea></div></section>
-<section><button id="clearPlaylistCache" type="button">Clear playlist cache</button><p id="playlistCacheStatus" role="status" style="font-size:13px"></p></section>
 </details></main>
 <script>
 const theme=matchMedia('(prefers-color-scheme: dark)');
@@ -223,7 +230,6 @@ function selectPlayer(id,focus=false){
         controller.panel.hidden=!selected;
         controller.button.setAttribute('aria-selected',String(selected));
         controller.button.tabIndex=selected?0:-1;
-        controller.renameButton.tabIndex=selected?0:-1;
         if(selected&&focus)controller.button.focus();
     }
 }
@@ -280,7 +286,7 @@ function mountStashSearch(form,source,config,play){
     source.type='hidden';
     form.querySelector('.primary').hidden=true;
     let saved,filterPicker,clear,filterSummary;
-    const primary=mountPicker(source,form.querySelector('label'),config,false,item=>select(item),()=>{selected=undefined;});
+    const primary=mountPicker(source,form.querySelector('[data-source-label]'),config,false,item=>select(item),()=>{selected=undefined;});
     const orientationLabel=document.createElement('label');
     orientationLabel.innerHTML='<span>Orientation</span><select><option value="">Use filter default</option><option value="PORTRAIT">Portrait</option><option value="LANDSCAPE">Landscape</option></select>';
     primary.results.after(orientationLabel);
@@ -509,12 +515,13 @@ function mountPlayer(initial){
     tab.title=playerTypes.querySelector('[data-type="'+initial.type+'"]').textContent.split(' · ')[0];
     panel.querySelector('.player-kind').textContent=tab.title;
     if(initial.type!=='DEFAULT'&&!stashSearch[initial.type]){
-        panel.querySelector('label').textContent=initial.type==='STASH_API'?'Stash URL':'Stash DLNA URL';
+        panel.querySelector('[data-source-label]').textContent=initial.type==='STASH_API'?'Stash URL':'Stash DLNA URL';
         panel.querySelector('[data-control="url"]').placeholder=initial.type==='STASH_API'
             ?'Full Stash scene or collection URL':'Scene, collection or UPnP URL';
     }
     tab.setAttribute('role','presentation');
-    tab.append(button,renameButton);
+    tab.append(button);
+    panel.querySelector('[data-delete-player]').before(renameButton);
     document.querySelector('#playerTabs').append(tab);
     document.querySelector('#playerPanels').append(panel);
     const playerBase=base+'/players/'+initial.id;
@@ -534,9 +541,15 @@ const form = panel, status = panel.querySelector('[data-control="status"]');
 const loadingMessage=initial.type==='STASH_TAG'?'Loading scenes…':'Loading source…';
 const positions = ['TOP_LEFT','TOP_CENTER','TOP_RIGHT','MIDDLE_LEFT','MIDDLE_CENTER','MIDDLE_RIGHT','BOTTOM_LEFT','BOTTOM_CENTER','BOTTOM_RIGHT'];
 const arrows = ['↖','↑','↗','←','•','→','↙','↓','↘'];
+panel.querySelector('[data-control="clearPlaylistCache"]').onclick=async()=>{
+    const status=panel.querySelector('[data-control="playlistCacheStatus"]');
+    status.textContent='';
+    await sharedRequest('/playlist-cache/clear',{method:'POST'});
+    status.textContent='Playlist cache cleared. Saved settings and current playback are unchanged.';
+};
 const rangeFields = ['size','zoom','volume','offsetX','offsetY','cropTop','cropRight','cropBottom','cropLeft'];
 let position = 'BOTTOM_RIGHT';
-let confirmedPosition=initial.position;
+let confirmedPosition;
 let positionWrites=0;
 let sourceLoading=false;
 let sourceRevision=initial.sourceRevision;
@@ -571,7 +584,7 @@ const recentList=panel.querySelector('[data-control="recentUrls"]');
 let replaySelection,selectionName;
 let urlOrder;
 if(initial.type==='STASH_API'){
-    urlOrder=mountStashOrder(recentSources,'Server default',()=>{
+    urlOrder=mountStashOrder(panel.querySelector('[data-control="favouriteSources"]'),'Server default',()=>{
         const url=new URL(urlInput.value);
         urlOrder.write(url.searchParams);
         urlInput.value=url.href;
@@ -772,7 +785,7 @@ function labels(){
     for(const id of rangeFields){
         const input=panel.querySelector('[data-control="'+id+'"]');
         updateTrack(input);
-        panel.querySelector('[data-control="'+id+'Value"]').textContent=input.value+(id==='zoom'?'×':'%');
+        panel.querySelector('[data-control="'+id+'Value"]').textContent=id==='zoom'?input.valueAsNumber.toFixed(1)+'×':input.value+'%';
     }
 }
 async function apply(field,value){
@@ -811,6 +824,19 @@ for(const id of rangeFields){
     const input=panel.querySelector('[data-control="'+id+'"]');
     input.oninput=()=>{pendingFields.add(id);labels();};
     input.onchange=()=>apply(id,input.value);
+    if(id==='offsetX'||id==='offsetY')continue;
+    const reset=document.createElement('button');
+    reset.type='button';
+    reset.className='reset-range';
+    reset.title='Reset '+input.labels[0].firstChild.textContent.trim().toLowerCase();
+    reset.setAttribute('aria-label',reset.title);
+    reset.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>';
+    reset.onclick=()=>{
+        input.value=input.defaultValue;
+        labels();
+        return apply(id,input.value);
+    };
+    input.closest('.range').append(reset);
 }
 const scrubber=panel.querySelector('[data-control="scrubber"]');
 const elapsed=panel.querySelector('[data-control="elapsed"]');
@@ -852,7 +878,7 @@ else sorting.onchange=async()=>{
 };
 function start(){const s=initial;for(const id of ['url',...rangeFields])panel.querySelector('[data-control="'+id+'"]').value=s[id];selectPosition(s.position);labels();showStatus(s);}
 function showStatus(s){
-confirmedPosition=s.position;
+confirmedPosition=s.positionReleased?null:s.position;
 if(button.textContent!==s.name){
     button.textContent=s.name;
     button.title=s.name;
@@ -873,7 +899,7 @@ for(const id of rangeFields){
     const input=panel.querySelector('[data-control="'+id+'"]');
     if(!pendingFields.has(id)&&document.activeElement!==input)input.value=s[id];
 }
-if(!positionWrites)selectPosition(s.position);
+if(!positionWrites)selectPosition(confirmedPosition);
 if(!urlDirty&&document.activeElement!==urlInput){urlInput.value=s.url;if(urlOrder)syncUrlOrder();}
 labels();
 updateRecentUrls(s.recentUrls,s.recentUrlNames);
@@ -926,7 +952,7 @@ const emptyTag=s.type==='STASH_TAG'&&s.sourceRequestId&&!s.queueLength&&errorVie
 status.textContent=sourceBusy?loadingMessage:emptyTag?'No scenes match this tag and the current filters.':
     s.playing?'Playing':s.loading&&errorView.hidden?s.loadingText:s.queueLength?s.playbackState:'';}
 start();
-    controllers.set(initial.id,{panel,tab,button,renameButton,showStatus,pendingPosition:()=>positionWrites>0?position:null,reservedPositions:()=>[confirmedPosition,position],dispose:cancelLocalSource});
+    controllers.set(initial.id,{panel,tab,button,showStatus,pendingPosition:()=>positionWrites>0?position:null,reservedPositions:()=>[confirmedPosition,position].filter(Boolean),dispose:cancelLocalSource});
 }
 function refresh(s){
     if(s.revision<=latestRevision)return;
@@ -972,12 +998,6 @@ for(const choice of playerTypes.querySelectorAll('[data-type]'))choice.onclick=a
         refresh(await readState());
         if(controllers.has(player.id))selectPlayer(player.id,true);
     }finally{updatePositionAvailability();}
-};
-document.querySelector('#clearPlaylistCache').onclick=async()=>{
-    const status=document.querySelector('#playlistCacheStatus');
-    status.textContent='';
-    await sharedRequest('/playlist-cache/clear',{method:'POST'});
-    status.textContent='Playlist cache cleared. Saved settings and current playback are unchanged.';
 };
 const developerTools=document.querySelector('#developerTools');
 const diagnosticPanel=document.querySelector('#diagnosticPanel');

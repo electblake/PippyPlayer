@@ -18,6 +18,9 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     val size: Int get() = preferences.getInt("size", 30)
     val zoom: Float get() = preferences.getFloat("zoom", 1f)
     val position: Position get() = Position.valueOf(preferences.getString("position", Position.BOTTOM_RIGHT.name)!!)
+    var positionReleased: Boolean
+        get() = preferences.getBoolean("positionReleased", false)
+        set(value) { preferences.edit { putBoolean("positionReleased", value) } }
     val offsetX: Int get() = preferences.getInt("offsetX", 0)
     val offsetY: Int get() = preferences.getInt("offsetY", 0)
     val cropTop: Int get() = preferences.getInt("cropTop", 0)

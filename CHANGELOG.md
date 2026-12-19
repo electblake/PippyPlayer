@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-18
+
+### Added
+
+- Kept player tabs visible while scrolling through the web remote.
+- Added individual reset buttons for volume, size, zoom and all four crop edges.
+
+### Changed
+
+- Moved playback controls and volume to the top of every player. Placed rename and delete icons beside the selected player's name.
+- Gave recent selections, position and cropping their own top-level groups. Grouped size and zoom under **Sizing**.
+- Moved **Clear playlist cache** into each player's selection group. It still clears the shared playlist cache.
+
+### Fixed
+
+- Released grid positions when playback stops so another player can use the space. Paused players keep their positions.
+
 ## [0.31.0] - 2026-12-14
 
 ### Added

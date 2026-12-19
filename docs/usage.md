@@ -18,7 +18,11 @@ Use the **Repeat current video** button (repeat arrows with a **1**) to toggle l
 
 ## Multiple players
 
-The remote opens on **Player 1**. Select **+** and choose a blue **Default Player** for video and playlist URLs, a brown **Stash DLNA Player** for UPnP browsing, an amber **Stash URL Player** for full Stash links over GraphQL or a teal **Stash Scenes Player** for saved scene filters. To [search by name](playlists.md#stash-performer-player-and-stash-tag-player), choose the purple **Stash Performer Player** or burgundy **Stash Tag Player**. Existing Stash tabs retain their settings and history as Stash DLNA players. Each player has its own playback, playlist sorting, repeat, visibility, volume, position, size, and zoom controls. Switching tabs keeps every other player running and preserves unfinished URL input. New players start with default settings; position their windows separately to see them together.
+The remote opens on **Player 1**. Select **+** and choose a blue **Default Player** for video and playlist URLs, a brown **Stash DLNA Player** for UPnP browsing, an amber **Stash URL Player** for full Stash links over GraphQL or a teal **Stash Scenes Player** for saved scene filters. To [search by name](playlists.md#stash-performer-player-and-stash-tag-player), choose the purple **Stash Performer Player** or burgundy **Stash Tag Player**. Existing Stash tabs retain their settings and history as Stash DLNA players. Each player has its own playback, playlist sorting, repeat, visibility, volume, position, size, and zoom controls. Switching tabs keeps every other player running and preserves unfinished URL input. Use the pencil or trash icon inside the selected player to rename or delete it. The tabs stay visible as you scroll.
+
+**Playback** includes volume. **Sizing** contains size and zoom. Tap the reset icon beside a slider to restore just that value (volume 50%, size 30%, zoom 1.0× or crop 0% per edge). Open **Recent URLs** or **Recent selections** to replay a previous choice. **Clear playlist cache** in the selection group clears the shared playlist cache for all players.
+
+Stopping a player releases its grid position. Pausing keeps the position reserved. Choose a preset to reserve a position again. When you start a new source, the player uses its previous position if free or an available position if another player has taken it.
 
 Recent URLs and their display names are shared among players of the same type. Favourites remain shared across all types.
 

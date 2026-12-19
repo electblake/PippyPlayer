@@ -87,10 +87,18 @@ class PlaybackSettings(private val context: Context) {
         val ids = JSONArray(shared.getString("players", "[\"1\"]")!!)
         return List(ids.length()) { ids.getString(it) }
     }
+    fun reservedPositions(excluding: String? = null): Set<Position> =
+        playerIds.filter { it != excluding }.map { PlayerSettings(context, it) }
+            .filterNot { it.positionReleased }.map { it.position }.toSet()
+
+    fun availablePosition(preferred: Position = Position.BOTTOM_RIGHT): Position {
+        val occupied = reservedPositions()
+        return (listOf(preferred) + Position.entries.reversed()).first { it !in occupied }
+    }
+
     fun addPlayer(type: PlayerType = PlayerType.DEFAULT): String {
         val ids = playerIds
-        val occupied = ids.map { player(it).position }.toSet()
-        val position = Position.entries.reversed().first { it !in occupied }
+        val position = availablePosition()
         val nextId = shared.getInt("nextPlayerId", 2)
         val id = nextId.toString()
         PlayerSettings(context, id).apply {
