@@ -41,11 +41,13 @@ class SettingsActivity : Activity() {
         }
         fun label(value: String, size: Float = 16f) = TextView(this).apply {
             text = value
+            if (value.isEmpty()) visibility = View.GONE
             textSize = size
+            if (size == 20f) setTextColor(getColor(R.color.brand_blue))
             setPadding(0, padding / 4, 0, padding / 4)
             content.addView(this)
         }
-        label("Setting", 24f)
+        content.brandTitle("Settings")
         fun serverField(title: String, keyboard: Int) = EditText(this).apply {
             id = View.generateViewId()
             inputType = keyboard
@@ -70,9 +72,7 @@ class SettingsActivity : Activity() {
         }
         content.addView(actionsOnError)
         stopObserving = shared.observePlaybackErrors { actionsOnError.setSelection(it.ordinal) }
-        label("Applies to all players. Try transcode uses one alternate HLS stream for a Stash scene when available.")
         label("Stash API", 20f)
-        label("Enter the server URL including http:// or https:// for saved scene filters. Leave the key blank for an open server. The URL player sends the same key to pasted links. Use trusted servers and remotes.", 16f)
         val stashServer = serverField("Stash server URL", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         stashServer.setText(shared.stashServer)
         val apiKey = serverField("API key (optional)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -96,6 +96,7 @@ class SettingsActivity : Activity() {
                 val server = stashServer.text.toString().trim()
                 val key = apiKey.text.toString().trim()
                 isEnabled = false
+                result.visibility = View.VISIBLE
                 result.setText(R.string.testing_connection)
                 scope.launch {
                     val connected = withContext(Dispatchers.IO) { StashApiVideoProvider.testConnection(server, key) }
@@ -105,7 +106,6 @@ class SettingsActivity : Activity() {
             }
         })
         label("DLNA server", 20f)
-        label("Shared by all Stash DLNA players. Enter the IP address or hostname without a protocol.", 16f)
         val saved = URI(shared.upnpServer)
         val server = serverField("Server address", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         server.setText(saved.host)
@@ -131,7 +131,6 @@ class SettingsActivity : Activity() {
         }
         hoursLabel.labelFor = hours.id
         content.addView(hours)
-        label("Reuse downloaded playlists across all players. 0 disables caching. Video streams are not cached.", 16f)
         content.addView(Button(this).apply {
             text = "Save cache duration"
             setOnClickListener {
@@ -147,12 +146,12 @@ class SettingsActivity : Activity() {
             setOnClickListener {
                 scope.launch {
                     PlaylistCache(this@SettingsActivity).clear()
-                    cacheStatus.text = "Playlist cache cleared. Saved settings and current playback are unchanged."
+                    cacheStatus.visibility = View.VISIBLE
+                    cacheStatus.text = "Playlist cache cleared."
                 }
             }
         })
         label("Import recent URLs", 20f)
-        label("Copy the original list and its names into a shared player history. Existing entries stay first.")
         val importStatus = label("")
         for (type in PlayerType.entries.filterNot { it.usesStashServer }) {
             content.addView(Button(this).apply {
@@ -160,12 +159,13 @@ class SettingsActivity : Activity() {
                 setOnClickListener {
                     val history = shared.history(type)
                     history.importLegacy()
+                    importStatus.visibility = View.VISIBLE
                     importStatus.text = getString(R.string.recent_count, type.label, history.recentUrls.size)
                 }
             })
         }
         label("Player buffer settings", 20f)
-        if (playerIds.isEmpty()) label("Add a player from the remote to configure playback settings.", 16f)
+        if (playerIds.isEmpty()) label("No players", 16f)
         val playerSelector = Spinner(this).apply {
             contentDescription = "Player"
             adapter = ArrayAdapter(this@SettingsActivity, android.R.layout.simple_spinner_dropdown_item,
@@ -182,7 +182,6 @@ class SettingsActivity : Activity() {
         }
         cacheLabel.labelFor = cache.id
         content.addView(cache)
-        label("Wait for this much buffered video after a delivery stall. Restart PippyPlayer's service to apply changes. Players share a 32 MiB sample budget. Forward buffering targets 10Ã¢â‚¬â€œ20 seconds within each active playerÃ¢â‚¬â„¢s share. Only a single active player preloads its next video, up to 3 seconds.", 16f)
         playerSelector.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>, view: View?, position: Int, id: Long) {
                 settings = shared.player(playerIds[position])
@@ -199,7 +198,7 @@ class SettingsActivity : Activity() {
             }
         })
         label("Device info", 20f)
-        val deviceInfo = label("Reading device informationÃ¢â‚¬Â¦", 14f).apply { setTextIsSelectable(true) }
+        val deviceInfo = label("Reading device information…", 14f).apply { setTextIsSelectable(true) }
         scope.launch {
             val report = withContext(Dispatchers.IO) { DeviceInfo.report(this@SettingsActivity) }
             deviceInfo.text = report

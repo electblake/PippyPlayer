@@ -1,5 +1,21 @@
 <resources>
-    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@drawable/tv_background</item>
+        <item name="android:colorBackground">@color/home_background</item>
+        <item name="android:colorPrimary">@color/brand_purple</item>
+        <item name="android:colorAccent">@color/brand_blue</item>
+        <item name="android:colorControlActivated">@color/brand_blue</item>
+        <item name="android:colorControlHighlight">#805740C7</item>
+        <item name="android:textColorPrimary">@color/home_text</item>
+        <item name="android:textColorSecondary">#C5CCE9</item>
+        <item name="android:buttonStyle">@style/TvButton</item>
+    </style>
+    <style name="TvButton" parent="android:style/Widget.Material.Button">
+        <item name="android:background">@drawable/tv_action</item>
+        <item name="android:textColor">@color/home_action_text</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:paddingHorizontal">16dp</item>
+        <item name="android:minHeight">48dp</item>
     </style>
 </resources>

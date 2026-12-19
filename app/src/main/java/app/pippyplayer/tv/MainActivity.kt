@@ -56,10 +56,9 @@ class MainActivity : ComponentActivity() {
                 val origin = if (intent.hasExtra("controller_origin")) controllerOrigin
                     else "$controllerOrigin:${PlayerState.controllerPort}"
                 val url = "$origin/${PlayerState.token}"
+                remoteTitle.text = if (PlayerState.running) "Remote control" else "Remote offline"
                 qr.visibility = if (PlayerState.running) View.VISIBLE else View.GONE
                 address.visibility = if (PlayerState.running) View.VISIBLE else View.GONE
-                instructions.text = if (PlayerState.running) "Scan to open the remote. Connect your phone to the same network as this TV."
-                    else "Start PippyPlayer to show the remote’s QR code."
                 if (PlayerState.running && address.text.toString() != url) {
                     val matrix = QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, 420, 420, mapOf(EncodeHintType.MARGIN to 2))
                     qr.setImageBitmap(createBitmap(420, 420).apply {
@@ -76,13 +75,12 @@ class MainActivity : ComponentActivity() {
     private lateinit var stop: Button
     private lateinit var debug: Button
     private lateinit var qr: ImageView
+    private lateinit var remoteTitle: TextView
     private lateinit var address: TextView
-    private lateinit var instructions: TextView
 
     private fun createContent(): View {
         val padding = (24 * resources.displayMetrics.density).toInt()
         val content = LinearLayout(this).apply {
-            setBackgroundColor(getColor(R.color.home_background))
             orientation = LinearLayout.HORIZONTAL
             setPadding(padding, padding, padding, padding)
         }
@@ -103,13 +101,10 @@ class MainActivity : ComponentActivity() {
         fun action(value: String, click: () -> Unit) = Button(this).apply {
             text = value
             isAllCaps = false
-            backgroundTintList = getColorStateList(R.color.home_action)
-            setTextColor(getColorStateList(R.color.home_action_text))
             setOnClickListener { click() }
             actions.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
-        label(actions, "PippyPlayer", 24f)
-        label(actions, "Play video over other apps. Control playback from your phone.")
+        actions.brandTitle("PippyPlayer")
         permission = action("Allow display over other apps") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
         }
@@ -123,11 +118,12 @@ class MainActivity : ComponentActivity() {
             startService(Intent(this, PlayerService::class.java).putExtra("debugEnabled", !PlayerState.debugEnabled))
         }
         action("App updates") { startActivity(Intent(this, UpdateActivity::class.java)) }
-        action("Setting") { startActivity(Intent(this, SettingsActivity::class.java)) }
+        action("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
         action("Pause sync") { startActivity(Intent(this, PauseSyncActivity::class.java)) }
         action("Diagnostic log") { startActivity(Intent(this, DiagnosticActivity::class.java)) }
-        label(remote, "Remote control", 20f)
-        instructions = label(remote, "")
+        remoteTitle = label(remote, "", 20f).apply {
+            setTextColor(getColor(R.color.brand_blue))
+        }
         qr = ImageView(this).apply {
             contentDescription = "Scan to open your PippyPlayer controller"
             adjustViewBounds = true
@@ -135,7 +131,6 @@ class MainActivity : ComponentActivity() {
             remote.addView(this, LinearLayout.LayoutParams(size, size))
         }
         address = label(remote, "", 14f).apply { setTextIsSelectable(true) }
-        label(remote, "After choosing a video, press Home and open another app. Stop PippyPlayer to close the controller and video.", 14f)
         return ScrollView(this).apply {
             isFillViewport = true
             addView(content)

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-19
+
+### Changed
+
+- Updated the Android TV and Google TV launcher artwork, app screens and updater with the purple and blue PippyPlayer branding and brighter focus indicators.
+- Updated the web remote’s light and dark themes while preserving all seven player colors.
+- Added the gradient logo and wordmark to the README.
+
+### Fixed
+
+- Hid older release notes when the installed app is up to date.
+- Fixed garbled text in Settings and removed empty status rows.
+
 ## [0.43.0] - 2026-12-19
 
 ### Added

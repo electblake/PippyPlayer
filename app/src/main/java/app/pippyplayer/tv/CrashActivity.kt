@@ -22,14 +22,7 @@ class CrashActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(padding, padding, padding, padding)
         }
-        content.addView(TextView(this).apply {
-            setText(R.string.crash_title)
-            textSize = 26f
-        })
-        content.addView(TextView(this).apply {
-            setText(R.string.crash_description)
-            textSize = 16f
-        })
+        content.brandTitle(getString(R.string.crash_title))
         val actions = LinearLayout(this)
         val copy = Button(this).apply {
             setText(R.string.crash_copy)

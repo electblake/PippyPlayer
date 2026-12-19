@@ -1818,3 +1818,26 @@ test('Debug merges multiline events and copies only included sources',async({pag
     for(const filter of await filters.all())await filter.check();
     await expect(viewer).toHaveValue(/DEVICE_INFO.*SERVER.*REMOTE UI.*SERVER new.*STOP/s);
 });
+
+test('branding keeps every player accent and selected tab color on mobile and desktop',async({page})=>{
+    const colors={DEFAULT:'#205c99',STASH_DLNA:'#6b4c3a',STASH_API:'#8c4a15',STASH_SCENES:'#12665c',STASH_PERFORMER:'#6a408e',STASH_PATH:'#40569c',STASH_TAG:'#923452'};
+    const players=Object.keys(colors).map((type,i)=>({...player(String(i)),type}));
+    const histories=Object.fromEntries(players.map(({type})=>[type,{recentUrls:[],recentUrlNames:{}}]));
+    await page.route('http://pippy.test/session',route=>route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')}));
+    await page.route('http://pippy.test/session/state',route=>route.fulfill({json:stateResponse({players,histories})}));
+    await page.goto('http://pippy.test/session');
+    for(const width of [390,1200])for(const colorScheme of ['light','dark']){
+        await page.setViewportSize({width,height:844});
+        await page.emulateMedia({colorScheme});
+        await expect(page.locator('body')).toHaveCSS('--primary',colorScheme==='dark'?'#cfbaff':'#5829b5');
+        for(const {id,type} of players){
+            const tab=page.locator('#player-selector-'+id);
+            await tab.click();
+            const rgb='rgb('+colors[type].slice(1).match(/../g).map(n=>parseInt(n,16)).join(', ')+')';
+            await expect(page.locator('body')).toHaveCSS('--accent',colors[type]);
+            await expect(tab).toHaveCSS('background-color',rgb);
+            await expect(page.locator('#player-panel-'+id+' .primary')).toHaveCSS('background-color',rgb);
+            expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+        }
+    }
+});

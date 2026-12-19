@@ -3,6 +3,29 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+abstract class TvArtwork : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val artwork: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val folder = output.dir("drawable-nodpi").get().asFile
+        folder.mkdirs()
+        artwork.forEach { it.copyTo(folder.resolve(it.name.replace('-', '_')), overwrite = true) }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val task = tasks.register<TvArtwork>("${variant.name}TvArtwork") {
+        artwork.from(rootProject.files("assets/pippyplayer-launcher.png", "assets/pippyplayer-tv-banner.png"))
+    }
+    variant.sources.res!!.addGeneratedSourceDirectory(task, TvArtwork::output)
+}
+
 android {
     namespace = "app.pippyplayer.tv"
     compileSdk = 37
@@ -13,8 +36,8 @@ android {
         // Keep the tested sideload target; API 37 requires a separate LAN permission flow.
         //noinspection OldTargetApi
         targetSdk = 36
-        versionCode = 59
-        versionName = "0.43.0"
+        versionCode = 60
+        versionName = "0.44.0"
     }
     buildFeatures { compose = true }
     testOptions { unitTests.isIncludeAndroidResources = true }

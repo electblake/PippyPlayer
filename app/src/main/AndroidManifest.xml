@@ -15,8 +15,8 @@
     <application
         android:name=".PippyPlayerApplication"
         android:label="PippyPlayer"
-        android:icon="@drawable/icon"
-        android:banner="@drawable/banner"
+        android:icon="@drawable/pippyplayer_launcher"
+        android:banner="@drawable/pippyplayer_tv_banner"
         android:theme="@style/AppTheme"
         android:allowBackup="false"
         android:fullBackupContent="false"

@@ -1,4 +1,6 @@
 <resources>
-    <color name="home_background">#101825</color>
+    <color name="home_background">#090F26</color>
     <color name="home_text">#F5F8FF</color>
+    <color name="brand_purple">#643DB7</color>
+    <color name="brand_blue">#69D9FF</color>
 </resources>

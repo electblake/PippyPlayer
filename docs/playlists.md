@@ -28,17 +28,17 @@ This setting applies to playback after a playlist loads. Use **Debug → Copy lo
 
 Select **+** and choose **Stash URL Player**. Paste a full Stash scene or collection URL such as `https://stash.example/performers/7/scenes?sortby=date` and press **Play**. For a collection, you can edit the order with **Sort scenes by** before pressing **Play**. The player queries `/graphql` on the same scheme, host and port. It requests scenes in pages, honors `sortby` and `sortdir`, and plays the stream URLs returned by Stash. The [playlist cache](playback.md#playlist-cache) controls when the TV fetches a fresh list.
 
-For an open server leave **Setting → Stash API → API key** blank. For authentication, save the key on the TV. Only use trusted remotes and trusted Stash URLs because the configured key is sent to the origin in the submitted URL.
+For an open server leave **Settings → Stash API → API key** blank. For authentication, save the key on the TV. Only use trusted remotes and trusted Stash URLs because the configured key is sent to the origin in the submitted URL.
 
 ## Stash Scenes Player
 
-On the TV, open **Setting → Stash API**. Enter the server URL including the scheme and port, such as `https://stash.example:9999`, and the optional API key. Select **Save Stash settings**.
+On the TV, open **Settings → Stash API**. Enter the server URL including the scheme and port, such as `https://stash.example:9999`, and the optional API key. Select **Save Stash settings**.
 
 In the remote, select **+ → Stash Scenes Player**. Type part of a saved scene filter name and select a suggestion to play it. The TV reads the selected filter when fetching the playlist. Leave **Sort scenes by** on **Use filter default** to follow the saved order, or choose another order for playback without editing the saved filter.
 
 ## Stash Path Player
 
-Set the Stash server URL and optional API key in **Setting → Stash API**. Choose **+ → Stash Path Player** and open **Browse folders** or type part of a path. Use Up and Down to move, Enter to open a folder and Left to go back. Choose **Play** beside the folder path to queue scenes in that folder and its subfolders.
+Set the Stash server URL and optional API key in **Settings → Stash API**. Choose **+ → Stash Path Player** and open **Browse folders** or type part of a path. Use Up and Down to move, Enter to open a folder and Left to go back. Choose **Play** beside the folder path to queue scenes in that folder and its subfolders.
 
 Focus an empty **Path** field to replay a recently selected path. Path players share this history. The sort order, orientation, saved scene filter, rating threshold and playlist limit apply to the selected folder.
 
@@ -58,7 +58,7 @@ After a playlist loads, its selection moves to the top. The TV keeps a separate 
 
 ## Stash DLNA Player
 
-Under **Setting** in the Android app, enter the DLNA **Server address** without a protocol, enter the **Port** separately, and select **Save DLNA server**. In the phone remote, paste a Stash page URL into **Stash DLNA URL** and press **Play**. Android translates the URL, browses the configured server, loads the returned playlist, and starts playback. There is no separate parsing step or UPnP form on the remote.
+Under **Settings** in the Android app, enter the DLNA **Server address** without a protocol, enter the **Port** separately, and select **Save DLNA server**. In the phone remote, paste a Stash page URL into **Stash DLNA URL** and press **Play**. Android translates the URL, browses the configured server, loads the returned playlist, and starts playback. There is no separate parsing step or UPnP form on the remote.
 
 Supported page paths are `/scenes/{id}` and `/{collection}/{id}` with an optional `/scenes` suffix, where collection is `performers`, `studios`, `tags`, `movies`, or `groups`, and IDs are numeric. Trailing slashes are accepted. The hostname is not hardcoded. Page query parameters and fragments are not forwarded: the mapped object ID is the path without its trailing `/scenes`, and the configured server must support that object ID under `/ctl`. Explicit `upnp://` URLs use the server specified in the URL.
 

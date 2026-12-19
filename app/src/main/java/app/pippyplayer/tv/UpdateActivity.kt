@@ -34,6 +34,11 @@ class UpdateActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        createContent()
+        checkForUpdates()
+    }
+
+    internal fun createContent() {
         installedVersion = packageManager.getPackageInfo(packageName, 0).versionName!!
         val padding = (24 * resources.displayMetrics.density).toInt()
         val content = LinearLayout(this).apply {
@@ -46,10 +51,12 @@ class UpdateActivity : ComponentActivity() {
             setPadding(0, padding / 4, 0, padding / 4)
             content.addView(this)
         }
-        label(getString(R.string.updates_title), 24f)
+        content.brandTitle(getString(R.string.updates_title))
         label(getString(R.string.updates_installed, installedVersion))
-        label(getString(R.string.updates_explanation), 16f)
-        status = label("").apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        status = label("").apply {
+            setTextColor(getColor(R.color.brand_blue))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
         check = Button(this).apply {
             setText(R.string.updates_check)
             setOnClickListener { checkForUpdates() }
@@ -68,13 +75,14 @@ class UpdateActivity : ComponentActivity() {
         }
         content.addView(download)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            progressTintList = getColorStateList(R.color.brand_blue)
+            progressBackgroundTintList = getColorStateList(R.color.brand_purple)
             max = 100
             visibility = View.GONE
         }
         content.addView(progress)
-        notes = label("", 16f)
+        notes = label("", 16f).apply { visibility = View.GONE }
         setContentView(ScrollView(this).apply { addView(content) })
-        checkForUpdates()
     }
 
     override fun onResume() {
@@ -95,30 +103,50 @@ class UpdateActivity : ComponentActivity() {
         busy = true
         newer = false
         updateButtons()
+        progress.visibility = View.GONE
         status.setText(R.string.updates_checking)
-        notes.text = ""
+        notes.visibility = View.GONE
         scope.launch {
             val latest = withContext(Dispatchers.IO) { GitHubUpdates.latest() }
-            release = latest
-            newer = ReleaseVersion.parse(latest.tag) > ReleaseVersion.parse(installedVersion)
-            status.text = if (newer) getString(R.string.updates_available, latest.tag)
-                else getString(R.string.updates_current, installedVersion, latest.tag)
-            notes.text = latest.notes
-            busy = false
-            updateButtons()
-            if (newer) {
-                if (packageManager.canRequestPackageInstalls()) download.requestFocus() else permission.requestFocus()
-            } else check.requestFocus()
+            showRelease(latest)
         }
+    }
+
+    internal fun showRelease(latest: AppRelease) {
+        release = latest
+        newer = ReleaseVersion.parse(latest.tag) > ReleaseVersion.parse(installedVersion)
+        status.text = if (newer) getString(R.string.updates_available, latest.tag)
+            else getString(R.string.updates_current)
+        notes.visibility = if (newer && latest.notes.isNotBlank()) View.VISIBLE else View.GONE
+        notes.text = latest.notes.lineSequence()
+            .filterNot { it.startsWith("## [") }
+            .joinToString("\n") { it.removePrefix("### ").replace("**", "").replace("`", "") }
+            .trim()
+        busy = false
+        updateButtons()
+        if (newer) {
+            if (packageManager.canRequestPackageInstalls()) download.requestFocus() else permission.requestFocus()
+        } else check.requestFocus()
+    }
+
+    internal fun showProgress(percent: Int) {
+        progress.visibility = View.VISIBLE
+        progress.progress = percent
+        status.text = getString(R.string.updates_downloading, percent)
+    }
+
+    internal fun showCompleted() {
+        progress.visibility = View.GONE
+        status.setText(R.string.updates_installing)
+        busy = false
+        updateButtons()
     }
 
     private fun downloadUpdate() {
         val latest = release!!
         busy = true
         updateButtons()
-        progress.progress = 0
-        progress.visibility = View.VISIBLE
-        status.text = getString(R.string.updates_downloading, 0)
+        showProgress(0)
         scope.launch {
             val apk = withContext(Dispatchers.IO) {
                 val directory = File(filesDir, "updates")
@@ -126,16 +154,13 @@ class UpdateActivity : ComponentActivity() {
                 val file = File(directory, "pippyplayer.apk")
                 GitHubUpdates.download(latest, file) { percent ->
                     withContext(Dispatchers.Main) {
-                        progress.progress = percent
-                        status.text = getString(R.string.updates_downloading, percent)
+                        showProgress(percent)
                     }
                 }
                 file
             }
             val uri = FileProvider.getUriForFile(this@UpdateActivity, "$packageName.updates", apk)
-            status.setText(R.string.updates_installing)
-            busy = false
-            updateButtons()
+            showCompleted()
             stopService(Intent(this@UpdateActivity, PlayerService::class.java))
             startActivity(Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")

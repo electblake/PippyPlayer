@@ -18,10 +18,7 @@ class DiagnosticActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(padding, padding, padding, padding)
         }
-        content.addView(TextView(this).apply {
-            text = "Diagnostic log — last 40 lines before restart"
-            textSize = 18f
-        })
+        content.brandTitle("Diagnostic log")
         val report = TextView(this).apply {
             textSize = 11f
             typeface = Typeface.MONOSPACE

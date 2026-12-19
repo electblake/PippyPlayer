@@ -1,4 +1,7 @@
-# PippyPlayer
+<h1 align="center">
+  <img src="assets/pippyplayer-icon.png" width="16%" alt="Picture-in-picture play logo" align="middle">
+  <img src="assets/PippyPlayer%20Gradient%20Wordmark.png" width="53%" alt="PippyPlayer" align="middle">
+</h1>
 
 Watch video in a floating window on your Android TV or Google TV while using other apps. Scan the on-screen QR code to control playback from your phone—move and resize the video, adjust zoom and volume, or switch between playlist items. No companion phone app is needed.
 
@@ -56,4 +59,4 @@ See [usage and controls](docs/usage.md) for more details.
 
 ## Updates
 
-Open **App updates** in PippyPlayer to check the latest GitHub release. Allow installs from PippyPlayer when prompted, then choose **Download and install update** and confirm in Android�s installer. Your saved settings remain in place. Versions before 0.5.0 need one final manual APK installation to gain the updater.
+Open **App updates** in PippyPlayer to check the latest GitHub release. Allow installs from PippyPlayer when prompted, then choose **Download and install update** and confirm in Android’s installer. Your saved settings remain in place. Versions before 0.5.0 need one final manual APK installation to gain the updater.
