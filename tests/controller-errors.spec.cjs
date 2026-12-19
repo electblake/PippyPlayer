@@ -6,7 +6,7 @@ test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
-const player=id=>({type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,playlistLimit:750,skipStars:1,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
+const player=id=>({type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,edgeSoftness:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,playlistLimit:750,skipStars:1,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
 
 for(const type of ['STASH_TAG','STASH_PERFORMER','STASH_SCENES']){
     test(type+' searches, replays and removes recent selections across tabs',async({page})=>{
@@ -213,7 +213,7 @@ test('saved scene filters scroll to the last selection without typing',async({pa
     await page.goto('http://pippy.test/session');
     const search=page.getByLabel('Saved scene filter'),buttons=page.locator('.suggestions button');
     const groups=page.getByRole('tabpanel').locator(':scope > details.card');
-    await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Scene selection',/^Recent selections/,'Position','Sizing','Cropping']);
+    await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Scene selection',/^Recent selections/,'Position','Sizing','Display','Cropping']);
     await expect(groups.nth(1).locator('label').first()).toHaveText('Saved scene filter');
     await expect(groups.nth(1).getByLabel('Orientation')).toBeVisible();
     await search.focus();
@@ -762,8 +762,8 @@ test('recent URLs delete after the pencil, retain focus and stay deleted across 
 test.describe('mobile remote',()=>{
     test.use({isMobile:true,hasTouch:true});
 
-    test('sticky tabs, player actions, cache and nine independent resets',async({page})=>{
-        const current={...player('1'),volume:71,size:60,zoom:2,offsetX:-27,offsetY:19,cropLeft:-8,cropRight:-9,cropTop:-10,cropBottom:-11};
+    test('sticky tabs, player actions, cache and eleven independent resets',async({page})=>{
+        const current={...player('1'),opacity:65,edgeSoftness:34,volume:71,size:60,zoom:2,offsetX:-27,offsetY:19,cropLeft:-8,cropRight:-9,cropTop:-10,cropBottom:-11};
         const writes=[];
         await page.route('http://pippy.test/**',route=>{
             const req=route.request(),url=new URL(req.url());
@@ -783,9 +783,9 @@ test.describe('mobile remote',()=>{
         await panel.getByRole('button',{name:'Clear playlist cache'}).tap();
         await expect(panel.getByText(/Playlist cache cleared/)).toBeVisible();
         await panel.getByText('Cropping',{exact:true}).tap();
-        await expect(panel.locator('.reset-range svg')).toHaveCount(9);
+        await expect(panel.locator('.reset-range svg')).toHaveCount(11);
         const expected=[];
-        for(const [field,label,value] of [['volume','volume',50],['offsetX','horizontal screen offset',0],['offsetY','vertical screen offset',0],['size','size',30],['zoom','zoom',1],['cropTop','top crop',0],['cropRight','right crop',0],['cropBottom','bottom crop',0],['cropLeft','left crop',0]]){
+        for(const [field,label,value] of [['volume','volume',50],['offsetX','horizontal screen offset',0],['offsetY','vertical screen offset',0],['size','size',30],['zoom','zoom',1],['opacity','opacity',100],['edgeSoftness','edge softness',0],['cropTop','top crop',0],['cropRight','right crop',0],['cropBottom','bottom crop',0],['cropLeft','left crop',0]]){
             const reset=panel.getByRole('button',{name:'Reset '+label});
             await reset.tap();
             expected.push({[field]:String(value)});
@@ -1157,7 +1157,7 @@ test('adding players selects their source, color and shared history by type',asy
     await expect(page.locator('#player-4-url')).toHaveAccessibleName('Stash URL');
     for(const id of [1,2,4]){
         const groups=page.locator('#player-panel-'+id+' > details.card');
-        await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Source selection',/^Recent URLs/,'Position','Sizing','Cropping']);
+        await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Source selection',/^Recent URLs/,'Position','Sizing','Display','Cropping']);
         await expect(groups.nth(1).locator('[data-control="url"]')).toHaveCount(1);
         if(id===4)await expect(groups.first().locator('[data-control="sorting"]')).toHaveCount(0);
         else await expect(groups.first().locator('[data-control="sorting"] option[value="RANDOM"]')).toHaveText('Random');
@@ -1212,6 +1212,40 @@ for(const [type,collection] of [['STASH_TAG','tags'],['STASH_SCENES','saved scen
         await expect(page.locator('.suggestions').first()).toHaveText('No '+collection+' found.');
     });
 }
+
+test('Display streams a drag before release and keeps the latest value per player',async({page})=>{
+    const players=[player('1'),player('2')],writes=[];
+    let release;
+    const first=new Promise(resolve=>{release=resolve;});
+    await page.route('http://pippy.test/**',async route=>{
+        const request=route.request(),url=new URL(request.url());
+        if(url.pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
+        if(url.pathname==='/session/state')return route.fulfill({json:stateResponse({players,recentUrls:[],recentUrlNames:{}})});
+        const [[field,value]]=new URLSearchParams(request.postData());
+        writes.push([url.pathname,field,value]);
+        if(writes.length===1)await first;
+        players[0][field]=Number(value);
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    const drag=(field,n)=>page.locator('#player-1-'+field).evaluate((input,value)=>{
+        input.value=value;
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+    },n);
+    await drag('opacity',70);
+    await expect.poll(()=>writes.length).toBe(1);
+    await drag('opacity',35);
+    await drag('opacity',0);
+    await drag('edgeSoftness',50);
+    await expect.poll(()=>players[0].edgeSoftness).toBe(50);
+    await expect(page.locator('#player-1-opacity')).toHaveValue('0');
+    release();
+    await expect.poll(()=>players[0].opacity).toBe(0);
+    expect(writes).toEqual(['opacity:70','edgeSoftness:50','opacity:0'].map(pair=>['/session/players/1/config',...pair.split(':')]));
+    await page.locator('#player-selector-2').click();
+    await expect(page.locator('#player-2-opacity')).toHaveValue('100');
+    await expect(page.locator('#player-2-edgeSoftness')).toHaveValue('0');
+});
 
 test('playback keeps the timeline, buttons and volume together with diagnostics last',async({page})=>{
     const types=['DEFAULT','STASH_API','STASH_DLNA','STASH_TAG','STASH_PERFORMER','STASH_SCENES'];
@@ -1281,7 +1315,7 @@ for(const kind of ['Tag','Performer']){
         const groups=panel.locator(':scope > details.card');
         const summary=groups.last().locator(':scope > summary');
         const headers=groups.locator(':scope > summary');
-        await expect(headers).toHaveText(['Playback',kind+' selection',/^Recent selections/,'Position','Sizing','Cropping','Saved scene filter']);
+        await expect(headers).toHaveText(['Playback',kind+' selection',/^Recent selections/,'Position','Sizing','Display','Cropping','Saved scene filter']);
         const source=groups.nth(1);
         await expect(source.locator('label').first()).toHaveText(kind+' name');
         await expect(source.locator('input:visible,select:visible').evaluateAll(controls=>

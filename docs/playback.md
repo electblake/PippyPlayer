@@ -1,6 +1,6 @@
 # Playback scope
 
-Media3 ExoPlayer handles progressive media (such as MP4/WebM), HLS, DASH, RTSP and accessible Android media URIs. Video uses Android hardware decoders and renders directly to a SurfaceView. The player keeps the same overlay window and SurfaceView across item changes and playlist restarts. Decoder prewarming is disabled: next-item preloading buffers compressed samples without starting a second video decoder. PiP does not request audio focus or display refresh-rate changes.
+Media3 ExoPlayer handles progressive media (such as MP4/WebM), HLS, DASH, RTSP and accessible Android media URIs. Fully opaque video with sharp edges renders directly to a SurfaceView. Lower opacity or soft edges use a TextureView so the video blends with the picture underneath. The window applies opacity and masks the cropped edges after zoom. Changing rendering paths keeps the same ExoPlayer and overlay window. Decoder prewarming is disabled: next-item preloading buffers compressed samples without starting a second video decoder. PiP does not request audio focus or display refresh-rate changes.
 
 A source must use a video codec/profile supported by the device's hardware decoder. There is no software video decoder path or on-device transcoding. Audio uses Android's available decoders. A URI must be readable by the TV app; a phone's local file URI does not transfer the file. Webpages, authenticated providers, DRM services, and video-file uploads are outside this version.
 

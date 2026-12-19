@@ -565,6 +565,41 @@ class PlayerRuntimeTest {
         runtime.release()
     }
 
+    @Test fun displaySettingsSurviveHideCropResizeAndRecreation() {
+        val shared = PlaybackSettings(context)
+        val runtime = PlayerRuntime(context, "1", shared, resources)
+        assertTrue(runtime.videoSurface is android.view.SurfaceView)
+        val player = runtime.player
+        runtime.configure(null, null, null, null, opacity = 0)
+        assertTrue(runtime.videoSurface is android.view.TextureView)
+        assertEquals(0f, runtime.layout.alpha)
+        runtime.setGlobalHidden(true)
+        runtime.configure(null, null, null, null, opacity = 42, edgeSoftness = 50)
+        assertEquals(0f, runtime.layout.alpha)
+        runtime.setGlobalHidden(false)
+        assertEquals(0.42f, runtime.layout.alpha)
+        val texture = runtime.videoSurface
+        assertTrue(texture is android.view.TextureView)
+        runtime.configure(null, 45, 1.5f, null, cropLeft = -12, edgeSoftness = 75)
+        assertSame(texture, runtime.videoSurface)
+        assertTrue((texture.layoutParams as FrameLayout.LayoutParams).leftMargin < 0)
+        val matrix = FloatArray(9)
+        (texture as android.view.TextureView).getTransform(null).getValues(matrix)
+        assertEquals(1.5f, matrix[android.graphics.Matrix.MSCALE_X])
+        assertSame(player, runtime.player)
+        runtime.release()
+        val restored = PlayerRuntime(context, "1", shared, resources)
+        assertEquals(0.42f, restored.layout.alpha)
+        assertEquals(75, restored.window.softness)
+        assertTrue(restored.videoSurface is android.view.TextureView)
+        restored.configure(null, null, null, null, edgeSoftness = 0)
+        assertTrue(restored.videoSurface is android.view.TextureView)
+        assertEquals(0.42f, restored.layout.alpha)
+        restored.configure(null, null, null, null, opacity = 100)
+        assertTrue(restored.videoSurface is android.view.SurfaceView)
+        restored.release()
+    }
+
     @Test fun uncroppedPlaybackKeepsTheSurfaceMatchedAndSkipsUnchangedWindowLayouts() {
         val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
         val actualManager = runtime.manager

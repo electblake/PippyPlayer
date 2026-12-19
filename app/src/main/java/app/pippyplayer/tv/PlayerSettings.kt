@@ -21,6 +21,12 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     var positionReleased: Boolean
         get() = preferences.getBoolean("positionReleased", false)
         set(value) { preferences.edit { putBoolean("positionReleased", value) } }
+    var opacity: Int
+        get() = preferences.getInt("opacity", 100)
+        set(value) { preferences.edit { putInt("opacity", value) } }
+    var edgeSoftness: Int
+        get() = preferences.getInt("edgeSoftness", 0)
+        set(value) { preferences.edit { putInt("edgeSoftness", value) } }
     val offsetX: Int get() = preferences.getInt("offsetX", 0)
     val offsetY: Int get() = preferences.getInt("offsetY", 0)
     val cropTop: Int get() = preferences.getInt("cropTop", 0)

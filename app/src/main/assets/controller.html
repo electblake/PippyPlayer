@@ -205,6 +205,9 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <details class="card control-group" open><summary>Sizing</summary>
 <div class="range"><label for="size">Size <output id="sizeValue">30%</output></label><div class="slider"><input type="range" id="size" name="size" min="15" max="90" value="30"><span></span></div></div>
 <div class="range"><label for="zoom">Zoom <output id="zoomValue">1.0×</output></label><div class="slider"><input type="range" id="zoom" name="zoom" min="1" max="3" step="0.1" value="1"><span></span></div></div></details>
+<details class="card control-group" open><summary>Display</summary>
+<div class="range"><label for="opacity">Opacity <output id="opacityValue">100%</output></label><div class="slider"><input type="range" id="opacity" name="opacity" min="0" max="100" value="100"><span></span></div></div>
+<div class="range"><label for="edgeSoftness">Edge softness <output id="edgeSoftnessValue">0%</output></label><div class="slider"><input type="range" id="edgeSoftness" name="edgeSoftness" min="0" max="100" value="0"><span></span></div></div></details>
 <details class="card control-group"><summary>Cropping</summary>
 <div class="range"><label for="cropTop">Top crop <output id="cropTopValue">0%</output></label><div class="slider"><input type="range" id="cropTop" name="cropTop" min="-50" max="0" value="0"><span></span></div></div>
 <div class="range"><label for="cropRight">Right crop <output id="cropRightValue">0%</output></label><div class="slider"><input type="range" id="cropRight" name="cropRight" min="-50" max="0" value="0"><span></span></div></div>
@@ -668,7 +671,8 @@ panel.querySelector('[data-control="clearPlaylistCache"]').onclick=async()=>{
     await sharedRequest('/playlist-cache/clear',{method:'POST'});
     status.textContent='Playlist cache cleared.';
 };
-const rangeFields = ['size','zoom','volume','offsetX','offsetY','cropTop','cropRight','cropBottom','cropLeft'];
+const displayFields=['opacity','edgeSoftness'];
+const rangeFields = [...displayFields,'size','zoom','volume','offsetX','offsetY','cropTop','cropRight','cropBottom','cropLeft'];
 let position = 'BOTTOM_RIGHT';
 let confirmedPosition;
 let positionWrites=0;
@@ -920,6 +924,18 @@ function labels(){
         panel.querySelector('[data-control="'+id+'Value"]').textContent=id==='zoom'?input.valueAsNumber.toFixed(1)+'×':input.value+'%';
     }
 }
+async function applyDisplay(input){
+    const field=input.dataset.control;
+    if(pendingFields.has(field))return;
+    pendingFields.add(field);
+    let sent;
+    do{
+        sent=input.value;
+        await request('config',new URLSearchParams({[field]:sent}));
+    }while(input.value!==sent);
+    pendingFields.delete(field);
+    refresh(await readState());
+}
 async function apply(field,value){
     pendingFields.add(field);
     try {await request('config',new URLSearchParams({[field]:value}));}
@@ -957,8 +973,12 @@ form.onsubmit=async event=>{
 };
 for(const id of rangeFields){
     const input=panel.querySelector('[data-control="'+id+'"]');
-    input.oninput=()=>{pendingFields.add(id);labels();};
-    input.onchange=()=>apply(id,input.value);
+    const live=displayFields.includes(id);
+    if(live)input.oninput=()=>{labels();return applyDisplay(input);};
+    else{
+        input.oninput=()=>{pendingFields.add(id);labels();};
+        input.onchange=()=>apply(id,input.value);
+    }
     const reset=document.createElement('button');
     reset.type='button';
     reset.className='reset-range';
@@ -968,7 +988,7 @@ for(const id of rangeFields){
     reset.onclick=()=>{
         input.value=input.defaultValue;
         labels();
-        return apply(id,input.value);
+        return live?applyDisplay(input):apply(id,input.value);
     };
     input.closest('.range').append(reset);
 }

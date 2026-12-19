@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-18
+
+### Added
+
+- Added **Display** to every player. Drag **Opacity** to reveal the video underneath while playback and audio continue.
+- Added **Edge softness** to fade all four edges and corners. The fade follows the visible window as you crop, resize or zoom.
+
 ## [0.36.0] - 2026-12-18
 
 ### Added
@@ -533,7 +540,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Documented in-app updates and the one-time manual upgrade needed for versions before 0.5.0.
-- Updated the distribution guide’s Downloader link to match the current README.
+- Updated the distribution guideâ€™s Downloader link to match the current README.
 
 ## [0.4.0] - 2026-11-10
 

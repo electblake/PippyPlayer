@@ -1,7 +1,9 @@
 package app.pippyplayer.tv
 
+import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.view.SurfaceView
+import android.view.TextureView
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -68,8 +70,9 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         setPadding(12, 4, 12, 6)
         visibility = View.GONE
     }
-    lateinit var videoSurface: SurfaceView
-    lateinit var window: FrameLayout
+    lateinit var videoSurface: View
+    lateinit var window: PlayerWindow
+    private var globallyHidden = false
     lateinit var manager: WindowManager
     lateinit var layout: WindowManager.LayoutParams
     var aspect = 16f / 9f
@@ -169,8 +172,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .setMaxVideoFrameRate(30)
             .build()
         player.volume = volume / 100f
-        videoSurface = SurfaceView(this@PlayerRuntime)
-        player.setVideoSurfaceView(videoSurface)
+        videoSurface = createVideoView()
         debugView = TextView(this@PlayerRuntime).apply {
             setTextColor(android.graphics.Color.WHITE)
             setBackgroundColor(0xCC101820.toInt())
@@ -194,8 +196,8 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             addView(loadingLabel)
             visibility = View.GONE
         }
-        window = FrameLayout(this@PlayerRuntime).apply {
-            setBackgroundColor(android.graphics.Color.BLACK)
+        window = PlayerWindow(this@PlayerRuntime).apply {
+            softness = settings.edgeSoftness
             addView(videoSurface, FrameLayout.LayoutParams(-1, -1, Gravity.TOP or Gravity.LEFT))
             addView(stars, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END))
             addView(debugView, FrameLayout.LayoutParams(-1, -2))
@@ -205,7 +207,8 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         manager = getSystemService(WindowManager::class.java)
         layout = WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.OPAQUE)
+            PixelFormat.TRANSLUCENT)
+        layout.alpha = settings.opacity / 100f
         setLayout()
         manager.addView(window, layout)
         loadingListener = PlayerLoadingListener(player, loadingView, loadingLabel)
@@ -348,6 +351,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("hasPrevious", queue.hasPrevious).put("hasNext", queue.hasNext)
             .put("positionReleased", settings.positionReleased)
             .put("position", position.name).put("playing", player.isPlaying)
+            .put("opacity", settings.opacity).put("edgeSoftness", settings.edgeSoftness)
             .put("offsetX", settings.offsetX).put("offsetY", settings.offsetY)
             .put("cropTop", settings.cropTop).put("cropRight", settings.cropRight)
             .put("cropBottom", settings.cropBottom).put("cropLeft", settings.cropLeft)
@@ -414,7 +418,8 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     fun setGlobalHidden(hidden: Boolean) {
-        val alpha = if (hidden) 0f else 1f
+        globallyHidden = hidden
+        val alpha = if (hidden) 0f else settings.opacity / 100f
         if (layout.alpha == alpha) return
         layout.alpha = alpha
         manager.updateViewLayout(window, layout)
@@ -500,10 +505,46 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         window.visibility = View.GONE
     }
 
+    // A translucent SurfaceView also blends its black backing layer over the video below.
+    private val needsTexture get() = settings.opacity < 100 || settings.edgeSoftness > 0
+
+    private fun createVideoView(): View =
+        if (!needsTexture) SurfaceView(this).also { player.setVideoSurfaceView(it) }
+        else TextureView(this).also { texture ->
+            texture.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateZoom(texture) }
+            player.setVideoTextureView(texture)
+        }
+
+    private fun updateZoom(view: View) {
+        if (view is TextureView) {
+            // Scale the sampled image inside the texture, keeping the window clip fixed.
+            view.setTransform(Matrix().apply { setScale(zoom, zoom, view.width / 2f, view.height / 2f) })
+        } else {
+            view.scaleX = zoom
+            view.scaleY = zoom
+        }
+    }
+
+    private fun updateDisplay() {
+        if ((videoSurface is TextureView) != needsTexture) {
+            val previous = videoSurface
+            videoSurface = createVideoView()
+            updateZoom(videoSurface)
+            window.addView(videoSurface, 0, previous.layoutParams)
+            window.removeView(previous)
+        }
+        if (window.softness != settings.edgeSoftness) window.softness = settings.edgeSoftness
+        setGlobalHidden(globallyHidden)
+    }
+
     fun configure(
         position: Position?, size: Int?, zoom: Float?, volume: Int?, offsetX: Int? = null, offsetY: Int? = null,
         cropTop: Int? = null, cropRight: Int? = null, cropBottom: Int? = null, cropLeft: Int? = null,
+        opacity: Int? = null, edgeSoftness: Int? = null,
     ) {
+        if (opacity != null) settings.opacity = opacity
+        if (edgeSoftness != null) settings.edgeSoftness = edgeSoftness
+        if (opacity != null || edgeSoftness != null) updateDisplay()
         DiagnosticLog.write(this, "player=$id CONFIG position=$position size=$size zoom=$zoom volume=$volume offset=$offsetX,$offsetY crop=$cropTop,$cropRight,$cropBottom,$cropLeft")
         if (volume != null) {
             this.volume = volume
@@ -650,8 +691,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             videoLayout.topMargin = -crop.top
             videoSurface.layoutParams = videoLayout
         }
-        videoSurface.scaleX = zoom
-        videoSurface.scaleY = zoom
+        updateZoom(videoSurface)
         return windowChanged
     }
     fun updateWindow() {
