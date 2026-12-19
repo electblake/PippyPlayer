@@ -233,7 +233,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id DISCONTINUITY reason=$reason from=${oldPosition.mediaItem?.mediaId}@${oldPosition.positionMs} to=${newPosition.mediaItem?.mediaId}@${newPosition.positionMs}")
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                DiagnosticLog.write(this@PlayerRuntime, "player=$id ERROR ${error.stackTraceToString()}")
+                DiagnosticLog.write(this@PlayerRuntime, "player=$id ERROR code=${error.errorCodeName} state=${playbackState()} item=${queue.index}\n${error.stackTraceToString()}")
                 scheduleErrorAction()
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -592,7 +592,6 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         if (rotation != null) settings.rotation = rotation
         if (opacity != null || edgeSoftness != null || cornerRadius != null || fadeFalloff != null ||
             flipHorizontal != null || flipVertical != null || rotation != null) updateDisplay()
-        DiagnosticLog.write(this, "player=$id CONFIG position=$position size=$size zoom=$zoom volume=$volume offset=$offsetX,$offsetY crop=$cropTop,$cropRight,$cropBottom,$cropLeft")
         if (volume != null) {
             this.volume = volume
             settings.volume = volume
@@ -742,9 +741,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         return windowChanged
     }
     fun updateWindow() {
-        DiagnosticLog.write(this, "player=$id WINDOW begin position=$position size=$size zoom=$zoom")
         if (setLayout()) manager.updateViewLayout(window, layout)
-        DiagnosticLog.write(this, "player=$id WINDOW done")
     }
     fun setDebugEnabled(enabled: Boolean) {
         previousSample = null

@@ -22,6 +22,10 @@ Sync requires the TV to deliver the key and the main player to report a paused m
 
 ### Remote behavior
 
+If the TV becomes unreachable, the remote checks for a connection automatically. It refreshes player controls from the TV when the connection returns. Failed commands are never replayed. Reloading the page restores the selected player, open group and scroll position when available.
+
+Open **Debug** for the combined log. **Remote/UI**, **Server**, **Player** and **App/device** filter both the view and **Copy logs**. Filtering keeps the original history. The TV overlay switch works independently. To copy a dropped-frame message by itself, use the copy icon beside it in **Playback**.
+
 Performer and tag results close after 15 seconds or when you tap elsewhere. Use the up chevron to dismiss results immediately or **×** to clear both the name and results.
 
 The controller is bundled inside the APK: no hosted website, CDN, companion app, account, or internet connection is needed for controlling LAN videos. Internet streams require internet access. The controller URL contains a random session token which changes every time the service starts. Treat the QR/link as access to this session. HTTP is intended for a trusted home LAN; do not forward the controller port to the internet. Android assigns a free port on each server start; the displayed URL and QR code include that port.

@@ -6,6 +6,14 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.os.IBinder
 import io.ktor.http.ContentType
+import io.ktor.util.AttributeKey
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.createApplicationPlugin
+import io.ktor.server.application.hooks.CallFailed
+import io.ktor.server.application.hooks.ResponseSent
+import io.ktor.server.application.install
+import io.ktor.server.request.httpMethod
+import io.ktor.server.request.path
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.receiveParameters
@@ -38,7 +46,28 @@ class PlayerService : Service() {
         players[id] = it
     }
     private fun logStash(event: String) = DiagnosticLog.write(this, "REMOTE Stash $event")
+    private fun logRequest(call: ApplicationCall, outcome: String) {
+        val path = call.request.path().substringAfter("/${PlayerState.token}", "[unknown route]")
+        DiagnosticLog.write(this, "SERVER ${call.request.httpMethod.value} $path $outcome")
+    }
+
     private val server = embeddedServer(CIO, host = "0.0.0.0", port = 0) {
+        val requestFailure = AttributeKey<Throwable>("requestFailure")
+        install(createApplicationPlugin("RequestDiagnostics") {
+            on(CallFailed) { call, cause ->
+                call.attributes.put(requestFailure, cause)
+            }
+            on(ResponseSent) { call ->
+                val status = call.response.status()!!.value
+                if (status >= 400 || call.request.httpMethod.value != "GET") {
+                    val outcome = buildString {
+                        append("status=$status")
+                        call.attributes.getOrNull(requestFailure)?.let { append("\n").append(it.stackTraceToString()) }
+                    }
+                    logRequest(call, outcome)
+                }
+            }
+        })
         routing {
             route("/${PlayerState.token}") {
                 get {

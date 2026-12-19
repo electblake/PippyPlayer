@@ -22,10 +22,17 @@ internal object DiagnosticLog {
         }, "PippyDiagnostics").apply { isDaemon = true }
     }
 
+    private val sensitive = Regex(
+        """(?i)\b[\w+.-]+://[^\s)]+|/[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}(?=/|\b)|\?[^\s)]+|""" +
+            """\b(?:authorization|api[_-]?key|[\w-]*token|password|cookie|secret|signature)\b["']?\s*[:=].*|\b(?:Bearer|Basic)\s+\S+"""
+    )
+    private fun redact(text: String) = sensitive.replace(text, "[redacted]")
+
     fun write(context: Context, event: String) {
         val directory = context.filesDir
-        val entry = "${Instant.now()} +${SystemClock.elapsedRealtime()} $event\n".toByteArray(Charsets.UTF_8)
+        val timestamp = "${Instant.now()} +${SystemClock.elapsedRealtime()}"
         writer.execute {
+            val entry = "$timestamp ${redact(event)}\n".toByteArray(Charsets.UTF_8)
             val file = File(directory, CURRENT)
             if (file.length() >= 512 * 1024) {
                 Files.move(file.toPath(), File(directory, PREVIOUS).toPath(), StandardCopyOption.REPLACE_EXISTING)
@@ -42,7 +49,7 @@ internal object DiagnosticLog {
     // A requested report waits behind pending writes to preserve event order.
     fun read(context: Context): String = writer.submit<String> {
         context.filesDir.listFiles()!!.filter { it.name == CURRENT || it.name == PREVIOUS }
-            .sortedBy { if (it.name == PREVIOUS) 0 else 1 }.joinToString("") { it.readText() }
+            .sortedBy { if (it.name == PREVIOUS) 0 else 1 }.joinToString("") { redact(it.readText()) }
     }.get()
 
     fun tail(context: Context): String = writer.submit<String> {
@@ -63,6 +70,9 @@ internal object DiagnosticLog {
                 }
             }
         }
-        chunks.asReversed().joinToString("").lineSequence().toList().takeLast(201).joinToString("\n")
+        val text = chunks.asReversed().joinToString("")
+        val events = text.split(Regex("""(?m)(?=^\d{4}-\d\d-\d\dT[\d:.]+Z )"""))
+        redact(if (events.size > 1) events.takeLast(200).joinToString("")
+            else text.lineSequence().toList().takeLast(201).joinToString("\n"))
     }.get()
 }

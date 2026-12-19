@@ -351,19 +351,20 @@ test('source error survives polling, layout changes, tab switches and reload unt
     await page.goto('http://pippy.test/session');
     await page.locator('#player-1-url').fill('http://stash.test/performers/1');
     await page.locator('#player-panel-1 .primary').click();
-    await expect(page.locator('#player-1-requestError')).toHaveText(failure);
+    await expect(page.locator('#player-1-requestError')).toHaveText('Couldn’t load the source.');
     const initialReads=reads;
     await expect.poll(()=>reads,{timeout:10000}).toBeGreaterThanOrEqual(initialReads+3);
-    await expect(page.locator('#player-1-requestError')).toHaveText(failure);
+    await expect(page.locator('#player-1-requestError')).toHaveText('Couldn’t load the source.');
     await page.getByText('Playback',{exact:true}).filter({visible:true}).click();
     await page.locator('#player-1-volume').fill('27');
     await page.locator('#player-1-volume').dispatchEvent('change');
     await page.getByRole('tab',{name:'Player 2',exact:true}).click();
     await expect(page.locator('#player-2-requestError')).toBeHidden();
     await page.getByRole('tab',{name:'Player 1',exact:true}).click();
-    await expect(page.locator('#player-1-requestError')).toHaveText(failure);
+    await expect(page.locator('#player-1-requestError')).toHaveText('Couldn’t load the source.');
     await page.reload();
-    await expect(page.locator('#player-1-requestError')).toHaveText(failure);
+    await expect(page.locator('#player-1-requestError')).toHaveText('Couldn’t load the source.');
+    await page.getByText('Playlist',{exact:true}).filter({visible:true}).click();
     await page.locator('#player-1-url').fill('http://media.test/video');
     await page.locator('#player-panel-1 .primary').click();
     await expect(page.locator('#player-1-requestError')).toBeHidden();
@@ -384,16 +385,15 @@ test('HTTP response error stays readable even when state has no media error',asy
     await page.goto('http://pippy.test/session');
     await page.locator('#player-1-url').fill('http://media.test/video');
     await page.locator('#player-panel-1 .primary').click();
-    await expect(page.locator('#player-1-requestError')).toContainText('Original source failure');
+    await expect(page.locator('#player-1-requestError')).toHaveText('Couldn’t load the source.');
     const initialReads=reads;
     await expect.poll(()=>reads,{timeout:10000}).toBeGreaterThanOrEqual(initialReads+3);
-    await expect(page.locator('#player-1-requestError')).toContainText('500 Internal Server Error');
+    await expect(page.locator('#player-1-requestError')).toHaveText('Couldn’t load the source.');
     await expect(page.locator('#player-panel-1 .primary')).toBeEnabled();
     await expect(page.locator('#player-1-status')).not.toHaveClass('loading');
     await page.getByText('Debug',{exact:true}).click();
-    await page.getByRole('button',{name:'Show logs'}).click();
     const viewer=page.locator('#diagnosticLogs');
-    await expect(viewer).toHaveValue(/REMOTE \/players\/1\/source 500 Internal Server Error Original source failure/);
+    await expect(viewer).toHaveValue(/REMOTE POST \/players\/1\/source 500 Internal Server Error\nOriginal source failure/);
     await page.getByRole('button',{name:'Copy logs'}).click();
     await page.evaluate(()=>{const paste=document.createElement('textarea');paste.id='copied';document.body.append(paste);paste.focus();});
     await page.keyboard.press('Control+V');
@@ -530,7 +530,7 @@ test('position collapses per player and sends only the edited screen offset',asy
     await expect(first.locator('#player-1-offsetXValue')).toHaveText('-24%');
     await expect(first.locator('#player-1-offsetYValue')).toHaveText('13%');
     await page.reload();
-    await page.getByText('Position',{exact:true}).filter({visible:true}).click();
+    await expect(x).toBeVisible();
     await expect(x).toHaveValue('-24');
     await expect(y).toHaveValue('13');
     await expect(first.getByRole('button',{name:'bottom right',exact:true})).toHaveAttribute('aria-pressed','true');
@@ -605,10 +605,11 @@ test('cropping edits a single edge on the active player and restores all four ed
     await expect(second.locator('#player-2-cropLeftValue')).toHaveText('-21%');
     await expect(second.getByRole('slider',{name:/^Horizontal screen offset/,includeHidden:true})).toHaveValue('12');
     await page.reload();
+    await expect(page.getByRole('tab',{name:'Player 2',exact:true})).toHaveAttribute('aria-selected','true');
+    await page.getByRole('tab',{name:'Player 1',exact:true}).click();
     await page.locator('#player-panel-1').getByText('Cropping',{exact:true}).click();
     await expect(page.locator('#player-panel-1').getByRole('slider',{name:/^Left crop/})).toHaveValue('0');
     await page.getByRole('tab',{name:'Player 2',exact:true}).click();
-    await second.getByText('Cropping',{exact:true}).click();
     await expect(second.getByRole('slider',{name:/^Top crop/})).toHaveValue('-7');
     await expect(second.getByRole('slider',{name:/^Right crop/})).toHaveValue('-12');
     await expect(second.getByRole('slider',{name:/^Bottom crop/})).toHaveValue('-9');
@@ -813,6 +814,8 @@ test('recent URLs delete after the pencil, retain focus and stay deleted across 
     await page.locator('#player-2-recentSources summary').click();
     await expect(page.locator('#player-2-recentUrls li')).toHaveCount(1);
     await page.reload();
+    await expect(page.getByRole('tab',{name:'Player 2',exact:true})).toHaveAttribute('aria-selected','true');
+    await page.getByRole('tab',{name:'Player 1',exact:true}).click();
     await page.locator('#player-1-recentSources summary').click();
     await expect(list.locator('li')).toHaveCount(1);
     for(const colorScheme of ['light','dark']){
@@ -1095,8 +1098,6 @@ test('diagnostic logs tail only while shown, preserve scroll, and copy on the HT
     await heading.click();
     await expect(tools.getByRole('switch')).toBeVisible();
     await expect(page.locator('details:has(> [data-selection-title]) [data-control="clearPlaylistCache"]')).toBeHidden();
-    await expect(page.getByRole('button',{name:'Copy logs'})).toBeDisabled();
-    await page.getByRole('button',{name:'Show logs'}).click();
     const viewer=page.getByRole('textbox',{name:'Diagnostic logs',exact:true});
     await expect(viewer).toHaveValue(logs);
     expect(await viewer.evaluate(e=>e.scrollTop+e.clientHeight>=e.scrollHeight-2)).toBe(true);
@@ -1117,12 +1118,11 @@ test('diagnostic logs tail only while shown, preserve scroll, and copy on the HT
     logs+='\nresumed';
     await heading.click();
     await expect(viewer).toHaveValue(logs);
-    await page.getByRole('button',{name:'Hide logs'}).click();
+    await page.getByText('Debug',{exact:true}).click();
     const stoppedAt=reads;
     await page.waitForTimeout(3200);
     expect(reads).toBe(stoppedAt);
     await expect(viewer).toBeHidden();
-    await expect(page.getByRole('button',{name:'Copy logs'})).toBeDisabled();
 });
 
 test('slow diagnostic requests never overlap and hiding ignores their late response',async({page})=>{
@@ -1140,14 +1140,13 @@ test('slow diagnostic requests never overlap and hiding ignores their late respo
     });
     await page.goto('http://pippy.test/session');
     await page.getByText('Debug',{exact:true}).click();
-    await page.getByRole('button',{name:'Show logs'}).click();
     await expect.poll(()=>reads).toBe(1);
     await page.waitForTimeout(3200);
     expect(reads).toBe(1);
-    await page.getByRole('button',{name:'Hide logs'}).click();
+    await page.getByText('Debug',{exact:true}).click();
     release();
     await expect(page.locator('#diagnosticPanel')).toBeHidden();
-    await expect(page.locator('#copyLogs')).toBeDisabled();
+    await expect(page.locator('#copyLogs')).toBeHidden();
     await expect(page.locator('#diagnosticLogs')).toHaveValue('');
 });
 
@@ -1584,6 +1583,10 @@ test('archiving the last player and restoring it once retains loop and layout se
     await expect(drops).toBeHidden();
     current.frameDrops='Dropped frames: 7 at 12s (video 2/4)\n3840×2160  test.decoder';
     await expect(drops).toHaveText(current.frameDrops);
+    await page.getByRole('button',{name:'Copy message'}).click();
+    await page.evaluate(()=>{const field=document.createElement('textarea');field.id='pasteMessage';document.body.append(field);field.focus();});
+    await page.keyboard.press('Control+V');
+    await expect(page.locator('#pasteMessage')).toHaveValue(current.frameDrops);
     current.frameDrops='';
     await expect(drops).toBeHidden();
     await loop.click();
@@ -1708,4 +1711,110 @@ test('global controls precede the tabs and retain independent pressed states',as
     await hide.press('Enter');
     await expect(hide).toHaveAttribute('aria-pressed','false');
     await expect(page.getByRole('tab',{selected:true})).toHaveText('Player 1');
+});
+
+for(const width of [390,1100]){
+    test('reload restores player, group and scroll at '+width+'px',async({page})=>{
+        await page.setViewportSize({width,height:470});
+        const second=player('2'),players=[player('1'),second];
+        await page.route('http://pippy.test/**',route=>new URL(route.request().url()).pathname==='/session'
+            ?route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')})
+            :route.fulfill({json:stateResponse({players,recentUrls:[],recentUrlNames:{}})}));
+        await page.goto('http://pippy.test/session');
+        await page.getByRole('tab',{name:'Player 2'}).click();
+        const group=page.getByRole('tabpanel').getByText('Sizing',{exact:true});
+        await group.click();
+        const top=await page.evaluate(()=>{scrollTo(0,230);return scrollY;});
+        expect(top).toBeGreaterThan(0);
+        players.reverse();
+        second.size=65;
+        await page.reload();
+        await expect(page.locator('#player-2-size')).toBeVisible();
+        await expect(page.locator('#player-2-size')).toHaveValue('65');
+        await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(top);
+        await group.click();
+        await page.reload();
+        await expect(group).toBeVisible();
+        await expect(page.getByRole('tabpanel').locator('details[open]')).toHaveCount(0);
+    });
+}
+
+test('two outages reconnect once, keep local logs and never replay a command',async({page})=>{
+    const second=player('2'),players=[player('1'),second];
+    let offline=false,commands=0,checks=0,inFlight=0,peak=0;
+    await page.route('http://pippy.test/**',async route=>{
+        const request=route.request(),url=new URL(request.url());
+        if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(request.method()==='POST')commands++;
+        if(offline){
+            if(url.pathname==='/session/state'){
+                checks++;
+                peak=Math.max(peak,++inFlight);
+                await new Promise(resolve=>setTimeout(resolve,300));
+                inFlight--;
+            }
+            return route.abort('failed');
+        }
+        if(url.pathname==='/session/diagnostics')return route.fulfill({body:''});
+        return route.fulfill({json:stateResponse({players,recentUrls:[],recentUrlNames:{}})});
+    });
+    await page.goto('http://pippy.test/session');
+    await page.getByRole('tab',{name:'Player 2'}).click();
+    const panel=page.getByRole('tabpanel'),error=page.locator('#controllerError');
+    await panel.getByText('Playback',{exact:true}).click();
+    for(const size of [43,62]){
+        offline=true;
+        const before=checks;
+        await panel.getByRole('switch',{name:'Loop Playlist'}).click();
+        await expect(error).toBeVisible();
+        await expect(error).toHaveText('Can’t connect to PippyPlayer on the TV.');
+        await expect.poll(()=>checks,{timeout:7500}).toBeGreaterThan(before+1);
+        await expect(panel.locator('[role=alert]')).toBeHidden();
+        if(size===43){
+            await page.getByText('Debug',{exact:true}).click();
+            await expect(page.locator('#diagnosticLogs')).toHaveValue(/POST \/players\/2\/loop-playlist TypeError: Failed to fetch/);
+            await panel.getByText('Playback',{exact:true}).click();
+            players.push(player('3'));
+        }
+        second.size=size;
+        offline=false;
+        await expect(error).toBeHidden({timeout:6000});
+        await expect(page.getByRole('tab',{name:'Player 3'})).toBeVisible();
+        await expect(panel.locator('[data-control=size]')).toHaveValue(String(size));
+        await expect(panel.getByRole('switch',{name:'Loop Playlist'})).toBeChecked();
+    }
+    expect(peak).toBe(1);
+    expect(commands).toBe(2);
+    await page.getByText('Debug',{exact:true}).click();
+    await expect(page.locator('#diagnosticLogs')).toHaveValue(/occurrences through/);
+});
+
+test('Debug merges multiline events and copies only included sources',async({page})=>{
+    let logs='2025-01-01T00:00:00Z +1 DEVICE_INFO\nmodel\n2025-01-01T00:00:01Z +2 SERVER POST /players/1/play failed\nApiKey: secret\n2099-01-01T00:00:01Z +3 player=1 ERROR code=IO\nCaused by: offline';
+    await page.route('http://pippy.test/**',route=>{
+        const url=new URL(route.request().url());
+        if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(url.pathname==='/session/diagnostics')return route.fulfill({body:logs});
+        return route.fulfill({json:stateResponse({players:[],recentUrls:[],recentUrlNames:{}})});
+    });
+    await page.goto('http://pippy.test/session');
+    await page.evaluate(()=>window.dispatchEvent(new ErrorEvent('error',{message:'broken UI https://example.org/?token=secret'})));
+    await page.getByText('Debug',{exact:true}).click();
+    const viewer=page.locator('#diagnosticLogs');
+    await expect(viewer).toHaveValue(/DEVICE_INFO\nmodel.*SERVER.*REMOTE UI.*player=1 ERROR.*\nCaused by: offline/s);
+    await expect(viewer).not.toHaveValue(/secret/);
+    const filters=page.locator('#logFilters input');
+    for(const filter of await filters.all())await filter.uncheck();
+    await expect(viewer).toHaveValue('');
+    await filters.nth(2).check();
+    await expect(viewer).toHaveValue('2099-01-01T00:00:01Z player=1 ERROR code=IO\nCaused by: offline');
+    logs+='\n2099-01-01T00:00:02Z SERVER new\n2099-01-01T00:00:03Z player=1 STOP';
+    await expect(viewer).toHaveValue(/player=1 STOP/);
+    await expect(viewer).not.toHaveValue(/SERVER/);
+    await page.locator('#copyLogs').click();
+    await page.evaluate(()=>{const field=document.createElement('textarea');field.id='pasteFiltered';document.body.append(field);field.focus();});
+    await page.keyboard.press('Control+V');
+    await expect(page.locator('#pasteFiltered')).toHaveValue(await viewer.inputValue());
+    for(const filter of await filters.all())await filter.check();
+    await expect(viewer).toHaveValue(/DEVICE_INFO.*SERVER.*REMOTE UI.*SERVER new.*STOP/s);
 });

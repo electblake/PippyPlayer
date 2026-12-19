@@ -67,6 +67,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .playback [data-action=favourite]{font-size:24px}
 [data-control="nowPlaying"]{text-align:center;font-variant-numeric:tabular-nums}
 .playback svg{width:24px;height:24px;fill:currentColor}.playback .seek{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.playback .seek text{fill:currentColor;stroke:none;font:700 10px system-ui,sans-serif}.speed{grid-template-columns:repeat(5,minmax(0,1fr))}.speed button,.jump button{font-size:14px}.timeline{font-variant-numeric:tabular-nums}
+.frame-drops{display:flex;align-items:center;gap:8px;text-align:left}
+.frame-drops:has(span:empty){display:none}
+.frame-drops span{flex:1;min-width:0}
+.frame-drops .copy-message{flex:none;width:44px;height:44px;padding:10px;margin:0;background:transparent;color:var(--primary)}
 .frame-drops{font-size:13px;line-height:1.4;white-space:pre-line;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .playback.seek-times{grid-template-columns:repeat(4,minmax(0,1fr))}
 .loop-playlist{display:flex;align-items:center;justify-content:space-between;min-height:48px;cursor:pointer}
@@ -130,6 +134,9 @@ summary:focus-visible{outline:2px solid Highlight;outline-offset:2px}
 .playlist-actions button{padding:0 12px}
 [data-control="playlistLimit"]{width:100%;font-size:16px;padding:12px;border:1px solid var(--outline);background:var(--surface);color:var(--on-surface);margin:4px 0 8px}
 #developerTools>section+section{margin-top:24px}
+#logFilters{display:flex;flex-wrap:wrap;gap:0 16px;margin:8px 0}
+#logFilters label{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
+#logFilters input{width:18px;height:18px;accent-color:var(--primary)}
 #diagnosticLogs{width:100%;height:20rem;resize:vertical;overflow:auto;white-space:pre;font:12px/1.5 monospace;background:Field;color:FieldText;border:1px solid ButtonBorder;padding:8px;margin-top:12px}textarea:focus-visible{outline:3px solid LinkText;outline-offset:3px}
 [data-type="DEFAULT"]{--accent:#205c99}
 [data-type="STASH_DLNA"]{--accent:#6b4c3a}
@@ -173,7 +180,7 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <button type="button" data-type="STASH_TAG">Stash Tag Player</button>
 <section id="archive" hidden><h3>Archived players</h3><div id="archivedPlayers"></div></section>
 <form method="dialog"><button>Cancel</button></form></dialog>
-<p id="noPlayers" hidden>No players</p><pre id="controllerError" role="alert" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;color:CanvasText"></pre><div id="playerPanels"></div><template id="playerTemplate"><form id="controls"><div class="player-heading"><span class="player-kind"></span><button type="button" data-archive-player><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg></button><button type="button" data-delete-player><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button></div>
+<p id="noPlayers" hidden>No players</p><p id="controllerError" role="alert" hidden>Can’t connect to PippyPlayer on the TV.</p><pre id="requestFailure" role="alert" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;color:CanvasText"></pre><div id="playerPanels"></div><template id="playerTemplate"><form id="controls"><div class="player-heading"><span class="player-kind"></span><button type="button" data-archive-player><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg></button><button type="button" data-delete-player><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button></div>
 <details class="card control-group"><summary>Playback</summary>
 <div class="range timeline">
 <div class="slider"><input type="range" id="scrubber" aria-label="Playback position" min="0" step="1" value="0" disabled><span></span></div>
@@ -208,7 +215,7 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 </div>
 <div class="range"><label for="sorting">Sorting</label><select id="sorting"><option value="DEFAULT">Default</option><option value="LENGTH_SHORTEST">Length (Shortest)</option><option value="LENGTH_LONGEST">Length (Longest)</option><option value="NAME">Name</option><option value="RANDOM">Random</option></select></div>
 <label>Skip ratings at or below<select id="skipStars"><option value="0">Off</option><option value="1">1 star</option><option value="2">2 stars</option><option value="3">3 stars</option><option value="4">4 stars</option><option value="5">5 stars</option></select></label>
-<p class="frame-drops"></p>
+<p class="frame-drops"><span></span><button type="button" class="copy-message" aria-label="Copy message" title="Copy message"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg></button></p>
 </details>
 <details class="card control-group"><summary data-selection-title>Playlist</summary><label data-source-label for="url">Video URL</label><input id="url" name="url" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" required>
 <div id="tagFilter" hidden>
@@ -245,7 +252,16 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <label for="playbackErrors">Playback errors</label>
 <select id="playbackErrors"><option value="WAIT">Wait for Next</option><option value="NEXT">Next after 3 seconds</option><option value="TRANSCODE">Try transcode</option></select>
 <section><label for="debugEnabled" style="display:flex;align-items:center;gap:10px;margin:18px 0 0"><input id="debugEnabled" type="checkbox" role="switch" style="accent-color:LinkText;width:20px;height:20px">Debug info on TV and remote</label><div id="debugPanel" hidden><pre id="debugInfo" style="white-space:pre-wrap;font-size:13px;overflow-wrap:anywhere"></pre></div></section>
-<section aria-labelledby="diagnosticHeading"><h2 id="diagnosticHeading" style="font-size:16px;margin:0 0 10px">Diagnostic logs</h2><div class="row"><button id="showLogs" type="button" aria-expanded="false" aria-controls="diagnosticPanel">Show logs</button><button id="copyLogs" aria-live="polite" type="button" disabled>Copy logs</button></div><div id="diagnosticPanel" hidden><textarea id="diagnosticLogs" aria-label="Diagnostic logs" readonly spellcheck="false" wrap="off"></textarea></div></section>
+<section id="diagnosticPanel">
+<div id="logFilters" role="group" aria-label="Log sources">
+<label><input type="checkbox" value="remote" checked>Remote/UI</label>
+<label><input type="checkbox" value="server" checked>Server</label>
+<label><input type="checkbox" value="player" checked>Player</label>
+<label><input type="checkbox" value="app" checked>App/device</label>
+</div>
+<button id="copyLogs" aria-live="polite" type="button" disabled>Copy logs</button>
+<textarea id="diagnosticLogs" aria-label="Diagnostic logs" readonly spellcheck="false" wrap="off"></textarea>
+</section>
 </details></main>
 <script>
 const theme=matchMedia('(prefers-color-scheme: dark)');
@@ -270,25 +286,80 @@ function updatePositionAvailability(){
 let activePlayerId;
 let latestRevision=-1;
 // Keep browser-side failures even if the controller cannot reach the TV.
+const connection=document.querySelector('#controllerError');
 const remoteErrors=[];
-function recordRemoteError(path,failure){
-    const summary=String(failure).split(/\r?\n/).slice(0,2).join(' ')
-        .replace(/\b[\w+.-]+:\/\/\S+/gi,'[URL]')
-        .replace(/\b(authorization|api[_-]?key|token|password|cookie)\b.*/gi,'[credential]')
-        .slice(0,512);
-    remoteErrors.push(new Date().toISOString()+' REMOTE '+path.split('?')[0]+' '+summary);
+const recorded=new WeakSet();
+function redact(text){
+    return text.replace(/\b[\w+.-]+:\/\/[^\s)]+/gi,'[URL]')
+        .replace(/\/[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}(?=\/|\b)/gi,'/[session]')
+        .replace(/\?[^\s)]+/g,'?[redacted]')
+        .replace(/\b(authorization|api[_-]?key|[\w-]*token|password|cookie|secret|signature)\b["']?\s*[:=].*/gi,'[credential]')
+        .replace(/\b(Bearer|Basic)\s+\S+/gi,'[credential]');
+}
+function recordRemoteError(path,failure,method){
+    if(failure instanceof Error){
+        if(recorded.has(failure))return;
+        recorded.add(failure);
+    }
+    const detail=redact(failure?.stack??String(failure));
+    const body='REMOTE '+method+' '+path.split('?')[0]+' '+detail;
+    remoteErrors.push({time:new Date().toISOString(),source:'remote',body,count:1});
     if(remoteErrors.length>100)remoteErrors.shift();
-    if(!diagnosticPanel.hidden)renderLogs();
+    if(developerTools.open)renderLogs();
 }
-async function sharedRequest(path,options,error=document.querySelector('#controllerError')){
+window.addEventListener('error',event=>recordRemoteError('script',event.error??event.message,'UI'));
+window.addEventListener('unhandledrejection',event=>recordRemoteError('promise',event.reason,'UI'));
+function offline(path,failure,method){
+    connection.hidden=false;
+    recordRemoteError(path,failure,method);
+}
+async function sharedRequest(path,options,error=document.querySelector('#requestFailure')){
+    const method=options?.method??'GET';
+    let response;
     try {
-        const response=await fetch(base+path,options);
-        if(!response.ok)throw new Error(`${response.status} ${response.statusText}\n${await response.text()}`);
-        error.hidden=true;
+        response=await fetch(base+path,options);
+        if(!response.ok)throw new Error(response.status+' '+response.statusText+'\n'+await response.text());
+        if(error.dataset.path===path)error.hidden=true;
         return response;
-    } catch(failure){recordRemoteError(path,failure);error.textContent=String(failure);error.hidden=false;throw failure;}
+    } catch(failure){
+        if(!response)offline(path,failure,method);
+        else{
+            recordRemoteError(path,failure,method);
+            error.dataset.path=path;
+            error.textContent='Request failed ('+response.status+').';
+            error.hidden=false;
+        }
+        throw failure;
+    }
 }
-async function readState(){return (await sharedRequest('/state')).json();}
+let reconnecting;
+async function readState(){
+    if(reconnecting)return reconnecting;
+    const read=sharedRequest('/state',{signal:AbortSignal.timeout(8000)}).then(response=>response.json());
+    if(connection.hidden)return read;
+    reconnecting=read;
+    try{return await read;}
+    finally{reconnecting=undefined;}
+}
+history.scrollRestoration='manual';
+const placeKey='pippy-place';
+let place=performance.getEntriesByType('navigation')[0]?.type==='reload'?JSON.parse(sessionStorage.getItem(placeKey)):null;
+window.addEventListener('pagehide',()=>{
+    if(latestRevision<0)return;
+    const groups=controllers.get(activePlayerId)?.panel.querySelectorAll(':scope > .control-group');
+    const group=developerTools.open?'debug':groups?[...groups].findIndex(item=>item.open):-1;
+    sessionStorage.setItem(placeKey,JSON.stringify({id:activePlayerId,group,top:scrollY}));
+});
+function restorePlace(){
+    if(!place)return;
+    const {id,group,top}=place;
+    place=null;
+    if(id!==activePlayerId)return;
+    const groups=controllers.get(id)?.panel.querySelectorAll(':scope > .control-group');
+    if(group==='debug')developerTools.open=true;
+    else if(groups)groups.forEach((item,index)=>item.open=index===group);
+    requestAnimationFrame(()=>scrollTo(0,top));
+}
 function selectPlayer(id,focus=false){
     if(developerTools.name!=='controls-'+id){
         developerTools.open=false;
@@ -745,7 +816,8 @@ function mountPlayer(initial){
     archiveButton.onclick=async()=>{
         archiveButton.disabled=true;
         cancelLocalSource();
-        await sharedRequest('/players/'+initial.id+'/archive',{method:'POST'});
+        try{await sharedRequest('/players/'+initial.id+'/archive',{method:'POST'});}
+        finally{archiveButton.disabled=false;}
         refresh(await readState());
         if(activePlayerId===undefined)addButton.focus();
         else selectPlayer(activePlayerId,true);
@@ -799,17 +871,25 @@ const pendingFields=new Set();
 function cancelLocalSource(){cancelSource.hidden=true;sourceAbort?.abort();sourceLoading=false;activeSourceId='';}
 const errorView=panel.querySelector('[data-control="requestError"]');
 let lastPlaybackError;
+let lastFailure;
 function showError(message,action){
-    if(action||errorView.textContent!==message)recordRemoteError("/players/"+initial.id+"/"+(action||"state"),message);
-    errorView.textContent=message;errorView.hidden=false;
+    if(action||lastFailure!==message||errorView.hidden)recordRemoteError('/players/'+initial.id+'/'+(action||'state'),message,action?'POST':'GET');
+    lastFailure=message;
+    errorView.textContent=action? (action==='source'?'Couldn’t load the source.':'Player request failed.') :
+        /[\r\n]|Exception|Error:|:\/\//.test(message)?(lastPlaybackError===message?'Playback failed.':'Couldn’t load the source.'):message;
+    errorView.hidden=false;
 }
 async function request(action,body,signal){
     try {
         const response=await fetch(playerBase+'/'+action,{method:'POST',body,signal});
         const text=await response.text();
-        if(!response.ok)showError(`${response.status} ${response.statusText}\n${text}`,action);
+        if(!response.ok)showError(response.status+' '+response.statusText+'\n'+text,action);
         return response.ok;
-    } catch(failure){if(signal?.aborted)return false;showError(String(failure),action);throw failure;}
+    } catch(failure){
+        if(signal?.aborted)return false;
+        offline('/players/'+initial.id+'/'+action,failure,'POST');
+        throw failure;
+    }
 }
 const urlInput=panel.querySelector('[data-control="url"]');
 urlInput.oninput=()=>{urlDirty=true;};
@@ -947,8 +1027,13 @@ async function rate(value){
     const body=new URLSearchParams({sceneId,sourceRevision});
     if(value!==undefined)body.set('stars',value);
     for(const star of stars)star.disabled=true;
-    const response=await sharedRequest('/players/'+initial.id+'/rating',{method:'POST',body},errorView);
-    const scene=await response.json();
+    let scene;
+    try{
+        const response=await sharedRequest('/players/'+initial.id+'/rating',{method:'POST',body},errorView);
+        scene=await response.json();
+    }finally{
+        if(key===ratingKey&&!scene)ratingKey=undefined;
+    }
     if(key===ratingKey)displayRating(scene.rating100/20,false);
 }
 let favourites=[];
@@ -998,8 +1083,8 @@ async function setPosition(value){
     positionWrites++;
     selectPosition(value);
     updatePositionAvailability();
-    await request('config',new URLSearchParams({position:value}));
-    positionWrites--;
+    try{await request('config',new URLSearchParams({position:value}));}
+    finally{positionWrites--;}
     if(!positionWrites)refresh(await readState());
 }
 positions.forEach((value,i)=>{
@@ -1070,11 +1155,12 @@ async function applyDisplay(input){
     if(pendingFields.has(field))return;
     pendingFields.add(field);
     let sent;
-    do{
-        sent=input.value;
-        await request('config',new URLSearchParams({[field]:sent}));
-    }while(input.value!==sent);
-    pendingFields.delete(field);
+    try{
+        do{
+            sent=input.value;
+            await request('config',new URLSearchParams({[field]:sent}));
+        }while(input.value!==sent);
+    }finally{pendingFields.delete(field);}
     refresh(await readState());
 }
 async function apply(field,value){
@@ -1156,8 +1242,8 @@ scrubber.onpointerup=scrubber.onpointercancel=()=>dragging=false;
 scrubber.oninput=preview;
 scrubber.onchange=async()=>{
     seeking=true;
-    await request('seek',new URLSearchParams({positionMs:scrubber.value}));
-    seeking=false;
+    try{await request('seek',new URLSearchParams({positionMs:scrubber.value}));}
+    finally{seeking=false;}
     refresh(await readState());
 };
 panel.querySelectorAll('[data-action]').forEach(b=>b.onclick=async()=>{
@@ -1175,13 +1261,15 @@ for(const button of speeds)button.onclick=async()=>{
     await request('speed',new URLSearchParams({speed:button.dataset.speed}));
     refresh(await readState());
 };
-const frameDrops=panel.querySelector('.frame-drops');
+const frameDrops=panel.querySelector('.frame-drops span');
+const copyMessage=panel.querySelector('.copy-message');
+copyMessage.onclick=()=>copyText(frameDrops.textContent,copyMessage);
 const ratingOverlay=panel.querySelector('[data-control="showRatingOverlay"]');
 if(!stash)ratingOverlay.parentElement.remove();
 else ratingOverlay.onchange=async()=>{
     ratingOverlay.disabled=true;
-    await request('rating-overlay',new URLSearchParams({enabled:ratingOverlay.checked}));
-    ratingOverlay.disabled=false;
+    try{await request('rating-overlay',new URLSearchParams({enabled:ratingOverlay.checked}));}
+    finally{ratingOverlay.disabled=false;}
     refresh(await readState());
 };
 const tagFilter=panel.querySelector('[data-control="tagFilter"]');
@@ -1192,8 +1280,8 @@ if(!replaySelection&&!urlOrder)tagFilter.remove();
 else playlistTag.onchange=tagMode.onchange=async()=>{
     pendingFields.add('playlistTag');
     playlistTag.disabled=tagMode.disabled=true;
-    await request('playlist-tag',new URLSearchParams({tagId:playlistTag.value,exclude:tagMode.value==='exclude'}));
-    pendingFields.delete('playlistTag');
+    try{await request('playlist-tag',new URLSearchParams({tagId:playlistTag.value,exclude:tagMode.value==='exclude'}));}
+    finally{pendingFields.delete('playlistTag');}
     refresh(await readState());
 };
 const flips=panel.querySelectorAll('[data-control="flipHorizontal"],[data-control="flipVertical"]');
@@ -1201,8 +1289,8 @@ for(const input of flips)input.onchange=()=>apply(input.dataset.control,input.ch
 const loopPlaylist=panel.querySelector('[data-control="loopPlaylist"]');
 loopPlaylist.onchange=async()=>{
     loopPlaylist.disabled=true;
-    await sharedRequest('/players/'+initial.id+'/loop-playlist',{method:'POST',body:new URLSearchParams({enabled:loopPlaylist.checked})});
-    loopPlaylist.disabled=false;
+    try{await sharedRequest('/players/'+initial.id+'/loop-playlist',{method:'POST',body:new URLSearchParams({enabled:loopPlaylist.checked})});}
+    finally{loopPlaylist.disabled=false;}
     refresh(await readState());
 };
 const sorting=panel.querySelector('[data-control="sorting"]');
@@ -1212,8 +1300,8 @@ else{
     if(replaySelection||urlOrder)panel.querySelector('.stash-order').after(skipStars.parentElement);
     skipStars.onchange=async()=>{
         pendingFields.add('skipStars');
-        await request('skip-stars',new URLSearchParams({stars:skipStars.value}));
-        pendingFields.delete('skipStars');
+        try{await request('skip-stars',new URLSearchParams({stars:skipStars.value}));}
+        finally{pendingFields.delete('skipStars');}
         refresh(await readState());
     };
 }
@@ -1251,7 +1339,7 @@ if(!limitDirty&&document.activeElement!==limit)limit.value=s.playlistLimit;
 if(stash&&!pendingFields.has('skipStars'))skipStars.value=s.skipStars;
 for(const id of rangeFields){
     const input=panel.querySelector('[data-control="'+id+'"]');
-    if(!pendingFields.has(id)&&document.activeElement!==input&&input!==activeSlider)input.value=s[id];
+    if(!pendingFields.has(id)&&input!==activeSlider)input.value=s[id];
 }
 if(!positionWrites)selectPosition(confirmedPosition);
 if(!urlDirty&&document.activeElement!==urlInput){urlInput.value=s.url;if(urlOrder)syncUrlOrder();}
@@ -1315,11 +1403,11 @@ panel.querySelector('[data-action=previous]').disabled=!s.hasPrevious;
 panel.querySelector('[data-action=play]').disabled=!s.queueLength;
 panel.querySelector('[data-action=pause]').disabled=!s.queueLength;
 panel.querySelector('[data-action=stop]').disabled=!s.queueLength&&!sourceBusy;panel.querySelector('[data-action=next]').disabled=!s.hasNext;
+if(s.playbackState==='Error')lastPlaybackError=s.error;
 if(!sourceBusy&&s.error!==null)showError(s.error);
-if(s.playing&&s.error===null&&errorView.textContent===lastPlaybackError){
+if(s.playing&&s.error===null&&lastFailure===lastPlaybackError&&lastPlaybackError!=null){
     errorView.hidden=true;errorView.textContent='';
 }
-if(s.playbackState==='Error')lastPlaybackError=s.error;
 const busy=sourceBusy||(errorView.hidden&&s.loading&&!s.playing);status.classList.toggle('loading',busy);status.setAttribute('aria-busy',String(busy));
 const emptySelection=s.sourceRequestId&&!s.queueLength&&errorView.hidden;
 status.textContent=sourceBusy?loadingMessage:s.allSkipped?'All videos skipped by rating.':emptySelection&&s.tagId?'No matching videos.':emptySelection&&s.type==='STASH_TAG'?'No scenes match this tag and the current filters.':
@@ -1340,7 +1428,9 @@ for(const [button,path] of [[pauseAll,'/toggle-pause-all'],[hideAll,'/toggle-hid
     };
 }
 function refresh(s){
+    connection.hidden=true;
     if(s.revision<=latestRevision)return;
+    if(place)activePlayerId=place.id;
     latestRevision=s.revision;
     pauseAll.setAttribute('aria-pressed',String(s.pausedAll));
     hideAll.setAttribute('aria-pressed',String(s.hiddenAll));
@@ -1364,13 +1454,14 @@ function refresh(s){
     document.querySelector('#debugPanel').hidden=!s.debugEnabled;
     document.querySelector('#debugInfo').textContent=s.players.map(p=>p.name+'\n'+p.debugText).join('\n\n');
     selectPlayer(activePlayerId);
+    restorePlace();
 }
 const playbackErrors=document.querySelector('#playbackErrors');
 playbackErrors.onchange=async()=>{
     playbackErrors.disabled=true;
     const body=new URLSearchParams({action:playbackErrors.value});
-    await sharedRequest('/playback-errors',{method:'POST',body});
-    playbackErrors.disabled=false;
+    try{await sharedRequest('/playback-errors',{method:'POST',body});}
+    finally{playbackErrors.disabled=false;}
     refresh(await readState());
 };
 document.querySelector('#debugEnabled').onchange=async event=>{const body=new URLSearchParams({enabled:String(event.target.checked)});await sharedRequest('/debug',{method:'POST',body});refresh(await readState());};
@@ -1409,53 +1500,85 @@ for(const choice of playerTypes.querySelectorAll('[data-type]'))choice.onclick=a
     }finally{updatePositionAvailability();}
 };
 const developerTools=document.querySelector('#developerTools');
-const diagnosticPanel=document.querySelector('#diagnosticPanel');
 const diagnosticLogs=document.querySelector('#diagnosticLogs');
-const showLogs=document.querySelector('#showLogs');
 const copyLogs=document.querySelector('#copyLogs');
+const filters=[...document.querySelectorAll('#logFilters input')];
 let readingLogs=false;
-let tvLogs='';
+let tvEvents=[];
+function parseEvents(logs){
+    const events=[];
+    for(const line of redact(logs).trimEnd().split('\n')){
+        const header=line.match(/^(\d{4}-\d\d-\d\dT[\d:.]+Z)\s+(?:\+\d+\s+)?(.*)$/);
+        if(!header&&events.length){events.at(-1).body+='\n'+line;continue;}
+        const body=header?header[2]:line;
+        const source=/^(player=|PLAYER\b)/i.test(body)?'player':/^(SERVER|SERVICE|REMOTE Stash)\b/.test(body)?'server':
+            /^REMOTE\b/.test(body)?'remote':'app';
+        events.push({time:header?.[1],body,source,count:1});
+    }
+    return events;
+}
 async function refreshLogs(){
-    if(!developerTools.open||diagnosticPanel.hidden||document.hidden||readingLogs)return;
+    if(!developerTools.open||document.hidden||readingLogs||!connection.hidden)return;
     readingLogs=true;
-    tvLogs=await(await sharedRequest('/diagnostics',{cache:'no-store'})).text();
-    readingLogs=false;
-    if(!developerTools.open||diagnosticPanel.hidden)return;
-    renderLogs();
+    try{
+        const logs=await(await sharedRequest('/diagnostics',{cache:'no-store',signal:AbortSignal.timeout(8000)})).text();
+        if(!developerTools.open||document.hidden)return;
+        tvEvents=parseEvents(logs);
+        renderLogs();
+    }finally{readingLogs=false;}
 }
 function renderLogs(){
-    const logs=[tvLogs,...remoteErrors].join('\n');
+    const sources=new Set(filters.filter(input=>input.checked).map(input=>input.value));
+    const events=[...tvEvents,...remoteErrors];
+    events.sort((a,b)=>Date.parse(a.time)-Date.parse(b.time));
+    const rows=[];
+    for(const event of events){
+        const last=rows.at(-1);
+        if(last&&last.body===event.body&&last.source===event.source){
+            last.count+=event.count;
+            last.end=event.end??event.time;
+        }else rows.push({...event});
+    }
+    const logs=rows.filter(event=>sources.has(event.source)).map(({time,body,count,end})=>
+        (time?time+' ':'')+(count>1?'['+count+' occurrences through '+end+'] ':'')+body).join('\n');
     const follow=diagnosticLogs.scrollHeight-diagnosticLogs.scrollTop-diagnosticLogs.clientHeight<24;
     const top=diagnosticLogs.scrollTop;
     if(diagnosticLogs.value!==logs){
         diagnosticLogs.value=logs;
         diagnosticLogs.scrollTop=follow?diagnosticLogs.scrollHeight:top;
     }
-    copyLogs.disabled=false;
+    copyLogs.disabled=!logs;
 }
-developerTools.ontoggle=refreshLogs;
-showLogs.onclick=()=>{
-    diagnosticPanel.hidden=!diagnosticPanel.hidden;
-    showLogs.textContent=diagnosticPanel.hidden?'Show logs':'Hide logs';
-    showLogs.setAttribute('aria-expanded',String(!diagnosticPanel.hidden));
-    copyLogs.disabled=true;
-    if(!diagnosticPanel.hidden)refreshLogs();
+for(const input of filters)input.onchange=renderLogs;
+developerTools.ontoggle=()=>{
+    if(developerTools.open){renderLogs();refreshLogs();}
 };
+document.addEventListener('visibilitychange',refreshLogs);
+function copyText(text,button){
+    const field=document.createElement('textarea');
+    field.readOnly=true;
+    field.value=text;
+    field.style.cssText='position:fixed;left:-10000px;top:0';
+    document.body.append(field);
+    field.focus({preventScroll:true});
+    field.select();
+    const copied=document.execCommand('copy');
+    field.remove();
+    button.focus({preventScroll:true});
+    return copied;
+}
 let copiedTimer;
 copyLogs.onclick=()=>{
-    const top=diagnosticLogs.scrollTop;
-    diagnosticLogs.focus({preventScroll:true});
-    diagnosticLogs.select();
-    // The LAN remote is HTTP: copy synchronously within the user's click.
-    if(document.execCommand('copy')){
+    if(copyText(diagnosticLogs.value,copyLogs)){
         clearTimeout(copiedTimer);
         copyLogs.textContent='Copied';
         copiedTimer=setTimeout(()=>{copyLogs.textContent='Copy logs';},1500);
     }
-    diagnosticLogs.setSelectionRange(0,0);
-    diagnosticLogs.scrollTop=top;
-    copyLogs.focus({preventScroll:true});
 };
-async function start(){refresh(await readState());await refreshLogs();setTimeout(start,1500);}
+async function start(){
+    try{refresh(await readState());}
+    finally{setTimeout(start,1500);}
+    refreshLogs();
+}
 start();
 </script></body></html>

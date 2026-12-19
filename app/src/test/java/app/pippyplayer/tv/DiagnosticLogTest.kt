@@ -33,6 +33,16 @@ class DiagnosticLogTest {
         assertTrue(DiagnosticLog.tail(context).contains("queued event"))
     }
 
+    @Test fun copiedHistoryRedactsCredentialsAndKeepsTheCause() {
+        val context = RuntimeEnvironment.getApplication()
+        DiagnosticLog.write(context, "player=3 ERROR code=IO https://name:secret@host/video?key=secret\nCaused by: failure\nAuthorization: Bearer secret")
+        for (report in listOf(DiagnosticLog.tail(context), DiagnosticLog.read(context))) {
+            assertTrue(report.contains("player=3 ERROR code=IO"))
+            assertTrue(report.contains("Caused by: failure"))
+            assertFalse(report.contains("secret"))
+        }
+    }
+
     @Test fun restartKeepsLastOperationVisibleOnTv() {
         val context = RuntimeEnvironment.getApplication()
         DiagnosticLog.write(context, "APP START old run")

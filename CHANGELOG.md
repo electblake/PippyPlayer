@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-19
+
+### Added
+
+- Added a copy button beside dropped-frame messages in **Playback**.
+- Added source filters to the combined, chronological **Debug** log. **Copy logs** includes only the selected sources.
+
+### Changed
+
+- Opened the log viewer automatically with **Debug**, independently of the TV overlay.
+- Kept technical failure details in **Debug**, grouped repeated events and redacted credentials and sensitive URLs.
+
+### Fixed
+
+- Restored the selected player, open control group and scroll position after reloading the remote.
+- Restored automatic updates after a lost connection without replaying failed commands. The remote now shows one connection notice until the TV responds.
+
 ## [0.42.0] - 2026-12-19
 
 ### Added

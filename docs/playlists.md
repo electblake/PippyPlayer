@@ -22,7 +22,7 @@ Choose **Playback errors** in the TV settings or under **Debug** on the remote. 
 - **Next after 3 seconds** advances when there is another item. Manual navigation, pause, stop or loading a new source cancels the pending advance.
 - **Try transcode** tries one HLS stream offered by Stash for the same scene at the current playback position. It prefers 480p. If no HLS stream is available or the transcode fails, the player stays on the item so you can choose Next.
 
-This setting applies to playback after a playlist loads. Use **Debug → Show logs → Copy logs** to investigate a playlist that never starts.
+This setting applies to playback after a playlist loads. Use **Debug → Copy logs** to investigate a playlist that never starts.
 
 ## Stash URL Player
 
