@@ -13,8 +13,8 @@ android {
         // Keep the tested sideload target; API 37 requires a separate LAN permission flow.
         //noinspection OldTargetApi
         targetSdk = 36
-        versionCode = 50
-        versionName = "0.34.1"
+        versionCode = 51
+        versionName = "0.35.0"
     }
     buildFeatures { compose = true }
     testOptions { unitTests.isIncludeAndroidResources = true }

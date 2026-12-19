@@ -693,8 +693,8 @@ test('recent URLs delete after the pencil, retain focus and stay deleted across 
 test.describe('mobile remote',()=>{
     test.use({isMobile:true,hasTouch:true});
 
-    test('sticky tabs, player actions, cache and seven independent resets',async({page})=>{
-        const current={...player('1'),volume:71,size:60,zoom:2,cropLeft:-8,cropRight:-9,cropTop:-10,cropBottom:-11};
+    test('sticky tabs, player actions, cache and nine independent resets',async({page})=>{
+        const current={...player('1'),volume:71,size:60,zoom:2,offsetX:-27,offsetY:19,cropLeft:-8,cropRight:-9,cropTop:-10,cropBottom:-11};
         const writes=[];
         await page.route('http://pippy.test/**',route=>{
             const req=route.request(),url=new URL(req.url());
@@ -714,9 +714,9 @@ test.describe('mobile remote',()=>{
         await panel.getByRole('button',{name:'Clear playlist cache'}).tap();
         await expect(panel.getByText(/Playlist cache cleared/)).toBeVisible();
         await panel.getByText('Cropping',{exact:true}).tap();
-        await expect(panel.locator('.reset-range')).toHaveCount(7);
+        await expect(panel.locator('.reset-range svg')).toHaveCount(9);
         const expected=[];
-        for(const [field,label,value] of [['volume','volume',50],['size','size',30],['zoom','zoom',1],['cropTop','top crop',0],['cropRight','right crop',0],['cropBottom','bottom crop',0],['cropLeft','left crop',0]]){
+        for(const [field,label,value] of [['volume','volume',50],['offsetX','horizontal screen offset',0],['offsetY','vertical screen offset',0],['size','size',30],['zoom','zoom',1],['cropTop','top crop',0],['cropRight','right crop',0],['cropBottom','bottom crop',0],['cropLeft','left crop',0]]){
             const reset=panel.getByRole('button',{name:'Reset '+label});
             await reset.tap();
             expected.push({[field]:String(value)});
@@ -1143,6 +1143,20 @@ for(const [type,collection] of [['STASH_TAG','tags'],['STASH_SCENES','saved scen
         await expect(page.locator('.suggestions').first()).toHaveText('No '+collection+' found.');
     });
 }
+
+test('playback keeps the timeline, buttons and volume together with diagnostics last',async({page})=>{
+    const types=['DEFAULT','STASH_API','STASH_DLNA','STASH_TAG','STASH_PERFORMER','STASH_SCENES'];
+    const players=types.map((type,i)=>({...player(String(i)),type,frameDrops:'Dropped frames: 2'}));
+    const histories=Object.fromEntries(types.map(type=>[type,{recentUrls:[],recentUrlNames:{}}]));
+    await page.route('http://pippy.test/session',route=>route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')}));
+    await page.route('http://pippy.test/session/state',route=>route.fulfill({json:stateResponse({players,histories})}));
+    await page.goto('http://pippy.test/session');
+    const groups=page.locator('details:has(> .timeline)');
+    await expect(groups).toHaveCount(types.length);
+    await expect(groups.locator(':scope > summary + .timeline + .playback + .range [data-control=volume]')).toHaveCount(types.length);
+    await expect(groups.locator('.timeline .slider + .row > [data-control=elapsed] + [data-control=duration]')).toHaveCount(types.length);
+    await expect(groups.locator(':scope > .frame-drops:last-child')).toHaveCount(types.length);
+});
 
 test('Stash stars reflect server ratings across scene changes',async({page})=>{
     const types=['STASH_API','STASH_DLNA','STASH_TAG','STASH_PERFORMER','STASH_SCENES'];
