@@ -26,6 +26,12 @@ class PlayerService : Service() {
     private var pausedAll = false
     private var hiddenAll = false
 
+    private fun setPausedAll(value: Boolean) {
+        if (pausedAll == value) return
+        pausedAll = value
+        players.values.forEach { it.setGlobalPause(value) }
+    }
+
     private fun addPlayer(id: String): PlayerRuntime = PlayerRuntime(this, id, shared, playbackResources).also {
         it.setGlobalPause(pausedAll)
         it.setGlobalHidden(hiddenAll)
@@ -88,8 +94,7 @@ class PlayerService : Service() {
                 }
                 post("/toggle-pause-all") {
                     withContext(Dispatchers.Main) {
-                        pausedAll = !pausedAll
-                        players.values.forEach { it.setGlobalPause(pausedAll) }
+                        setPausedAll(!pausedAll)
                     }
                     call.respondText("OK")
                 }
@@ -331,6 +336,7 @@ class PlayerService : Service() {
         shared.playerIds.forEach { addPlayer(it) }
         server.start(wait = false)
         PlayerState.controllerPort = runBlocking { server.engine.resolvedConnectors().single().port }
+        PauseSync.pauseAll = { setPausedAll(true) }
         PlayerState.running = true
     }
     private fun setDebugEnabled(enabled: Boolean) {
@@ -348,6 +354,7 @@ class PlayerService : Service() {
     }
     override fun onDestroy() {
         DiagnosticLog.write(this, "SERVICE STOP begin")
+        PauseSync.pauseAll = null
         server.stop(0, 0)
         players.values.forEach { it.release() }
         players.clear()

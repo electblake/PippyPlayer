@@ -8,6 +8,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <queries>
+        <intent><action android:name="android.settings.ACCESSIBILITY_SETTINGS" /></intent>
+        <intent><action android:name="android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS" /></intent>
+    </queries>
     <application
         android:name=".PippyPlayerApplication"
         android:label="PippyPlayer"
@@ -28,6 +32,22 @@
         </activity>
         <activity android:name=".CrashActivity" android:exported="false" android:process=":crash" />
         <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".PauseSyncActivity" android:exported="false" />
+        <service android:name=".PauseKeyService" android:exported="true" android:label="@string/pause_sync"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/pause_keys" />
+        </service>
+        <service android:name=".PauseSessionAccess" android:exported="true" android:label="@string/pause_sync"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data android:name="android.service.notification.default_filter_types" android:value="" />
+            <meta-data android:name="android.service.notification.disabled_filter_types" android:value="ongoing|conversations|alerting|silent" />
+        </service>
         <activity android:name=".DiagnosticActivity" android:exported="false" />
         <activity android:name=".UpdateActivity" android:exported="false" />
         <provider android:name=".UpdateFileProvider" android:authorities="${applicationId}.updates"

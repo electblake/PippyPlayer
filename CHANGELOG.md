@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-19
+
+### Added
+
+- Added optional **Pause sync** on Android TV. Pause or Play/Pause on the TV remote can now pause all PippyPlayer videos, including hidden ones, when the main player pauses.
+- Added connection checks, a remote button test and copyable diagnostics to **Pause sync**.
+
 ## [0.41.0] - 2026-12-19
 
 ### Added

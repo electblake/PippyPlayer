@@ -12,6 +12,16 @@ The remote's **Recent URLs** picker remembers sources played on this TV. Open it
 
 **Pause all** and **Hide all** are at the start of the scrolling player row. Hide all keeps playback and audio running. Press either button again to release it. Players you paused or hid individually keep those settings.
 
+### Pause sync
+
+To pause PippyPlayer alongside another TV app, open **Pause sync** on the TV and turn it on. Enable **PippyPlayer Pause sync** in **Accessibility settings** and **Notification access**. Android grants broad permissions through these screens. PippyPlayer uses accessibility to recognize Pause and Play/Pause without consuming the keys. Notification access lets it check the main player's media session. It does not read notification text or screen content.
+
+Select **Test remote**, return to the main player and press Pause or Play/Pause within 30 seconds. Reopen **Pause sync** to check the last press, main player state and **Pause all** result. **Copy diagnostics** includes these checks and device details without media titles, URLs or credentials.
+
+Sync requires the TV to deliver the key and the main player to report a paused media session within two seconds. On Android 13 or later, PippyPlayer checks the session Android targets for media keys. Earlier versions use the highest-priority active session. Hidden videos pause too. Use **Pause all** on the web remote to resume the videos that were playing. Turning off sync leaves the Android permissions in place until you revoke them in the same settings screens.
+
+### Remote behavior
+
 Performer and tag results close after 15 seconds or when you tap elsewhere. Use the up chevron to dismiss results immediately or **×** to clear both the name and results.
 
 The controller is bundled inside the APK: no hosted website, CDN, companion app, account, or internet connection is needed for controlling LAN videos. Internet streams require internet access. The controller URL contains a random session token which changes every time the service starts. Treat the QR/link as access to this session. HTTP is intended for a trusted home LAN; do not forward the controller port to the internet. Android assigns a free port on each server start; the displayed URL and QR code include that port.

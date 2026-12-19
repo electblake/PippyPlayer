@@ -168,6 +168,16 @@ class PlayerServiceTest {
                 request("/$route", "POST")
                 assertFalse(JSONObject(request("/state")).getBoolean(field))
             }
+            assertFalse(JSONObject(request("/state")).getBoolean("pausedAll"))
+            request("/toggle-hide-all", "POST")
+            repeat(2) {
+                PauseSync.pauseAll!!.invoke()
+                val remote = JSONObject(request("/state"))
+                assertTrue(remote.getBoolean("pausedAll"))
+                assertTrue(remote.getBoolean("hiddenAll"))
+            }
+            request("/toggle-pause-all", "POST")
+            request("/toggle-hide-all", "POST")
             val secondName = "Kitchen & TV"
             request("/players/$secondId/name", "POST", "name=+Kitchen+%26+TV+")
             val state = JSONObject(request("/state"))
