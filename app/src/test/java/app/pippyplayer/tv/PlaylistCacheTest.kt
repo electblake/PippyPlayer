@@ -86,6 +86,19 @@ class PlaylistCacheTest {
         }
         val first = async(Dispatchers.Default) { PlaylistCache(directory, PlayerType.DEFAULT, fetch).load("http://media.test/list.m3u", "", 24) }
         withContext(Dispatchers.IO) { entered.await() }
+        val waiting = SourceRequest { url, server, _ ->
+            PlaylistCache(directory, PlayerType.DEFAULT, fetch).load(url, server, 24)
+        }
+        var committed = false
+        val cancelled = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            waiting.load("http://media.test/list.m3u", "", "waiting") { committed = true }
+        }
+        assertTrue(waiting.loading)
+        waiting.cancel()
+        cancelled.join()
+        assertFalse(waiting.loading)
+        assertTrue(cancelled.isCancelled)
+        assertFalse(committed)
         val second = async(Dispatchers.Default) { PlaylistCache(directory, PlayerType.DEFAULT, fetch).load("http://media.test/list.m3u", "", 24) }
         release.countDown()
         assertEquals(entries, first.await())

@@ -4,6 +4,12 @@ For installation-specific endpoints, sample IDs, and read-only queries, see the 
 
 Use **Default Player** for video and M3U/M3U8 URLs. Use **Stash DLNA Player** for Stash pages and DLNA `upnp://` URLs. Paste the URL and press **Play**. DLNA folders include all nested videos in server order. Videos play in order and restart after the last item when **Loop Playlist** is on. **Previous** and **Next** change items; the controller shows the current title and item number. Hosted playlists support relative URLs and optional `#EXTINF` titles. HLS manifests remain a single stream. Playlist text uses UTF-8.
 
+## Playlist controls
+
+**Limit** sets the maximum number of results per load, starting at 750. **Cancel** beside **Clear playlist cache** stops a pending load and keeps the current playlist.
+
+Stash players apply **Skip ratings at or below** to the loaded results in sort order. The default skips one-star videos. Unrated videos stay eligible. Choose **Off** to include all ratings.
+
 ## Playback errors
 
 Choose **Playback errors** in the TV settings or under **Debug** on the remote. The choice applies to all players and takes effect on the next playback error.

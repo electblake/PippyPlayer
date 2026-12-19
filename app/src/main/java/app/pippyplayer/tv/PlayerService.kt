@@ -72,7 +72,7 @@ class PlayerService : Service() {
                             if (page != null) {
                                 StashApiVideoProvider.browse(shared.stashServer, shared.stashApiKey, collection, page.toInt(), ::logStash)
                             } else {
-                                StashApiVideoProvider.matches(shared.stashServer, shared.stashApiKey, collection, params.getAll("name")!!.single(), ::logStash)
+                                StashApiVideoProvider.search(shared.stashServer, shared.stashApiKey, collection, params.getAll("q")!!.single(), ::logStash)
                             }
                         }
                         call.respondText(records.toString(), ContentType.Application.Json)
@@ -191,11 +191,26 @@ class PlayerService : Service() {
                         withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).settings.name = name }
                         call.respondText("OK")
                     }
+                    post("/cancel-source") {
+                        val id = call.receiveParameters().getAll("requestId")!!.single()
+                        withContext(Dispatchers.Main) {
+                            val request = players.getValue(call.parameters["playerId"]!!).sourceRequest
+                            if (request.loading && request.requestId == id) request.cancel()
+                        }
+                        call.respondText("OK")
+                    }
+                    post("/skip-stars") {
+                        val stars = call.receiveParameters().getAll("stars")!!.single().toInt()
+                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).setSkipStars(stars) }
+                        call.respondText("OK")
+                    }
                     post("/source") {
                         val fields = call.receiveParameters()
                         val url = fields.getAll("url")!!.single()
                         withContext(Dispatchers.Main) {
-                            players.getValue(call.parameters["playerId"]!!).loadSource(
+                            val player = players.getValue(call.parameters["playerId"]!!)
+                            fields["limit"]?.let { player.settings.playlistLimit = it.toInt() }
+                            player.loadSource(
                                 url, fields.getAll("requestId")!!.single(), fields["favouriteUri"], fields["selectionName"]
                             )
                         }

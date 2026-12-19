@@ -94,6 +94,62 @@ class PlayerRuntimeTest {
         server.stop(0)
     }
 
+    @Test fun ratingFilterRespectsOrderMissingRatingsLoopingAndThresholdChanges() {
+        val items = listOf(20, null, 40, 20, 40, 80, 0).mapIndexed { index, score ->
+            PlaylistEntry("http://media.test/$index", "$index", sceneId = "$index", rating100 = score)
+        }
+        val queue = PlaybackQueue()
+        queue.load(items, 1)
+        assertEquals(listOf("1", "2", "4", "5", "6"), queue.itemIds)
+        queue.next()
+        assertTrue(queue.filterRatings(2, true))
+        assertEquals("5", queue.current.sceneId)
+        assertEquals(listOf("1", "5", "6"), queue.itemIds)
+        assertFalse(queue.filterRatings(0, true))
+        assertEquals("5", queue.current.sceneId)
+        queue.load(listOf(items[0], items[2]), 2)
+        assertTrue(queue.allSkipped)
+        assertEquals(0, queue.count)
+        queue.filterRatings(0, true)
+        assertEquals(2, queue.count)
+        queue.select(1)
+        queue.filterRatings(2, true)
+        assertEquals(0, queue.count)
+        queue.load(listOf(items[1], items[0]), 0)
+        queue.next()
+        queue.filterRatings(1, true)
+        assertEquals("1", queue.current.sceneId)
+        queue.load(listOf(items[1], items[0]), 0)
+        queue.next()
+        queue.filterRatings(1, false)
+        assertEquals(0, queue.count)
+    }
+
+    @Test fun limitedScenesAreCachedByLimitAndRatedBeforePlayback() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val requests = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        server.createContext("/graphql") { exchange ->
+            val body = JSONObject(exchange.requestBody.bufferedReader().readText())
+            val filter = body.getJSONObject("variables").getJSONObject("filter")
+            requests.add(filter.getInt("per_page"))
+            val clips = listOf(20, null, 40, 20, 100).mapIndexed { i, rating ->
+                """{"id":"$i","rating100":$rating,"paths":{"stream":"/$i.mp4"},"files":[],"sceneStreams":[]}"""
+            }.joinToString()
+            val bytes = """{"data":{"findScenes":{"count":1000,"scenes":[$clips]}}}""".toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val url = "http://127.0.0.1:" + server.address.port + "/performers/7/scenes"
+        suspend fun load(limit: Int) = PlaylistCache(context, PlayerType.STASH_API, limit = limit).load(url, "", 24)
+        val clips = load(3)
+        assertEquals(listOf(20, null, 40), clips.map { it.rating100 })
+        assertEquals(clips, load(3))
+        assertEquals(5, load(5).size)
+        assertEquals(listOf(3, 5), requests)
+        server.stop(0)
+    }
+
     @Test fun ratingsFollowThePlayingSceneAndOnlyWritesExpireTheQueueSource() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         var fetches = 0
@@ -138,6 +194,7 @@ class PlayerRuntimeTest {
         rating("1")
         assertEquals(1, fetches)
         val revision = runtime.sourceRequest.revision
+        runtime.setSkipStars(0)
         for (stars in listOf(1, 5, 2, 0, 3)) {
             runtime.rateScene(revision, "1", stars)
             assertEquals("★".repeat(stars), runtime.stars.text.toString())
@@ -256,6 +313,11 @@ class PlayerRuntimeTest {
         assertEquals(emptyList<String>(), shared.history(PlayerType.DEFAULT).recentUrls)
         second.previous()
         assertEquals(b, second.queue.current)
+        second.settings.playlistLimit = 1
+        second.loadSource("favourites:", "limited", b.uri)
+        assertEquals(listOf(b), second.queue.entries)
+        second.settings.playlistLimit = 750
+        second.loadSource("favourites:", "all")
         shared.removeFavourite(b.uri)
         assertEquals(listOf(a), PlaybackSettings(context).favourites)
         assertFalse(first.snapshot().getBoolean("favourite"))

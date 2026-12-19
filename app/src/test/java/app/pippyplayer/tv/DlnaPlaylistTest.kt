@@ -40,7 +40,7 @@ class DlnaPlaylistTest {
     @Test fun nestedContainersAndPaginatedChildrenKeepServerOrder() {
         val calls = mutableListOf<String>()
         fun video(name: String) = DlnaObject.Video(PlaylistEntry("http://server/$name.mp4", name))
-        val loader = DlnaPlaylist { _, id, flag, index ->
+        val loader = DlnaPlaylist { _, id, flag, index, _ ->
             calls.add("$id:$flag:$index")
             when ("$id:$flag:$index") {
                 "root:BrowseMetadata:0" -> DlnaPage(listOf(DlnaObject.Container("root")), 1, 1)
@@ -52,11 +52,14 @@ class DlnaPlaylistTest {
         }
         assertEquals(listOf("one", "two", "three"), loader.load("upnp://server/ctl?ObjectID=root").map { it.title })
         assertEquals(4, calls.size)
+        calls.clear()
+        assertEquals(listOf("one"), loader.load("upnp://server/ctl?ObjectID=root", 1).map { it.title })
+        assertEquals(3, calls.size)
     }
 
     @Test fun itemUrlLoadsOneVideoWithoutBrowsingChildren() {
         val expected = PlaylistEntry("http://server/video.mp4", "Video")
-        val loader = DlnaPlaylist { _, _, flag, _ ->
+        val loader = DlnaPlaylist { _, _, flag, _, _ ->
             assertEquals("BrowseMetadata", flag)
             DlnaPage(listOf(DlnaObject.Video(expected)), 1, 1)
         }

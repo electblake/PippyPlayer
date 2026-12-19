@@ -31,7 +31,7 @@ class PlayerServiceTest {
         server.createContext("/graphql") { exchange ->
             val body = JSONObject(exchange.requestBody.bufferedReader().use { it.readText() })
             val variables = body.getJSONObject("variables")
-            val key = if (variables.has("page")) "page" else "name"
+            val key = if (variables.has("page")) "page" else "q"
             searches.add(exchange.requestHeaders.getFirst("ApiKey") to variables.get(key).toString())
             val result = if ("findTags" in body.getString("query")) "findTags" else "findPerformers"
             val field = result.removePrefix("find").lowercase()
@@ -41,7 +41,7 @@ class PlayerServiceTest {
         }
         server.start()
         for (field in listOf("performers", "tags")) {
-            val record = org.json.JSONArray(get("/stash/$field?name=A+%26")).getJSONObject(0)
+            val record = org.json.JSONArray(get("/stash/$field?q=A+%26+B")).getJSONObject(0)
             assertEquals("8", record.getString("id"))
             assertEquals("A & B", record.getString("name"))
             val page = JSONObject(get("/stash/$field?page=2"))
@@ -49,7 +49,7 @@ class PlayerServiceTest {
             assertEquals("8", page.getJSONArray(field).getJSONObject(0).getString("id"))
         }
         server.stop(0)
-        assertEquals(List(2) { listOf("test-key" to "A &", "test-key" to "2") }.flatten(), searches)
+        assertEquals(List(2) { listOf("test-key" to "A & B", "test-key" to "2") }.flatten(), searches)
     }
 
     @Test fun actualHttpRoutesKeepPlayerConfigurationAndLifecycleIndependent() {
@@ -196,11 +196,15 @@ class PlayerServiceTest {
                     }
                 }
                 val sourceUrl = "http://127.0.0.1:${sourceServer.localPort}/empty.m3u"
-                request("/players/1/source", "POST", "requestId=api-source&url=" + java.net.URLEncoder.encode(sourceUrl, "UTF-8"))
+                request("/players/1/source", "POST", "limit=12&requestId=api-source&url=" + java.net.URLEncoder.encode(sourceUrl, "UTF-8"))
                 responder.join()
                 val loaded = JSONObject(request("/state")).getJSONArray("players").getJSONObject(0)
                 assertFalse(loaded.getBoolean("positionReleased"))
                 assertNotEquals("TOP_LEFT", loaded.getString("position"))
+                assertEquals(750, first.getInt("playlistLimit"))
+                assertEquals(12, loaded.getInt("playlistLimit"))
+                request("/players/1/skip-stars", "POST", "stars=2")
+                assertEquals(2, JSONObject(request("/state")).getJSONArray("players").getJSONObject(0).getInt("skipStars"))
                 assertEquals("api-source", loaded.getString("sourceRequestId"))
                 assertEquals(first.getLong("sourceRevision") + 1, loaded.getLong("sourceRevision"))
                 assertFalse(loaded.getBoolean("sourceLoading"))

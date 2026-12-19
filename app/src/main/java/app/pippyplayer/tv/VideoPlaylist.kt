@@ -2,24 +2,27 @@ package app.pippyplayer.tv
 
 import java.net.URI
 
-data class PlaylistEntry(val uri: String, val title: String?, val durationSeconds: Double? = null, val mimeType: String? = null, val sceneId: String? = null, val transcodeUri: String? = null)
+data class PlaylistEntry(val uri: String, val title: String?, val durationSeconds: Double? = null, val mimeType: String? = null, val sceneId: String? = null, val transcodeUri: String? = null, val rating100: Int? = null)
 
 enum class PlaylistSort { DEFAULT, LENGTH_SHORTEST, LENGTH_LONGEST, NAME, RANDOM }
 
 object VideoPlaylist {
-    fun parse(text: String, source: URI): List<PlaylistEntry> {
-        val lines = text.removePrefix("\uFEFF").lineSequence().map(String::trim).toList()
-        // HLS manifests describe one stream, not a queue of their media segments.
-        if (lines.any { it.startsWith("#EXT-X-") }) {
-            return listOf(PlaylistEntry(source.toString(), null, mimeType = "application/x-mpegURL"))
-        }
+    fun parse(text: String, source: URI, limit: Int = DEFAULT_PLAYLIST_LIMIT) =
+        parse(text.lineSequence(), source, limit)
+
+    internal fun parse(lines: Sequence<String>, source: URI, limit: Int): List<PlaylistEntry> {
         var title: String? = null
         return buildList {
-            for (line in lines) {
+            for (raw in lines) {
+                val line = raw.removePrefix("\uFEFF").trim()
                 when {
+                    line.startsWith("#EXT-X-") -> return listOf(
+                        PlaylistEntry(source.toString(), null, mimeType = "application/x-mpegURL")
+                    )
                     line.startsWith("#EXTINF:") -> title = line.substringAfter(',')
                     line.isNotEmpty() && !line.startsWith('#') -> {
                         add(PlaylistEntry(source.resolve(line).toString(), title))
+                        if (size == limit) break
                         title = null
                     }
                 }
@@ -30,6 +33,43 @@ object VideoPlaylist {
 
 class PlaybackQueue {
     private var original: List<IndexedValue<PlaylistEntry>> = emptyList()
+    private var traversal: List<IndexedValue<PlaylistEntry>> = emptyList()
+    private var threshold = 0
+    val allSkipped get() = traversal.isNotEmpty() && ordered.isEmpty()
+
+    private fun eligible(item: IndexedValue<PlaylistEntry>): Boolean {
+        val rating = item.value.rating100
+        return rating == null || rating == 0 || rating > threshold * 20
+    }
+
+    /** Retain the current item or advance in the existing order, including a shuffled order. */
+    fun filterRatings(stars: Int, loop: Boolean): Boolean {
+        val currentId = ordered.getOrNull(index)?.index
+        threshold = stars
+        ordered = traversal.filter(::eligible)
+        index = 0
+        if (currentId == null || ordered.isEmpty()) return true
+        val position = traversal.indexOfFirst { it.index == currentId }
+        val next = traversal.asSequence().drop(position).firstOrNull(::eligible)
+        if (next == null) {
+            if (!loop) clear()
+            return true
+        }
+        index = ordered.indexOf(next)
+        return currentId != next.index
+    }
+
+    fun recordRating(rating: Int?, loop: Boolean): Boolean {
+        if (current.rating100 == rating) return false
+        val id = current.sceneId
+        fun List<IndexedValue<PlaylistEntry>>.updated() = map {
+            if (it.value.sceneId == id) IndexedValue(it.index, it.value.copy(rating100 = rating)) else it
+        }
+        original = original.updated()
+        traversal = traversal.updated()
+        return filterRatings(threshold, loop)
+    }
+
     private var ordered: List<IndexedValue<PlaylistEntry>> = emptyList()
     val entries get() = ordered.map { it.value }
     val itemIds get() = ordered.map { it.index.toString() }
@@ -55,19 +95,21 @@ class PlaybackQueue {
 
     fun sort(sort: PlaylistSort) {
         val currentId = ordered.getOrNull(index)?.index
-        val result = sorted(sort)
-        ordered = result
+        traversal = sorted(sort)
+        ordered = traversal.filter(::eligible)
         sorting = sort
         index = if (currentId == null) 0 else ordered.indexOfFirst { it.index == currentId }
     }
 
-    fun load(items: List<PlaylistEntry>) {
+    fun load(items: List<PlaylistEntry>, skipStars: Int = 0) {
+        threshold = skipStars
         original = items.withIndex().toList()
-        ordered = sorted(sorting)
+        traversal = sorted(sorting)
+        ordered = traversal.filter(::eligible)
         index = 0
     }
     fun next() { index++ }
     fun previous() { index-- }
     fun select(index: Int) { this.index = index }
-    fun clear() { original = emptyList(); ordered = emptyList(); index = 0 }
+    fun clear() { original = emptyList(); traversal = emptyList(); ordered = emptyList(); index = 0 }
 }

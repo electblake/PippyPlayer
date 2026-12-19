@@ -30,6 +30,12 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     var sorting: PlaylistSort
         get() = PlaylistSort.valueOf(preferences.getString("sorting", PlaylistSort.DEFAULT.name)!!)
         set(value) { preferences.edit { putString("sorting", value.name) } }
+    var playlistLimit: Int
+        get() = preferences.getInt("playlistLimit", DEFAULT_PLAYLIST_LIMIT)
+        set(value) { preferences.edit { putInt("playlistLimit", value) } }
+    var skipStars: Int
+        get() = preferences.getInt("skipStars", 1)
+        set(value) { preferences.edit { putInt("skipStars", value) } }
     var loopPlaylist: Boolean
         get() = preferences.getBoolean("loopPlaylist", true)
         set(value) { preferences.edit { putBoolean("loopPlaylist", value) } }

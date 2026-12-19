@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-18
+
+### Added
+
+- Added **Cancel** beside **Clear playlist cache** while a playlist loads. Cancelling keeps the current playlist playing and discards late results.
+- Added a per-player **Limit** for playlist loads. It defaults to 750 results.
+- Added **Skip ratings at or below** to Stash players. The default skips one-star videos. Unrated videos remain eligible, and **Off** includes every rating.
+
+### Changed
+
+- Switched performer and tag searches to Stash’s full-text search.
+
 ## [0.35.0] - 2026-12-18
 
 ### Added

@@ -134,7 +134,7 @@ class StashApiVideoProviderTest {
         server.stop(0)
     }
 
-    @Test fun partialNameSelectionsMatchSortedCollectionUrlsAcrossPages() = runBlocking {
+    @Test fun fullTextSelectionsMatchSortedCollectionUrlsAcrossPages() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val origin = "http://127.0.0.1:${server.address.port}"
         val requests = java.util.concurrent.CopyOnWriteArrayList<Pair<String?, JSONObject>>()
@@ -143,8 +143,8 @@ class StashApiVideoProviderTest {
             requests.add(exchange.requestHeaders.getFirst("ApiKey") to body)
             val query = body.getString("query")
             val data = when {
-                "findPerformers" in query -> """{"findPerformers":{"performers":[{"name":"Sample","id":"37"}]}}"""
-                "findTags" in query -> """{"findTags":{"tags":[{"name":"Sample","id":"58"}]}}"""
+                "findPerformers" in query -> """{"findPerformers":{"performers":[{"name":"Sample Person","id":"37"}]}}"""
+                "findTags" in query -> """{"findTags":{"tags":[{"name":"Sample Person","id":"58"}]}}"""
                 else -> {
                     val filter = body.getJSONObject("variables").getJSONObject("filter")
                     val index = filter.getInt("page")
@@ -162,12 +162,13 @@ class StashApiVideoProviderTest {
         for ((type, field, id) in listOf(Triple(PlayerType.STASH_PERFORMER, "performers", "37"),
                                         Triple(PlayerType.STASH_TAG, "tags", "58"))) {
             requests.clear()
-            val records = StashApiVideoProvider.matches(origin, "key", type.provider as StashCollection, "amp")
+            val records = StashApiVideoProvider.search(origin, "key", type.provider as StashCollection, "Sample Person")
             val search = requests.single().second
-            assertEquals("amp", search.getJSONObject("variables").getString("name"))
-            assertTrue("${field.dropLast(1)}_filter: { name:" in search.getString("query"))
+            assertEquals("Sample Person", search.getJSONObject("variables").getString("q"))
+            assertTrue("filter: { q: \$q" in search.getString("query"))
+            assertTrue("_filter:" !in search.getString("query"))
             val record = records.getJSONObject(0)
-            assertEquals("Sample", record.getString("name"))
+            assertEquals("Sample Person", record.getString("name"))
             val direction = if (field == "tags") "asc" else "desc"
             val sort = "sortby=date&sortdir=$direction"
             val selected = PlaylistCache(context, type, "key").load("${record.getString("id")}?$sort", origin, 24)

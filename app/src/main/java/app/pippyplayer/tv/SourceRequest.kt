@@ -18,6 +18,14 @@ internal class SourceRequest(
     })
 
     private var active: Job? = null
+    private var activeTrace: SourceTrace? = null
+
+    private fun interruptLoad() {
+        active?.cancel()
+        activeTrace?.disconnect()
+        activeTrace = null
+    }
+
     var revision = 0L
         private set
     var requestId = ""
@@ -28,9 +36,11 @@ internal class SourceRequest(
         private set
 
     suspend fun load(url: String, server: String, requestId: String = "", trace: SourceTrace? = null, commit: (List<PlaylistEntry>) -> Unit = {}): List<PlaylistEntry> = coroutineScope {
-        active?.cancel()
+        interruptLoad()
         val operation = currentCoroutineContext().job
         active = operation
+        trace?.operation = operation
+        activeTrace = trace
         revision++
         this@SourceRequest.requestId = requestId
         loading = true
@@ -50,13 +60,14 @@ internal class SourceRequest(
         } finally {
             if (active === operation) {
                 active = null
+                activeTrace = null
                 loading = false
             }
         }
     }
 
     fun cancel() {
-        active?.cancel()
+        interruptLoad()
         active = null
         revision++
         requestId = ""

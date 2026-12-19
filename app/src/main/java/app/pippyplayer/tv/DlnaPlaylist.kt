@@ -30,56 +30,62 @@ sealed interface DlnaObject {
 data class DlnaPage(val objects: List<DlnaObject>, val returned: Int, val total: Int)
 
 class DlnaPlaylist(
-    private val browse: (URI, String, String, Int) -> DlnaPage = ::browseDlna
+    onConnection: (HttpURLConnection) -> Unit = {},
+    private val browse: (URI, String, String, Int, Int) -> DlnaPage = { control, id, flag, start, count ->
+        browseDlna(control, id, flag, start, count, onConnection)
+    }
 ) {
-    fun load(url: String): List<PlaylistEntry> {
+    fun load(url: String, limit: Int = DEFAULT_PLAYLIST_LIMIT): List<PlaylistEntry> {
         val address = DlnaAddress.parse(url)
-        val metadata = browse(address.control, address.objectId, "BrowseMetadata", 0)
+        val metadata = browse(address.control, address.objectId, "BrowseMetadata", 0, 1)
         return buildList {
             for (item in metadata.objects) {
+                if (size == limit) break
                 when (item) {
                     is DlnaObject.Video -> add(item.entry)
-                    is DlnaObject.Container -> addAll(children(address.control, address.objectId))
+                    is DlnaObject.Container -> addAll(children(address.control, address.objectId, limit - size))
                 }
             }
         }
     }
 
-    private fun children(control: URI, objectId: String): List<PlaylistEntry> = buildList {
+    private fun children(control: URI, objectId: String, limit: Int): List<PlaylistEntry> = buildList {
         var start = 0
         do {
-            val page = browse(control, objectId, "BrowseDirectChildren", start)
+            val page = browse(control, objectId, "BrowseDirectChildren", start, minOf(100, limit - size))
             for (item in page.objects) {
+                if (size == limit) break
                 when (item) {
                     is DlnaObject.Video -> add(item.entry)
-                    is DlnaObject.Container -> addAll(children(control, item.id))
+                    is DlnaObject.Container -> addAll(children(control, item.id, limit - size))
                 }
             }
             start += page.returned
-        } while (page.returned > 0 && (page.total == 0 || start < page.total))
+        } while (size < limit && page.returned > 0 && (page.total == 0 || start < page.total))
     }
 }
 
 private const val CONTENT_DIRECTORY = "urn:schemas-upnp-org:service:ContentDirectory:1"
 private const val DIDL = "urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/"
 
-internal fun dlnaBrowseBody(objectId: String, flag: String, start: Int): String {
+internal fun dlnaBrowseBody(objectId: String, flag: String, start: Int, count: Int = 100): String {
     val escaped = objectId.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     return """<?xml version="1.0" encoding="utf-8"?>
         <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
         <s:Body><u:Browse xmlns:u="$CONTENT_DIRECTORY">
         <ObjectID>$escaped</ObjectID><BrowseFlag>$flag</BrowseFlag><Filter>*</Filter>
-        <StartingIndex>$start</StartingIndex><RequestedCount>100</RequestedCount><SortCriteria></SortCriteria>
+        <StartingIndex>$start</StartingIndex><RequestedCount>$count</RequestedCount><SortCriteria></SortCriteria>
         </u:Browse></s:Body></s:Envelope>""".trimIndent()
 }
 
-private fun browseDlna(control: URI, objectId: String, flag: String, start: Int): DlnaPage {
+private fun browseDlna(control: URI, objectId: String, flag: String, start: Int, count: Int, onConnection: (HttpURLConnection) -> Unit): DlnaPage {
     val connection = control.toURL().openConnection() as HttpURLConnection
+    onConnection(connection)
     connection.requestMethod = "POST"
     connection.doOutput = true
     connection.setRequestProperty("Content-Type", "text/xml; charset=utf-8")
     connection.setRequestProperty("SOAPAction", "\"$CONTENT_DIRECTORY#Browse\"")
-    connection.outputStream.use { it.write(dlnaBrowseBody(objectId, flag, start).toByteArray(Charsets.UTF_8)) }
+    connection.outputStream.use { it.write(dlnaBrowseBody(objectId, flag, start, count).toByteArray(Charsets.UTF_8)) }
     val response = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
     connection.disconnect()
     return parseDlnaPage(response, control)

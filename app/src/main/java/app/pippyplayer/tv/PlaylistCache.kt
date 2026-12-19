@@ -20,17 +20,17 @@ internal class PlaylistCache(
     private val type: PlayerType,
     private val fetch: (String) -> LoadedPlaylist = { type.provider.read(it) },
     private val apiKey: String = "",
+    private val limit: Int = DEFAULT_PLAYLIST_LIMIT,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    constructor(context: Context, type: PlayerType = PlayerType.DEFAULT, apiKey: String = "", trace: SourceTrace? = null) :
-        this(File(context.cacheDir, "playlists-v1"), type, { type.provider.read(it, apiKey, trace) }, apiKey)
+    constructor(context: Context, type: PlayerType = PlayerType.DEFAULT, apiKey: String = "", trace: SourceTrace? = null, limit: Int = DEFAULT_PLAYLIST_LIMIT) :
+        this(File(context.cacheDir, "playlists-v1"), type, { type.provider.read(it, apiKey, trace, limit) }, apiKey, limit)
 
     private val memoryOnly = type.usesStashServer || type == PlayerType.STASH_API
     private fun fileFor(resolved: String): File {
         val namespace = when {
             memoryOnly -> type.name + ":" + apiKey
-            type == PlayerType.STASH_DLNA -> "STASH_DLNA_V2"
-            else -> type.name
+            else -> "${type.name}_V3:$limit"
         }
         val key = MessageDigest.getInstance("SHA-256").digest(("$namespace:$resolved").toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
@@ -57,7 +57,7 @@ internal class PlaylistCache(
             val (cached, startedGeneration) = withContext(Dispatchers.IO) {
                 synchronized(filesLock) {
                     val cached = if (memoryOnly) {
-                        playlists[file]?.takeIf { hours > 0 && now() - it.savedAt < hours * 3_600_000L }?.playlist
+                        playlists[file]?.takeIf { it.limit == limit && hours > 0 && now() - it.savedAt < hours * 3_600_000L }?.playlist
                     } else if (hours > 0 && file.exists()) {
                         val json = JSONObject(file.readText(Charsets.UTF_8))
                         if (now() - json.getLong("savedAt") < hours * 3_600_000L) {
@@ -86,7 +86,7 @@ internal class PlaylistCache(
                             if (memoryOnly) {
                                 val savedAt = now()
                                 playlists.entries.removeAll { savedAt - it.value.savedAt >= hours * 3_600_000L }
-                                playlists[file] = CachedPlaylist(savedAt, loaded)
+                                playlists[file] = CachedPlaylist(savedAt, loaded, limit)
                                 return@synchronized
                             }
                             Files.createDirectories(directory.toPath())
@@ -118,7 +118,7 @@ internal class PlaylistCache(
         }
     }
 
-    private data class CachedPlaylist(val savedAt: Long, val playlist: LoadedPlaylist)
+    private data class CachedPlaylist(val savedAt: Long, val playlist: LoadedPlaylist, val limit: Int)
 
     private companion object {
         // GraphQL stream and transcode links are session-specific. Never persist them on disk.

@@ -41,7 +41,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     val settings: PlayerSettings = shared.player(id),
     val sourceRequest: SourceRequest = SourceRequest { url, server, trace ->
         if (url == "favourites:") shared.favourites
-        else PlaylistCache(context, settings.type, shared.stashApiKey, trace).load(url, server, shared.playlistCacheHours)
+        else PlaylistCache(context, settings.type, shared.stashApiKey, trace, settings.playlistLimit).load(url, server, shared.playlistCacheHours)
     }) : android.content.ContextWrapper(context) {
     val type = settings.type
     val history = shared.history(type)
@@ -287,6 +287,20 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         stars.visibility = if (count == 0) View.GONE else View.VISIBLE
     }
 
+    fun setSkipStars(stars: Int) {
+        settings.skipStars = stars
+        if (queue.filterRatings(stars, settings.loopPlaylist)) loadQueue() else syncQueueWindow()
+    }
+
+    private fun updateRating(scene: JSONObject) {
+        displayRating(scene)
+        val rating = if (scene.isNull("rating100")) null else scene.getInt("rating100")
+        if (queue.recordRating(rating, settings.loopPlaylist)) {
+            sceneRating = null
+            loadQueue()
+        }
+    }
+
     private fun readRating() {
         clearRating()
         val sceneId = queue.current.sceneId ?: return
@@ -295,7 +309,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             val scene = runInterruptible(Dispatchers.IO) {
                 StashApiVideoProvider.rating(source.server, source.key, sceneId, null)
             }
-            displayRating(scene)
+            updateRating(scene)
             scene
         }
     }
@@ -311,7 +325,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         if (sceneRating === current) {
             current.cancel()
             sceneRating = CompletableDeferred(scene)
-            displayRating(scene)
+            updateRating(scene)
         }
         PlaylistCache(this, type, source.key).expire(source.url, source.playlistServer)
         return scene
@@ -320,6 +334,8 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     fun snapshot(): JSONObject =
         JSONObject().put("id", id).put("type", type.name).put("name", settings.name).put("url", settings.lastPlayedUrl).put("size", size)
             .put("zoom", zoom).put("volume", volume)
+            .put("playlistLimit", settings.playlistLimit).put("skipStars", settings.skipStars)
+            .put("allSkipped", queue.allSkipped)
             .put("queueLength", queue.count)
             .put("sceneId", if (queue.count > 0) queue.current.sceneId else null)
             .put("favourite", queue.count > 0 && shared.favourites.any { it.uri == queue.current.uri })
@@ -358,7 +374,6 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
     suspend fun loadSource(url: String, requestId: String, favouriteUri: String? = null, selectionName: String? = null) {
         cancelErrorAction()
-        if (settings.positionReleased) configure(shared.availablePosition(position), null, null, null)
         val trace = SourceTrace(this, id, requestId, type)
         trace.record("begin")
         playWhenLoaded = true
@@ -368,7 +383,11 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         sourceRequest.load(url, server, requestId, trace) { entries ->
             ratingSource = RatingSource(if (type == PlayerType.STASH_API) url else shared.stashServer, key, url, server)
             frameDrops = ""
-            queue.load(entries)
+            if (settings.positionReleased) configure(shared.availablePosition(position), null, null, null)
+            val limit = settings.playlistLimit
+            // Keep a specifically chosen favourite inside the limited list.
+            val start = if (favouriteUri == null) 0 else (entries.indexOfFirst { it.uri == favouriteUri } - limit + 1).coerceAtLeast(0)
+            queue.load(entries.subList(start, minOf(entries.size, start + limit)), settings.skipStars)
             if (favouriteUri != null) queue.select(queue.entries.indexOfFirst { it.uri == favouriteUri })
             loadQueue()
             settings.lastPlayedUrl = url

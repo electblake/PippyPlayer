@@ -6,7 +6,7 @@ test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
-const player=id=>({type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
+const player=id=>({type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,playlistLimit:750,skipStars:1,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
 
 for(const type of ['STASH_TAG','STASH_PERFORMER','STASH_SCENES']){
     test(type+' searches, replays and removes recent selections across tabs',async({page})=>{
@@ -97,7 +97,7 @@ for(const kind of ['Performer','Tag']){
             if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
             if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
             if(url.pathname.startsWith('/session/stash/')){
-                const name=url.searchParams.get('name');
+                const name=url.searchParams.get('q');
                 queries.push(name);
                 return route.fulfill({json:[{id:'1',name:name+' result'}]});
             }
@@ -157,7 +157,7 @@ for(const kind of ['Performer','Tag']){
                 return route.fulfill({json:added});
             }
             if(url.pathname===endpoint){
-                const query=url.searchParams.get('name');
+                const query=url.searchParams.get('q');
                 if(query==='A')await delayed;
                 return route.fulfill({json:query==='A &'?[{id:'1',name:'A & B'},{id:'9',name:'A & C'}]:[]});
             }
@@ -169,13 +169,13 @@ for(const kind of ['Performer','Tag']){
         await page.getByRole('dialog').getByText('Stash '+kind+' Player').click();
         const search=page.getByLabel(kind+' name',{exact:true});
         await page.getByLabel('Sort scenes by').selectOption('title');
-        const oldRequest=page.waitForRequest('**'+endpoint+'?name=A');
+        const oldRequest=page.waitForRequest('**'+endpoint+'?q=A');
         await search.fill('A');
         await oldRequest;
         await search.fill('A &');
         const buttons=page.locator('.suggestions button');
         await expect(buttons).toHaveText(['A & B','A & C']);
-        const late=page.waitForResponse('**'+endpoint+'?name=A');
+        const late=page.waitForResponse('**'+endpoint+'?q=A');
         release();
         await late;
         await buttons.last().click();
@@ -383,7 +383,7 @@ test('controls sync across remotes while URL drafts survive and config writes ch
         const fields=new URLSearchParams(req.postData());
         if(url.pathname.endsWith('/config')){configs.push([...fields.keys()]);state.players[0].volume=Number(fields.get('volume'));}
         if(url.pathname.endsWith('/source')){
-            expect([...fields.keys()].sort()).toEqual(['requestId','url']);
+            expect([...fields.keys()].sort()).toEqual(['limit','requestId','url']);
             Object.assign(state.players[0],{sourceRevision:1,sourceRequestId:fields.get('requestId'),url:fields.get('url'),playing:true,queueLength:1,playbackState:'Playing'});
         }
         return route.fulfill({body:'OK'});
@@ -445,14 +445,14 @@ test('position collapses per player and sends only the edited screen offset',asy
     await page.goto('http://pippy.test/session');
     const first=page.locator('#player-panel-1');
     const position=first.getByText('Position',{exact:true});
-    const x=first.getByLabel('Horizontal screen offset');
-    const y=first.getByLabel('Vertical screen offset');
+    const x=first.getByRole('slider',{name:/^Horizontal screen offset/,includeHidden:true});
+    const y=first.getByRole('slider',{name:/^Vertical screen offset/,includeHidden:true});
     await expect(first.getByRole('button',{name:'center',exact:false}).first()).toBeVisible();
     await position.click();
     await expect(x).toBeHidden();
     await expect(first.getByRole('slider',{name:/^Size/})).toBeVisible();
     await page.getByRole('tab',{name:'Player 2',exact:true}).click();
-    await expect(page.locator('#player-panel-2').getByLabel('Horizontal screen offset')).toHaveValue('0');
+    await expect(page.locator('#player-panel-2').getByRole('slider',{name:/^Horizontal screen offset/,includeHidden:true})).toHaveValue('0');
     await page.getByRole('tab',{name:'Player 1',exact:true}).click();
     await expect(x).toBeHidden();
     await position.click();
@@ -535,7 +535,7 @@ test('cropping edits a single edge on the active player and restores all four ed
     await left.fill('-21');
     await expect.poll(()=>writes).toEqual([[['cropLeft','-21']]]);
     await expect(second.locator('#player-2-cropLeftValue')).toHaveText('-21%');
-    await expect(second.getByLabel('Horizontal screen offset')).toHaveValue('12');
+    await expect(second.getByRole('slider',{name:/^Horizontal screen offset/,includeHidden:true})).toHaveValue('12');
     await page.reload();
     await page.locator('#player-panel-1').getByText('Cropping',{exact:true}).click();
     await expect(page.locator('#player-panel-1').getByRole('slider',{name:/^Left crop/})).toHaveValue('0');
@@ -545,6 +545,75 @@ test('cropping edits a single edge on the active player and restores all four ed
     await expect(second.getByRole('slider',{name:/^Right crop/})).toHaveValue('-12');
     await expect(second.getByRole('slider',{name:/^Bottom crop/})).toHaveValue('-9');
     await expect(left).toHaveValue('-21');
+});
+
+test('limit and cancel target only the pending playlist, including after reload',async({page})=>{
+    const current={...player('1'),queueLength:3,playing:true};
+    const state={players:[current],recentUrls:[],recentUrlNames:{}};
+    let submitted,finish;
+    const pending=new Promise(resolve=>finish=resolve);
+    const cancellations=[];
+    await page.route('http://pippy.test/**',async route=>{
+        const req=route.request(),pathName=new URL(req.url()).pathname;
+        if(pathName==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(pathName==='/session/state')return route.fulfill({json:stateResponse(state)});
+        const fields=new URLSearchParams(req.postData());
+        if(pathName.endsWith('/source')){
+            submitted=Object.fromEntries(fields);
+            Object.assign(current,{sourceRequestId:submitted.requestId,sourceRevision:1,sourceLoading:true});
+            await pending;
+        }
+        if(pathName.endsWith('/cancel-source')){
+            cancellations.push(fields.get('requestId'));
+            Object.assign(current,{sourceRequestId:'',sourceRevision:2,sourceLoading:false});
+        }
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    const cancel=page.getByRole('button',{name:'Cancel',exact:true}),limit=page.getByLabel('Limit',{exact:true});
+    await expect(limit).toHaveValue('750');
+    await expect(cancel).toBeHidden();
+    await limit.fill('12');
+    await page.getByLabel('Video URL',{exact:true}).fill('http://media.test/list.m3u');
+    await page.locator('.primary').click();
+    await expect(cancel).toBeVisible();
+    await expect.poll(()=>submitted?.limit).toBe('12');
+    await cancel.click();
+    await expect.poll(()=>cancellations.slice()).toEqual([submitted.requestId]);
+    finish();
+    await expect(cancel).toBeHidden();
+    await expect(page.locator('#player-1-status')).toHaveText('Playing');
+    Object.assign(current,{sourceRequestId:'cached',sourceRevision:3,sourceLoading:true});
+    await page.reload();
+    await expect(cancel).toBeVisible();
+    await cancel.click();
+    await expect.poll(()=>cancellations.slice()).toEqual([submitted.requestId,'cached']);
+    await expect(cancel).toBeHidden();
+});
+
+test('skip threshold follows sorting and only applies to players with ratings',async({page})=>{
+    const types=['DEFAULT','STASH_API','STASH_DLNA','STASH_TAG','STASH_PERFORMER','STASH_SCENES'];
+    const players=types.map((type,i)=>({...player(String(i)),type}));
+    const histories=Object.fromEntries(types.map(type=>[type,{recentUrls:[],recentUrlNames:{}}]));
+    await page.route('http://pippy.test/**',route=>{
+        const req=route.request(),endpoint=new URL(req.url()).pathname;
+        if(endpoint==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(endpoint==='/session/state')return route.fulfill({json:stateResponse({players,histories})});
+        expect(endpoint).toBe('/session/players/3/skip-stars');
+        players[3].skipStars=Number(new URLSearchParams(req.postData()).get('stars'));
+        players[3].allSkipped=true;
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    await expect(page.locator('[data-control=skipStars]')).toHaveCount(5);
+    await expect(page.locator('.stash-order + label > [data-control=skipStars]')).toHaveCount(4);
+    await page.locator('#player-selector-3').click();
+    const threshold=page.getByRole('tabpanel').getByLabel('Skip ratings at or below');
+    await expect(threshold).toHaveValue('1');
+    await threshold.selectOption('2');
+    await expect(page.locator('#player-3-status')).toHaveText('All videos skipped by rating.');
+    expect(players[3].skipStars).toBe(2);
+    expect(players[2].skipStars).toBe(1);
 });
 
 test('reload sees pending source work and playback completion independently of a source HTTP response',async({page})=>{
@@ -1216,8 +1285,8 @@ for(const kind of ['Tag','Performer']){
         const source=groups.nth(1);
         await expect(source.locator('label').first()).toHaveText(kind+' name');
         await expect(source.locator('input:visible,select:visible').evaluateAll(controls=>
-            controls.slice(0,4).map(control=>control.labels[0].firstChild.textContent.trim())
-        )).resolves.toEqual([kind+' name','Sort scenes by','Direction','Orientation']);
+            controls.slice(0,5).map(control=>control.labels[0].firstChild.textContent.trim())
+        )).resolves.toEqual([kind+' name','Sort scenes by','Direction','Skip ratings at or below','Orientation']);
         const playback=groups.first();
         await expect(playback.locator('summary')).toHaveText('Playback');
         await expect(playback.locator('[data-action^="skip-"]')).toHaveCount(0);
@@ -1358,7 +1427,7 @@ test('primary results expire, clear without editing and stay dismissed after lat
         const url=new URL(route.request().url());
         if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
         if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
-        if(url.searchParams.get('name')==='late'){waiting=true;await pending;}
+        if(url.searchParams.get('q')==='late'){waiting=true;await pending;}
         return route.fulfill({json:[{id:'7',name:'Seven'}]});
     });
     await page.goto('http://pippy.test/session');
@@ -1385,7 +1454,7 @@ test('primary results expire, clear without editing and stay dismissed after lat
     await expect(input).not.toBeFocused();
     await expect(input).toHaveValue('');
     await expect(clear).toBeHidden();
-    const received=page.waitForResponse(r=>r.url().includes('name=late'));
+    const received=page.waitForResponse(r=>r.url().includes('q=late'));
     finish();
     await received;
     await page.clock.fastForward(1000);
