@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added **Pause all** and **Hide all** before the player tabs. Hiding players keeps playback and audio running. Both controls preserve individual pause and visibility settings.
+- Added an **×** button to clear the performer or tag name and results without opening the keyboard.
+
+### Changed
+
+- Made primary search results close after 15 seconds or when you tap elsewhere. The name and selection stay intact.
+
 ## [0.34.1] - 2026-12-18
 
 ### Changed

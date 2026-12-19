@@ -138,6 +138,13 @@ class PlayerServiceTest {
             request("/players/$secondId/config", "POST", "cropTop=-10&cropRight=-15&cropBottom=-20&cropLeft=-25")
             request("/players/$secondId/config", "POST", "cropLeft=-30")
             request("/players/1/config", "POST", "zoom=2")
+            for ((route, field) in listOf("toggle-pause-all" to "pausedAll", "toggle-hide-all" to "hiddenAll")) {
+                assertFalse(JSONObject(request("/state")).getBoolean(field))
+                request("/$route", "POST")
+                assertTrue(JSONObject(request("/state")).getBoolean(field))
+                request("/$route", "POST")
+                assertFalse(JSONObject(request("/state")).getBoolean(field))
+            }
             val secondName = "Kitchen & TV"
             request("/players/$secondId/name", "POST", "name=+Kitchen+%26+TV+")
             val state = JSONObject(request("/state"))

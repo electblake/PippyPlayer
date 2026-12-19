@@ -45,6 +45,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }) : android.content.ContextWrapper(context) {
     val type = settings.type
     val history = shared.history(type)
+    private var globallyPaused = false
     private var playWhenLoaded = true
     private var showWhenLoaded = true
     var size = settings.size
@@ -112,7 +113,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
     internal fun scheduleErrorAction() {
         cancelErrorAction()
-        if (sourceRequest.loading || queue.count == 0 || !playWhenLoaded) return
+        if (sourceRequest.loading || queue.count == 0 || !playWhenLoaded || globallyPaused) return
         val action = shared.playbackErrors
         DiagnosticLog.write(this, "player=$id PLAYBACK_ERROR action=$action hasNext=${queue.hasNext} transcodeAvailable=${queue.current.transcodeUri != null}")
         when (action) {
@@ -386,6 +387,20 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         settings.sorting = sorting
     }
 
+    fun setGlobalPause(paused: Boolean) {
+        globallyPaused = paused
+        if (queue.count == 0 || !playWhenLoaded) return
+        if (paused) cancelErrorAction()
+        player.playWhenReady = !paused
+    }
+
+    fun setGlobalHidden(hidden: Boolean) {
+        val alpha = if (hidden) 0f else 1f
+        if (layout.alpha == alpha) return
+        layout.alpha = alpha
+        manager.updateViewLayout(window, layout)
+    }
+
     fun resume() {
         cancelErrorAction()
         DiagnosticLog.write(this, "player=$id RESUME")
@@ -395,7 +410,8 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         lastResume = playbackSnapshot()
         if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
-        player.setWindowVisible(window, true)
+        window.visibility = View.VISIBLE
+        player.playWhenReady = !globallyPaused
     }
 
     fun pause() {
@@ -502,7 +518,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         updatingQueueWindow = false
         if (playWhenLoaded) player.prepare()
         window.visibility = if (showWhenLoaded) View.VISIBLE else View.GONE
-        player.playWhenReady = playWhenLoaded
+        player.playWhenReady = playWhenLoaded && !globallyPaused
     }
 
     private fun syncQueueWindow() {

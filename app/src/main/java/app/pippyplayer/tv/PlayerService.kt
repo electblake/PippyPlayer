@@ -23,7 +23,14 @@ class PlayerService : Service() {
     private lateinit var playbackResources: PlaybackResources
     private var stateRevision = 0L
     private val players = linkedMapOf<String, PlayerRuntime>()
-    private fun addPlayer(id: String): PlayerRuntime = PlayerRuntime(this, id, shared, playbackResources).also { players[id] = it }
+    private var pausedAll = false
+    private var hiddenAll = false
+
+    private fun addPlayer(id: String): PlayerRuntime = PlayerRuntime(this, id, shared, playbackResources).also {
+        it.setGlobalPause(pausedAll)
+        it.setGlobalHidden(hiddenAll)
+        players[id] = it
+    }
     private fun logStash(event: String) = DiagnosticLog.write(this, "REMOTE Stash $event")
     private val server = embeddedServer(CIO, host = "0.0.0.0", port = 0) {
         routing {
@@ -34,6 +41,7 @@ class PlayerService : Service() {
                 get("/state") {
                     val state = withContext(Dispatchers.Main) {
                         JSONObject().put("revision", ++stateRevision).put("players", JSONArray(players.values.map { it.snapshot() }))
+                            .put("pausedAll", pausedAll).put("hiddenAll", hiddenAll)
                             .put("archivedPlayers", JSONArray(shared.archivedPlayers.map {
                                 JSONObject().put("id", it.id).put("name", it.name)
                             }))
@@ -74,6 +82,20 @@ class PlayerService : Service() {
                     val logs = withContext(Dispatchers.IO) { DiagnosticLog.tail(this@PlayerService) }
                     call.response.headers.append("Cache-Control", "no-store")
                     call.respondText(logs, ContentType.Text.Plain)
+                }
+                post("/toggle-pause-all") {
+                    withContext(Dispatchers.Main) {
+                        pausedAll = !pausedAll
+                        players.values.forEach { it.setGlobalPause(pausedAll) }
+                    }
+                    call.respondText("OK")
+                }
+                post("/toggle-hide-all") {
+                    withContext(Dispatchers.Main) {
+                        hiddenAll = !hiddenAll
+                        players.values.forEach { it.setGlobalHidden(hiddenAll) }
+                    }
+                    call.respondText("OK")
                 }
                 post("/players") {
                     val type = PlayerType.valueOf(call.receiveParameters().getAll("type")!!.single())

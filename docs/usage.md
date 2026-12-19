@@ -10,6 +10,10 @@ The remote's **Recent URLs** picker remembers sources played on this TV. Open it
 6. Use the nine-position grid, window size (15–90%), video zoom (1–3x), and independent volume (0–100%). Pause, resume, and stop video are also available. Drag the timeline to seek within a video. Use **Previous** and **Next** for one item or jump 5, 10 or 50 items in either direction. Each player has its own speed controls from 0.5× to 2×.
 7. Return to the TV app and select **Stop PippyPlayer** to stop the server and remove all player overlays.
 
+**Pause all** and **Hide all** are at the start of the scrolling player row. Hide all keeps playback and audio running. Press either button again to release it. Players you paused or hid individually keep those settings.
+
+Performer and tag results close after 15 seconds or when you tap elsewhere. Use the up chevron to dismiss results immediately or **×** to clear both the name and results.
+
 The controller is bundled inside the APK: no hosted website, CDN, companion app, account, or internet connection is needed for controlling LAN videos. Internet streams require internet access. The controller URL contains a random session token which changes every time the service starts. Treat the QR/link as access to this session. HTTP is intended for a trusted home LAN; do not forward the controller port to the internet. Android assigns a free port on each server start; the displayed URL and QR code include that port.
 
 If the crash report screen appears, select **App updates** to open the updater directly without starting playback. The crash report remains available until you select **Dismiss and reopen**. For installations stuck on 0.7.0, install a newer APK through Downloader over the existing app; the crash-screen update button is available from 0.7.1.

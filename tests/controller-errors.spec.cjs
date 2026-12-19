@@ -5,7 +5,7 @@ const path=require('node:path');
 test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
-const stateResponse=({recentUrls,recentUrlNames,...state})=>({archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
+const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
 const player=id=>({type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
 
 for(const type of ['STASH_TAG','STASH_PERFORMER','STASH_SCENES']){
@@ -131,6 +131,12 @@ for(const kind of ['Performer','Tag']){
         await choices.first().click();
         await expect.poll(()=>plays[0]).toMatchObject({selectionName:'Seven',url:'7?sortby=date&sortdir=desc'});
         await expect(input).toHaveValue('Seven');
+        const clear=page.getByRole('button',{name:'Clear '+kind.toLowerCase()+' name'});
+        await clear.click();
+        await expect(input).not.toBeFocused();
+        await expect(input).toHaveValue('');
+        await expect(clear).toBeHidden();
+        expect(plays).toHaveLength(1);
         await expect(choices).toHaveCount(0);
     });
     test('Stash '+kind+' searches partial names and reorders the selected record',async({page})=>{
@@ -728,7 +734,7 @@ test.describe('mobile remote',()=>{
         await page.route('http://pippy.test/session/state',route=>route.fulfill({json:stateResponse({players:[current],recentUrls:[],recentUrlNames:{},debugEnabled:false})}));
         await page.goto('http://pippy.test/session');
         await expect(page.getByRole('tab')).toBeVisible();
-        const targets=page.locator('[role=tab],.rename-player,#addPlayer,#scrollTop,.playback button');
+        const targets=page.locator('[role=tab],.rename-player,#addPlayer,#scrollTop,#pauseAll,#hideAll,.playback button');
         for(const button of await targets.all()){
             const {x,width,height}=await button.boundingBox();
             expect(Math.min(width,height)).toBeGreaterThanOrEqual(44);
@@ -1208,10 +1214,10 @@ for(const kind of ['Tag','Performer']){
         await expect(playback.getByRole('button',{name:'Next video'})).toBeVisible();
         await playback.locator('summary').click();
         await expect(playback.getByLabel('Playback position')).toBeHidden();
-        await expect(source.getByLabel(kind+' name')).toBeVisible();
+        await expect(source.getByLabel(kind+' name',{exact:true})).toBeVisible();
         await playback.locator('summary').click();
         await headers.nth(1).click();
-        await expect(source.getByLabel(kind+' name')).toBeHidden();
+        await expect(source.getByLabel(kind+' name',{exact:true})).toBeHidden();
         await expect(playback.getByLabel('Playback position')).toBeVisible();
         await headers.nth(1).click();
         const volume=playback.locator('[data-control="volume"]');
@@ -1325,5 +1331,77 @@ test('name selection and results keep the field visible',async({page})=>{
     await expect(field).toBeInViewport({ratio:1});
     await page.getByRole('button',{name:'Scroll to top'}).click();
     await expect.poll(scroll).toBe(0);
+    await expect(page.getByRole('tab',{selected:true})).toHaveText('Player 1');
+});
+
+test('primary results expire, clear without editing and stay dismissed after late replies',async({page})=>{
+    await page.clock.install();
+    const type='STASH_PERFORMER';
+    const state={players:[{...player('1'),type}],histories:{[type]:{recentUrls:['7'],recentUrlNames:{7:'Seven'}}}};
+    let finish,waiting=false;
+    const pending=new Promise(resolve=>finish=resolve);
+    await page.route('http://pippy.test/**',async route=>{
+        const url=new URL(route.request().url());
+        if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
+        if(url.searchParams.get('name')==='late'){waiting=true;await pending;}
+        return route.fulfill({json:[{id:'7',name:'Seven'}]});
+    });
+    await page.goto('http://pippy.test/session');
+    const input=page.getByLabel('Performer name',{exact:true}),list=page.locator('.suggestions').first();
+    const clear=page.getByRole('button',{name:'Clear performer name'});
+    await input.focus();
+    await expect(clear).toBeHidden();
+    await expect(list).toHaveText('Seven');
+    await page.clock.fastForward(14000);
+    await expect(list).toHaveText('Seven');
+    await page.clock.fastForward(1000);
+    await expect(list).toBeEmpty();
+    await input.fill('Sev');
+    await expect(list).toHaveText('Seven');
+    const playback=page.getByText('Playback',{exact:true});
+    await playback.click();
+    await expect(page.getByLabel('Playback position')).toBeHidden();
+    await expect(list).toBeEmpty();
+    await expect(input).toHaveValue('Sev');
+    await input.fill('late');
+    await expect.poll(()=>waiting).toBe(true);
+    await clear.focus();
+    await clear.press('Enter');
+    await expect(input).not.toBeFocused();
+    await expect(input).toHaveValue('');
+    await expect(clear).toBeHidden();
+    const received=page.waitForResponse(r=>r.url().includes('name=late'));
+    finish();
+    await received;
+    await page.clock.fastForward(1000);
+    await expect(list).toBeEmpty();
+});
+
+test('global controls precede the tabs and retain independent pressed states',async({page})=>{
+    const state={players:[player('1'),player('2')],recentUrls:[],recentUrlNames:{},pausedAll:false,hiddenAll:false};
+    await page.route('http://pippy.test/**',route=>{
+        const url=new URL(route.request().url());
+        if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
+        if(url.pathname.endsWith('/toggle-pause-all'))state.pausedAll=!state.pausedAll;
+        if(url.pathname.endsWith('/toggle-hide-all'))state.hiddenAll=!state.hiddenAll;
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    const pause=page.getByRole('button',{name:'Pause all'}),hide=page.getByRole('button',{name:'Hide all'});
+    await expect(page.locator('.player-strip > *').evaluateAll(nodes=>nodes.map(n=>n.id))).resolves.toEqual(['pauseAll','hideAll','playerTabs']);
+    const tab=await page.getByRole('tab',{selected:true}).boundingBox();
+    for(const button of [pause,hide]){
+        const bounds=await button.boundingBox();
+        expect(Math.abs(bounds.y-tab.y)).toBeLessThan(1);
+        await button.click();
+        await expect(button).toHaveAttribute('aria-pressed','true');
+    }
+    await pause.press('Space');
+    await expect(pause).toHaveAttribute('aria-pressed','false');
+    await expect(hide).toHaveAttribute('aria-pressed','true');
+    await hide.press('Enter');
+    await expect(hide).toHaveAttribute('aria-pressed','false');
     await expect(page.getByRole('tab',{selected:true})).toHaveText('Player 1');
 });

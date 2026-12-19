@@ -98,8 +98,11 @@ summary:focus-visible{outline:2px solid Highlight;outline-offset:2px}
 @media(pointer:coarse){:is([data-control="recentUrls"],[data-control="favouriteUrls"]) button{min-height:44px}:is([data-control="recentUrls"],[data-control="favouriteUrls"]) .recent-edit,:is([data-control="recentUrls"],[data-control="favouriteUrls"]) .recent-delete{width:44px;flex-basis:44px}}
 
 .player-navigation{position:sticky;top:0;z-index:5;background:var(--surface);padding-block:4px;display:flex;gap:8px;align-items:center}
-#playerTabs{flex:1;min-width:0;gap:8px;overflow-x:auto;padding:4px 0}
-.player-navigation>button{width:48px;height:48px;flex:none;padding:0;display:grid;place-items:center}
+.player-strip{display:flex;flex:1;min-width:0;gap:8px;align-items:center;overflow-x:auto;padding:4px 0}
+#playerTabs{margin:0;flex:none;gap:8px;overflow:visible}
+.player-strip>button[aria-pressed=false]{background:color-mix(in srgb,var(--accent) 14%,var(--surface));color:var(--on-surface)}
+.player-strip>button:focus-visible{outline-offset:-4px}
+.player-navigation>button,.player-strip>button{width:48px;height:48px;flex:none;padding:0;display:grid;place-items:center}
 .player-navigation svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .player-tab{display:flex;flex:none;gap:2px}
 .player-tab [role=tab]{display:block;max-width:11rem;overflow:hidden;text-overflow:ellipsis;border-radius:24px}
@@ -125,6 +128,7 @@ summary:focus-visible{outline:2px solid Highlight;outline-offset:2px}
 [data-type="STASH_PERFORMER"]{--accent:#6a408e}
 [data-type="STASH_TAG"]{--accent:#923452}
 .picker-search{display:flex;gap:8px;align-items:center}
+.picker-search input::-webkit-search-cancel-button{display:none}
 .picker-search input{min-width:0;flex:1;margin:4px 0}
 .picker-search button{width:48px;padding:0;flex:none}
 .picker-search svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
@@ -144,7 +148,10 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 #playerTypes button{width:100%;margin-top:6px}
 #playerTypes form button{background:transparent;color:var(--primary)}
 @media(max-width:360px){body,.card{padding:8px}.playback{gap:3px}}
-</style></head><body><main><nav class="player-navigation" aria-label="Players"><div id="playerTabs" class="tabs left-align" role="tablist" aria-label="Players"></div><button id="addPlayer" class="circle" type="button" aria-label="Add player" title="Add player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button><button type="button" id="scrollTop" class="circle" aria-label="Scroll to top" title="Scroll to top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button></nav>
+</style></head><body><main><nav class="player-navigation" aria-label="Players"><div class="player-strip">
+<button type="button" id="pauseAll" class="circle" aria-label="Pause all" title="Pause all" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" style="stroke-width:4;stroke-linecap:butt"/></svg></button>
+<button type="button" id="hideAll" class="circle" aria-label="Hide all" title="Hide all" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM3 3l18 18"/><circle cx="12" cy="12" r="3"/></svg></button>
+<div id="playerTabs" class="tabs left-align" role="tablist" aria-label="Players"></div></div><button id="addPlayer" class="circle" type="button" aria-label="Add player" title="Add player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button><button type="button" id="scrollTop" class="circle" aria-label="Scroll to top" title="Scroll to top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button></nav>
 <dialog id="playerTypes" aria-labelledby="addTitle"><h2 id="addTitle">New player</h2>
 <button type="button" data-type="DEFAULT">Default Player</button>
 <button type="button" data-type="STASH_DLNA">Stash DLNA Player</button>
@@ -420,19 +427,30 @@ function mountPicker(anchor,label,config,onSelect,onEdit,recents){
     error.setAttribute('role','alert');
     error.hidden=true;
     error.className='stash-error';
+    let clearButton;
     if(config.collection){
         const row=document.createElement('div');
         row.className='picker-search';
+        clearButton=document.createElement('button');
+        clearButton.type='button';
+        clearButton.hidden=true;
+        clearButton.setAttribute('aria-label','Clear '+config.label.toLowerCase());
+        clearButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg>';
+        clearButton.onclick=()=>{
+            select(null);
+            onEdit();
+            browse.focus({preventScroll:true});
+        };
         const syncIcon=()=>{
             const open=!!results.childElementCount;
             browse.setAttribute('aria-label',open?'Dismiss results':'Search '+config.items);
             browse.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+(open
-                ?'<path d="M5 5l14 14M5 19 19 5"/>'
+                ?'<path d="M5 16l7-8 7 8"/>'
                 :'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>')+'</svg>';
         };
         syncIcon();
         new MutationObserver(syncIcon).observe(results,{childList:true});
-        row.append(search,browse);
+        row.append(search,browse,clearButton);
         anchor.after(row,error,results);
     }else{
         browse.className='stash-browse';
@@ -441,8 +459,20 @@ function mountPicker(anchor,label,config,onSelect,onEdit,recents){
         anchor.after(search,error,results);
     }
     const request=path=>sharedRequest(path,undefined,error);
-    let revision=0;
+    let revision=0,expiry;
+    function outside(event){
+        const path=event.composedPath();
+        if([search,browse,clearButton,results].some(node=>path.includes(node)))return;
+        dismiss();
+    }
+    function scheduleDismiss(){
+        if(!recents)return;
+        if(results.hasChildNodes())expiry=setTimeout(dismiss,15000);
+        else document.removeEventListener('click',outside);
+    }
     function dismiss(){
+        document.removeEventListener('click',outside);
+        clearTimeout(expiry);
         clearTimeout(timer);
         revision++;
         results.replaceChildren();
@@ -472,10 +502,15 @@ function mountPicker(anchor,label,config,onSelect,onEdit,recents){
     search.onfocus=()=>{
         if(!search.value.trim())updateResults(false);
     };
-    search.oninput=()=>updateResults(false);
+    search.oninput=()=>{
+        if(clearButton)clearButton.hidden=!search.value;
+        if(config.collection)onEdit();
+        updateResults(false);
+    };
     async function updateResults(explicit){
         const current=++revision;
-        if(config.collection)onEdit();
+        clearTimeout(expiry);
+        if(recents)document.addEventListener('click',outside);
         clearTimeout(timer);
         results.textContent='Loading '+config.items+'…';
         error.hidden=true;
@@ -483,10 +518,12 @@ function mountPicker(anchor,label,config,onSelect,onEdit,recents){
         if(config.collection){
             if(!query&&(!explicit||!config.browseAll)){
                 results.replaceChildren(...recents().map(choiceButton));
+                scheduleDismiss();
                 return;
             }
             if(!query)return loadPage(1,0);
             async function loadPage(page,shown){
+                clearTimeout(expiry);
                 const response=await request(config.path+'?page='+page);
                 const data=await response.json();
                 if(current!==revision)return;
@@ -506,6 +543,7 @@ function mountPicker(anchor,label,config,onSelect,onEdit,recents){
                     };
                     results.append(more);
                 }
+                scheduleDismiss();
             }
             async function searchByName(){
                 if(current!==revision)return;
@@ -530,14 +568,14 @@ function mountPicker(anchor,label,config,onSelect,onEdit,recents){
         if(current!==revision)return;
         results.replaceChildren(...matches.map(choiceButton));
         if(!matches.length)results.textContent=search.value.trim()?'No matches':'No '+config.items+' found.';
+        scheduleDismiss();
     }
     function select(item){
-        revision++;
-        clearTimeout(timer);
+        dismiss();
         error.hidden=true;
-        results.replaceChildren();
         choices=undefined;
         search.value=item?item.name:'';
+        if(clearButton)clearButton.hidden=!search.value;
     }
     async function find(id){
         const items=await request(config.path).then(response=>response.json());
@@ -1057,9 +1095,19 @@ status.textContent=sourceBusy?loadingMessage:emptyTag?'No scenes match this tag 
 start();
     controllers.set(initial.id,{panel,tab,button,showStatus,pendingPosition:()=>positionWrites>0?position:null,reservedPositions:()=>[confirmedPosition,position].filter(Boolean),dispose:cancelLocalSource});
 }
+const pauseAll=document.querySelector('#pauseAll');
+const hideAll=document.querySelector('#hideAll');
+for(const [button,path] of [[pauseAll,'/toggle-pause-all'],[hideAll,'/toggle-hide-all']]){
+    button.onclick=async()=>{
+        await sharedRequest(path,{method:'POST'});
+        refresh(await readState());
+    };
+}
 function refresh(s){
     if(s.revision<=latestRevision)return;
     latestRevision=s.revision;
+    pauseAll.setAttribute('aria-pressed',String(s.pausedAll));
+    hideAll.setAttribute('aria-pressed',String(s.hiddenAll));
     renderArchive(s.archivedPlayers);
     const ids=s.players.map(player=>player.id);
     const previousIds=[...controllers.keys()];

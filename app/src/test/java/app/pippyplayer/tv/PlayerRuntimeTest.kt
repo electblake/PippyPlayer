@@ -270,6 +270,34 @@ class PlayerRuntimeTest {
         second.release()
     }
 
+    @Test fun globalControlsPreserveIndividualChoicesAndApplyToNewSources() {
+        val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
+        runtime.setGlobalPause(true)
+        runtime.setGlobalHidden(true)
+        runtime.queue.load(List(6) { PlaylistEntry("http://127.0.0.1:1/$it.mp4", "$it") })
+        runtime.loadQueue()
+        runtime.jump(5)
+        assertFalse(runtime.player.playWhenReady)
+        assertEquals(0f, runtime.layout.alpha)
+        runtime.setGlobalPause(false)
+        assertTrue(runtime.player.playWhenReady)
+        runtime.setGlobalHidden(false)
+        assertEquals(1f, runtime.layout.alpha)
+        runtime.pause()
+        runtime.setGlobalPause(true)
+        runtime.setGlobalPause(false)
+        assertFalse(runtime.player.playWhenReady)
+        runtime.toggleVisibility()
+        runtime.setGlobalHidden(true)
+        runtime.setGlobalHidden(false)
+        assertEquals(android.view.View.GONE, runtime.window.visibility)
+        runtime.stop()
+        runtime.setGlobalPause(true)
+        runtime.setGlobalPause(false)
+        assertEquals(0, runtime.queue.count)
+        runtime.release()
+    }
+
     @Test fun jumpsStartTheDestinationAndKeepThePreparedWindowBounded() {
         val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
         runtime.queue.load(List(101) { PlaylistEntry("http://127.0.0.1:1/$it.mp4", "$it") })
