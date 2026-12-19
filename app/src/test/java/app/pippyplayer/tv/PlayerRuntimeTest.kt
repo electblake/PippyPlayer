@@ -94,6 +94,34 @@ class PlayerRuntimeTest {
         server.stop(0)
     }
 
+    @Test fun tagFilterKeepsOriginalOrderAndComposesWithRatings() {
+        val items = listOf("A", "B", "A", "", "B").mapIndexed { i, tag ->
+            PlaylistEntry("https://media.test/$i", null, rating100 = if (i == 0) 20 else null,
+                tags = if (tag.isEmpty()) emptyMap() else mapOf(tag to tag))
+        }
+        val queue = PlaybackQueue()
+        queue.load(items, 1)
+        queue.filterTag("A", false)
+        assertEquals(listOf("2"), queue.itemIds)
+        queue.filterTag("A", true)
+        assertEquals(listOf("1", "3", "4"), queue.itemIds)
+        queue.filterTag("B", false)
+        assertEquals(listOf("1", "4"), queue.itemIds)
+        queue.filterTag("", true)
+        assertEquals(listOf("1", "2", "3", "4"), queue.itemIds)
+        queue.filterRatings(0, true)
+        assertEquals(5, queue.count)
+        queue.filterTag("A", true)
+        queue.load(items.take(1))
+        assertEquals("", queue.tagId)
+        assertFalse(queue.excludeTag)
+        queue.filterTag("A", true)
+        assertFalse(queue.allSkipped)
+        assertEquals(0, queue.count)
+        queue.filterTag("", false)
+        assertEquals(1, queue.count)
+    }
+
     @Test fun ratingFilterRespectsOrderMissingRatingsLoopingAndThresholdChanges() {
         val items = listOf(20, null, 40, 20, 40, 80, 0).mapIndexed { index, score ->
             PlaylistEntry("http://media.test/$index", "$index", sceneId = "$index", rating100 = score)
@@ -133,7 +161,7 @@ class PlayerRuntimeTest {
             val filter = body.getJSONObject("variables").getJSONObject("filter")
             requests.add(filter.getInt("per_page"))
             val clips = listOf(20, null, 40, 20, 100).mapIndexed { i, rating ->
-                """{"id":"$i","rating100":$rating,"paths":{"stream":"/$i.mp4"},"files":[],"sceneStreams":[]}"""
+                """{"id":"$i","rating100":$rating,"paths":{"stream":"/$i.mp4"},"files":[],"tags":[],"sceneStreams":[]}"""
             }.joinToString()
             val bytes = """{"data":{"findScenes":{"count":1000,"scenes":[$clips]}}}""".toByteArray()
             exchange.sendResponseHeaders(200, bytes.size.toLong())
@@ -159,7 +187,7 @@ class PlayerRuntimeTest {
             val variables = request.getJSONObject("variables")
             val data = if ("findScenes(" in request.getString("query")) {
                 fetches++
-                val clips = listOf(1, 2).joinToString { """{"id":"$it","title":null,"paths":{"stream":"/$it.mp4"},"files":[],"sceneStreams":[]}""" }
+                val clips = listOf(1, 2).joinToString { """{"id":"$it","title":null,"paths":{"stream":"/$it.mp4"},"files":[],"tags":[],"sceneStreams":[]}""" }
                 """{"findScenes":{"count":2,"scenes":[$clips]}}"""
             } else {
                 if (variables.has("rating")) score = variables.getInt("rating")
@@ -190,9 +218,15 @@ class PlayerRuntimeTest {
         runtime.loadSource(url, "first")
         assertEquals(60, rating("1").getInt("rating100"))
         assertEquals("★★★", runtime.stars.text.toString())
+        runtime.setRatingOverlay(false)
+        assertEquals(View.GONE, runtime.stars.visibility)
         runtime.loadSource(url, "again")
         rating("1")
         assertEquals(1, fetches)
+        assertEquals(View.GONE, runtime.stars.visibility)
+        runtime.setRatingOverlay(true)
+        assertEquals(View.VISIBLE, runtime.stars.visibility)
+        assertEquals("★★★", runtime.stars.text.toString())
         val revision = runtime.sourceRequest.revision
         runtime.setSkipStars(0)
         for (stars in listOf(1, 5, 2, 0, 3)) {
@@ -229,7 +263,7 @@ class PlayerRuntimeTest {
                 // This tag has scenes only on its children.
                 val tags = variables.optJSONObject("criteria")?.optJSONObject("NOT")?.optJSONObject("tags")
                 val matches = titles.filter { tags == null || tags.optInt("depth") == -1 }
-                val scenes = matches.joinToString { """{"id":"$it","title":"$it","sceneStreams":[],"paths":{"stream":"/$it.mp4"},"files":[]}""" }
+                val scenes = matches.joinToString { """{"id":"$it","title":"$it","tags":[],"sceneStreams":[],"paths":{"stream":"/$it.mp4"},"files":[]}""" }
                 """{"findScenes":{"count":${matches.size},"scenes":[$scenes]}}"""
             }
             val bytes = """{"data":$data}""".toByteArray()

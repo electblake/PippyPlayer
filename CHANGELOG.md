@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-19
+
+### Added
+
+- Added **Filter by tag** to Stash playlists with scene tags. Include or exclude a tag without changing the original playlist order.
+- Added **Show rating overlay** to hide or show each Stash player's stars on the TV independently of the remote.
+
+### Changed
+
+- Renamed the selection group to **Playlist** across all player types.
+- Restored buttons to seek backward or forward by 5 or 30 seconds within the current video.
+
 ## [0.39.0] - 2026-12-19
 
 ### Added

@@ -8,6 +8,10 @@ Use **Default Player** for video and M3U/M3U8 URLs. Use **Stash DLNA Player** fo
 
 **Limit** sets the maximum number of results per load, starting at 750. **Cancel** beside **Clear playlist cache** stops a pending load and keeps the current playlist.
 
+In **Playlist**, **Filter by tag** lists tags from the loaded Stash scenes. **Include** keeps tagged matches. **Exclude** keeps the other videos, including untagged scenes. Choose **All videos** to clear the tag. A new playlist resets the filter. These controls appear when the Stash GraphQL results contain tags.
+
+Turn off **Show rating overlay** in **Playback** to hide a Stash player's stars on the TV. You can still view and change ratings in the remote.
+
 Stash players apply **Skip ratings at or below** to the loaded results in sort order. The default skips one-star videos. Unrated videos stay eligible. Choose **Off** to include all ratings.
 
 ## Playback errors

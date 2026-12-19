@@ -7,7 +7,7 @@ The remote's **Recent URLs** picker remembers sources played on this TV. Open it
 3. Select **Allow display over other apps**, grant access, and return.
 4. Select **Start PippyPlayer**. Scan its QR code on a phone on the same LAN.
 5. Enter a direct stream URL and select **Play**. Press Home on the TV.
-6. Use the nine-position grid, window size (15–90%), video zoom (1–3x), and independent volume (0–100%). Pause, resume, and stop video are also available. Drag the timeline to seek within a video. Use **Previous** and **Next** for one item or jump 5, 10 or 50 items in either direction. Each player has its own speed controls from 0.5× to 2×.
+6. Use the nine-position grid, window size (15–90%), video zoom (1–3x), and independent volume (0–100%). Pause, resume, and stop video are also available. Drag the timeline or seek backward or forward by 5 or 30 seconds within the current video. Use **Previous** and **Next** for one item or jump 5, 10 or 50 items in either direction. Each player has its own speed controls from 0.5× to 2×.
 7. Return to the TV app and select **Stop PippyPlayer** to stop the server and remove all player overlays.
 
 **Pause all** and **Hide all** are at the start of the scrolling player row. Hide all keeps playback and audio running. Press either button again to release it. Players you paused or hid individually keep those settings.
@@ -34,7 +34,7 @@ Opening a top-level group closes the previous one, including **Debug**. Nested g
 
 **Display** changes each player as you drag. **Opacity** ranges from invisible (0%) to opaque (100%, the default). Audio and remote controls stay active at 0%. **Edge softness** fades all four edges inward from the cropped window. At 0% the edges are sharp. At 100% the fade reaches halfway across the shorter side. **Fade falloff** changes the transition within that width. The default of 50% gives a linear fade. **Corner radius** rounds the window up to half its shorter side. At 100%, a square becomes a circle. Combine it with soft edges for a spotlight. Each slider has its own reset.
 
-Tap the reset icon beside a slider to restore just that value (volume 50%, size 30%, zoom 1.0× or 0% for each screen offset and crop edge). Open **Recent URLs** or **Recent selections** to replay a previous choice. **Clear playlist cache** in the selection group clears the shared playlist cache for all players.
+Tap the reset icon beside a slider to restore just that value (volume 50%, size 30%, zoom 1.0× or 0% for each screen offset and crop edge). Open **Recent URLs** or **Recent selections** to replay a previous choice. **Clear playlist cache** in **Playlist** clears the shared playlist cache for all players.
 
 Stopping a player releases its grid position. Pausing keeps the position reserved. Choose a preset to reserve a position again. When you start a new source, the player uses its previous position if free or an available position if another player has taken it.
 

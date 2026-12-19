@@ -29,7 +29,7 @@ internal object StashApiVideoProvider : VideoProvider {
         query PlaybackScenes(${'$'}filter: FindFilterType!, ${'$'}criteria: SceneFilterType, ${'$'}ids: [ID!]) {
             findScenes(filter: ${'$'}filter, scene_filter: ${'$'}criteria, ids: ${'$'}ids) {
                 count
-                scenes { id title rating100 paths { stream } files { duration } sceneStreams { url label } }
+                scenes { id title rating100 tags { id name } paths { stream } files { duration } sceneStreams { url label } }
             }
         }
     """
@@ -235,10 +235,15 @@ internal object StashApiVideoProvider : VideoProvider {
                 val transcode = (0 until streams.length()).asSequence().map(streams::getJSONObject)
                     .filter { it.optString("label").startsWith("HLS") }
                     .minByOrNull { hlsPriority(it.optString("label")) }
+                val tags = scene.getJSONArray("tags")
                 entries.add(PlaylistEntry(
-                    endpoint.resolve(stream).toString(),
-                    if (scene.isNull("title")) null else scene.getString("title"),
-                    if (files.length() == 0) null else files.getJSONObject(0).getDouble("duration"),
+                    tags = (0 until tags.length()).associate { i ->
+                        val tag = tags.getJSONObject(i)
+                        tag.getString("id") to tag.getString("name")
+                    },
+                    uri = endpoint.resolve(stream).toString(),
+                    title = if (scene.isNull("title")) null else scene.getString("title"),
+                    durationSeconds = if (files.length() == 0) null else files.getJSONObject(0).getDouble("duration"),
                     sceneId = scene.getString("id"),
                     rating100 = if (scene.isNull("rating100")) null else scene.getInt("rating100"),
                     transcodeUri = transcode?.let { endpoint.resolve(it.getString("url")).toString() }

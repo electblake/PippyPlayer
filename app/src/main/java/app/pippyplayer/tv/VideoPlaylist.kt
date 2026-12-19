@@ -2,7 +2,7 @@ package app.pippyplayer.tv
 
 import java.net.URI
 
-data class PlaylistEntry(val uri: String, val title: String?, val durationSeconds: Double? = null, val mimeType: String? = null, val sceneId: String? = null, val transcodeUri: String? = null, val rating100: Int? = null)
+data class PlaylistEntry(val uri: String, val title: String?, val durationSeconds: Double? = null, val mimeType: String? = null, val sceneId: String? = null, val transcodeUri: String? = null, val rating100: Int? = null, val tags: Map<String, String> = emptyMap())
 
 enum class PlaylistSort { DEFAULT, LENGTH_SHORTEST, LENGTH_LONGEST, NAME, RANDOM }
 
@@ -35,11 +35,26 @@ class PlaybackQueue {
     private var original: List<IndexedValue<PlaylistEntry>> = emptyList()
     private var traversal: List<IndexedValue<PlaylistEntry>> = emptyList()
     private var threshold = 0
-    val allSkipped get() = traversal.isNotEmpty() && ordered.isEmpty()
+    var tagId = ""
+        private set
+    var excludeTag = false
+        private set
+    private fun matchesTag(entry: PlaylistEntry) = tagId.isEmpty() || (tagId in entry.tags) != excludeTag
+    val allSkipped get() = ordered.isEmpty() && traversal.any { matchesTag(it.value) }
+
+    fun filterTag(id: String, exclude: Boolean): Boolean {
+        val currentId = ordered.getOrNull(index)?.index
+        tagId = id
+        excludeTag = exclude
+        ordered = traversal.filter(::eligible)
+        val retained = ordered.indexOfFirst { it.index == currentId }
+        index = maxOf(0, retained)
+        return retained < 0
+    }
 
     private fun eligible(item: IndexedValue<PlaylistEntry>): Boolean {
         val rating = item.value.rating100
-        return rating == null || rating == 0 || rating > threshold * 20
+        return matchesTag(item.value) && (rating == null || rating == 0 || rating > threshold * 20)
     }
 
     /** Retain the current item or advance in the existing order, including a shuffled order. */
@@ -102,6 +117,8 @@ class PlaybackQueue {
     }
 
     fun load(items: List<PlaylistEntry>, skipStars: Int = 0) {
+        tagId = ""
+        excludeTag = false
         threshold = skipStars
         original = items.withIndex().toList()
         traversal = sorted(sorting)
@@ -111,5 +128,5 @@ class PlaybackQueue {
     fun next() { index++ }
     fun previous() { index-- }
     fun select(index: Int) { this.index = index }
-    fun clear() { original = emptyList(); traversal = emptyList(); ordered = emptyList(); index = 0 }
+    fun clear() = load(emptyList())
 }

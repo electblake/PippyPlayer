@@ -204,6 +204,18 @@ class PlayerService : Service() {
                         }
                         call.respondText("OK")
                     }
+                    post("/rating-overlay") {
+                        val enabled = call.receiveParameters().getAll("enabled")!!.single().toBooleanStrict()
+                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).setRatingOverlay(enabled) }
+                        call.respondText("OK")
+                    }
+                    post("/playlist-tag") {
+                        val fields = call.receiveParameters()
+                        val tag = fields.getAll("tagId")!!.single()
+                        val exclude = fields.getAll("exclude")!!.single().toBooleanStrict()
+                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).filterTag(tag, exclude) }
+                        call.respondText("OK")
+                    }
                     post("/skip-stars") {
                         val stars = call.receiveParameters().getAll("stars")!!.single().toInt()
                         withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).setSkipStars(stars) }
@@ -270,7 +282,7 @@ class PlayerService : Service() {
                         withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).stop() }
                         call.respondText("OK")
                     }
-                    for (seconds in listOf(10, 30, 60)) {
+                    for (seconds in listOf(5, 10, 30, 60)) {
                         val suffix = if (seconds == 10) "" else "-$seconds"
                         post("/skip-backward$suffix") {
                             withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).skip(-seconds * 1000L) }

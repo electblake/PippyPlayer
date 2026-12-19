@@ -287,7 +287,22 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     private fun displayRating(scene: JSONObject) {
         val count = if (scene.isNull("rating100")) 0 else scene.getInt("rating100") / 20
         stars.text = "★".repeat(count)
-        stars.visibility = if (count == 0) View.GONE else View.VISIBLE
+        updateRatingVisibility()
+    }
+
+    private fun updateRatingVisibility() {
+        stars.visibility = if (settings.showRatingOverlay && stars.text.isNotEmpty()) View.VISIBLE else View.GONE
+    }
+
+    fun setRatingOverlay(enabled: Boolean) {
+        settings.showRatingOverlay = enabled
+        updateRatingVisibility()
+    }
+
+    private var playlistTags = org.json.JSONArray()
+
+    fun filterTag(id: String, exclude: Boolean) {
+        if (queue.filterTag(id, exclude)) loadQueue() else syncQueueWindow()
     }
 
     fun setSkipStars(stars: Int) {
@@ -338,6 +353,8 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         JSONObject().put("id", id).put("type", type.name).put("name", settings.name).put("url", settings.lastPlayedUrl).put("size", size)
             .put("zoom", zoom).put("volume", volume)
             .put("playlistLimit", settings.playlistLimit).put("skipStars", settings.skipStars)
+            .put("showRatingOverlay", settings.showRatingOverlay)
+            .put("playlistTags", playlistTags).put("tagId", queue.tagId).put("excludeTag", queue.excludeTag)
             .put("allSkipped", queue.allSkipped)
             .put("queueLength", queue.count)
             .put("sceneId", if (queue.count > 0) queue.current.sceneId else null)
@@ -392,7 +409,15 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             val limit = settings.playlistLimit
             // Keep a specifically chosen favourite inside the limited list.
             val start = if (favouriteUri == null) 0 else (entries.indexOfFirst { it.uri == favouriteUri } - limit + 1).coerceAtLeast(0)
-            queue.load(entries.subList(start, minOf(entries.size, start + limit)), settings.skipStars)
+            val playlist = entries.subList(start, minOf(entries.size, start + limit))
+            queue.load(playlist, settings.skipStars)
+            playlistTags = org.json.JSONArray()
+            if (type.usesStashServer || type == PlayerType.STASH_API) {
+                playlist.asSequence().flatMap { it.tags.entries }.distinctBy { it.key }
+                    .sortedBy { it.value.lowercase() }.forEach { (id, name) ->
+                        playlistTags.put(JSONObject().put("id", id).put("name", name))
+                    }
+            }
             if (favouriteUri != null) queue.select(queue.entries.indexOfFirst { it.uri == favouriteUri })
             loadQueue()
             settings.lastPlayedUrl = url
@@ -462,6 +487,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     fun skip(offset: Long) = seek(player.currentPosition + offset)
+
     fun seek(positionMs: Long) {
         if (player.isCurrentMediaItemSeekable && player.duration != C.TIME_UNSET) {
             player.seekTo(positionMs.coerceIn(0L, player.duration))
@@ -499,6 +525,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         player.clearMediaItems()
         clearRating()
         queue.clear()
+        playlistTags = org.json.JSONArray()
         frameDrops = ""
         settings.positionReleased = true
         resetDebugInfo()

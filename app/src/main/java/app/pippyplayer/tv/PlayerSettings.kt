@@ -21,6 +21,9 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     var positionReleased: Boolean
         get() = preferences.getBoolean("positionReleased", false)
         set(value) { preferences.edit { putBoolean("positionReleased", value) } }
+    var showRatingOverlay: Boolean
+        get() = preferences.getBoolean("showRatingOverlay", true)
+        set(value) { preferences.edit { putBoolean("showRatingOverlay", value) } }
     var opacity: Int
         get() = preferences.getInt("opacity", 100)
         set(value) { preferences.edit { putInt("opacity", value) } }

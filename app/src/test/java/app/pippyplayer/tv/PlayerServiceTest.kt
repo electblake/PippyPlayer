@@ -208,11 +208,15 @@ class PlayerServiceTest {
                 assertEquals(1.0, players.getJSONObject(1).getDouble("speed"), 0.0)
             }
             for (direction in listOf("backward", "forward")) {
-                for (suffix in listOf("", "-30", "-60")) {
+                for (suffix in listOf("", "-5", "-30", "-60")) {
                     request("/players/1/skip-$direction$suffix", "POST")
                 }
             }
             request("/players/1/seek", "POST", "positionMs=15000")
+            request("/players/$secondId/rating-overlay", "POST", "enabled=false")
+            val overlayState = JSONObject(request("/state")).getJSONArray("players")
+            assertTrue(overlayState.getJSONObject(0).getBoolean("showRatingOverlay"))
+            assertFalse(overlayState.getJSONObject(1).getBoolean("showRatingOverlay"))
             assertTrue(first.has("duration"))
             assertFalse(JSONObject(request("/state")).getJSONArray("players").getJSONObject(0).getBoolean("visible"))
             java.net.ServerSocket(0).use { sourceServer ->
