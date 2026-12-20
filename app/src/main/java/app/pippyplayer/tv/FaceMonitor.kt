@@ -1,12 +1,15 @@
 package app.pippyplayer.tv
 
 import android.content.Context
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.TextureView
 import androidx.core.graphics.createBitmap
+import androidx.core.content.edit
 import kotlinx.coroutines.*
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
@@ -34,11 +37,11 @@ private suspend fun PlayerRuntime.frame(): Sample? {
 internal fun compareFaces(
     bitmap: Bitmap, regions: List<FaceRegion>, references: Map<String, FaceReference>,
     encoders: Map<Recognition, FaceEncoder>
-): Map<String, Double?> {
+): Map<String, List<Double>> {
     val aligned = regions.map { alignedFace(bitmap, it) }
     val vectors = encoders.mapValues { (_, engine) -> aligned.map(engine::encode) }
     return references.mapValues { (_, ref) ->
-        vectors.getValue(ref.encoder).minOfOrNull { ref.vector.distance(it) }
+        vectors.getValue(ref.encoder).map { ref.vector.distance(it) }
     }
 }
 
@@ -55,6 +58,19 @@ internal class FaceMonitor(
     private var scan: Job? = null
     private var session = FaceRun(context)
     private var projection: SharedVideo? = null
+    private val markers by lazy { FaceMarkers(context) }
+
+    fun clearMarkers() = markers.clear()
+    val showMarkers get() = prefs.getBoolean("markers", false)
+    val showLabels get() = prefs.getBoolean("labels", false)
+
+    fun modelsChanged() {
+        if (projection == null) return
+        scan?.cancel()
+        scan = null
+        clearMarkers()
+        updateMonitoring()
+    }
 
     fun capture(player: PlayerRuntime) {
         val face = player.face
@@ -82,7 +98,10 @@ internal class FaceMonitor(
                     first?.let {
                         val aligned = run.stage("Alignment") { alignedFace(sample.bitmap, it) }
                         recognition.open(context, run).use { model ->
-                            FaceReference(recognition, run.stage("Embedding") { model.encode(aligned) })
+                            val jpeg = ByteArrayOutputStream()
+                            aligned.compress(Bitmap.CompressFormat.JPEG, 90, jpeg)
+                            FaceReference(recognition, run.stage("Embedding") { model.encode(aligned) },
+                                Base64.encodeToString(jpeg.toByteArray(), Base64.NO_WRAP))
                         }
                     }
                 }
@@ -116,6 +135,7 @@ internal class FaceMonitor(
     }
 
     private fun reset() {
+        clearMarkers()
         scan?.cancel()
         scan = null
         players.values.forEach { it.face.disable() }
@@ -123,12 +143,15 @@ internal class FaceMonitor(
     }
 
     fun removed(player: PlayerRuntime) {
+        player.main.post { PlayerState.facePreviews.value++ }
+        clearMarkers()
         player.face.disable()
         stopIfIdle()
     }
 
     private fun stopIfIdle() {
         if (scan != null && players.values.none { it.face.enabled }) {
+            clearMarkers()
             scan?.cancel()
             scan = null
             session.log("Monitoring stopped")
@@ -139,11 +162,22 @@ internal class FaceMonitor(
     fun configure(player: PlayerRuntime, key: String, value: String) {
         val face = player.face
         when (key) {
+            "debug" -> {
+                val show = value.toBooleanStrict()
+                prefs.edit { putBoolean("markers", show); putBoolean("labels", show) }
+                if (!show) clearMarkers()
+            }
+            "start" -> {
+                face.configure("enabled", "true")
+                if (face.reference != null && detectorReady && projection == null) {
+                    ShareScreenActivity.request(context)
+                }
+            }
             "capture" -> if (captureReady) capture(player)
             "clear" -> if (!face.capturing) face.save(null)
             else -> face.configure(key, value)
         }
-        if (key == "enabled" || key == "clear") updateMonitoring()
+        if (key == "start" || key == "enabled" || key == "clear") updateMonitoring()
     }
 
     fun updateMonitoring() {
@@ -185,6 +219,7 @@ internal class FaceMonitor(
                             run.log("Frame unavailable source=screen")
                         }
                         withContext(Dispatchers.Main) {
+                            clearMarkers()
                             players.values.filter { it.face.enabled }.forEach { it.face.unavailable() }
                         }
                         unavailable = true
@@ -210,16 +245,22 @@ internal class FaceMonitor(
                     withContext(Dispatchers.Main) {
                         if (generation != shared.generation) return@withContext
                         if (report) run.log(players.values.joinToString { "player=${it.id} dropped=${it.droppedFrames}" })
-                        for ((id, distance) in distances) {
+                        val names = List(regions.size) { mutableListOf<String>() }
+                        for ((id, scores) in distances) {
                             val face = players[id]?.face ?: continue
                             val ref = targets.getValue(id)
                             if (!face.enabled || face.reference !== ref) continue
                             val limit = prefs.getInt(ref.encoder.thresholdKey, ref.encoder.limit) / 100.0
+                            val distance = scores.minOrNull()
+                            scores.forEachIndexed { index, value ->
+                                if (value <= limit) names[index].add(players.getValue(id).settings.name)
+                            }
                             val match = distance != null && distance <= limit
                             if (report || face.present != match)
                                 run.log("player=$id method=${ref.encoder} distance=$distance threshold=$limit match=$match")
                             face.observe(match)
                         }
+                        markers.show(sample.bitmap, regions, names, showMarkers, showLabels)
                     }
                     delay(250L - (SystemClock.elapsedRealtime() - start))
                 }

@@ -3,6 +3,9 @@ package app.pippyplayer.tv
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import android.widget.Switch
 import android.os.Bundle
 import android.text.format.Formatter
 import android.view.View
@@ -15,6 +18,8 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.content.edit
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,6 +48,7 @@ class FaceActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         val prefs = getSharedPreferences("face", MODE_PRIVATE)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -62,7 +68,7 @@ class FaceActivity : ComponentActivity() {
             max = 200
             keyProgressIncrement = 1
             progress = prefs.getInt(recognition.thresholdKey, recognition.limit)
-            contentDescription = "Maximum cosine distance"
+            contentDescription = "Recognition threshold (maximum cosine distance)"
             fun update(value: Int) { distance.text = getString(R.string.face_distance, value / 100.0) }
             update(progress)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -78,9 +84,83 @@ class FaceActivity : ComponentActivity() {
             })
         }
         slider.addView(threshold, LinearLayout.LayoutParams(0, dp(48), 1f))
+        val confidenceRow = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        val confidenceLabel = confidenceRow.label("")
+        val confidence = SeekBar(this).apply {
+            contentDescription = "Minimum face detection confidence"
+            min = 1
+            max = 100
+            keyProgressIncrement = 1
+        }
+        confidenceRow.addView(confidence, LinearLayout.LayoutParams(0, dp(48), 1f))
+        content.addView(confidenceRow)
+        fun showConfidence() {
+            confidenceRow.visibility = if (detection.defaultConfidence == null) View.GONE else View.VISIBLE
+            if (detection.defaultConfidence != null) {
+                confidence.progress = detection.confidence(this)
+                confidenceLabel.text = getString(R.string.face_confidence, confidence.progress)
+            }
+        }
+        showConfidence()
+        confidence.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar, value: Int, user: Boolean) {
+                if (!user) return
+                confidenceLabel.text = getString(R.string.face_confidence, value)
+                prefs.edit { putInt(detection.confidenceKey, value) }
+                results.removeAllViews()
+                modelsChanged()
+            }
+            override fun onStartTrackingTouch(bar: SeekBar) = Unit
+            override fun onStopTrackingTouch(bar: SeekBar) = Unit
+        })
+        val overlays = LinearLayout(this)
+        val switches = mutableMapOf<String, Switch>()
+        for ((key, title) in listOf("markers" to "Show face markers", "labels" to "Show identity labels")) {
+            overlays.addView(Switch(this).apply {
+                text = title
+                switches[key] = this
+                isChecked = prefs.getBoolean(key, false)
+                setPadding(dp(12), 0, dp(12), 0)
+                setOnCheckedChangeListener { _, checked ->
+                    if (prefs.getBoolean(key, false) == checked) return@setOnCheckedChangeListener
+                    prefs.edit { putBoolean(key, checked) }
+                    if (PlayerState.sharing) startService(Intent(this@FaceActivity, PlayerService::class.java)
+                        .setAction("faceMarkersChanged"))
+                }
+            }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }
+        content.addView(overlays)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { store, key ->
+            switches[key]?.isChecked = store.getBoolean(key, false)
+        }
+        lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onCreate(owner: androidx.lifecycle.LifecycleOwner) = prefs.registerOnSharedPreferenceChangeListener(listener)
+            override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) = prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        })
         val test = Button(this).apply { setText(R.string.face_run) }
         content.addView(test, -1, -2)
         content.addView(results)
+        val saved = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(saved)
+        val playback = PlaybackSettings(this)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                PlayerState.facePreviews.collect {
+                    saved.removeAllViews()
+                    for (id in playback.playerIds) {
+                        val preview = getSharedPreferences("player_$id", MODE_PRIVATE)
+                            .getString("facePreview", null) ?: continue
+                        val bytes = Base64.decode(preview, Base64.NO_WRAP)
+                        val row = LinearLayout(this@FaceActivity).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+                        row.addView(ImageView(this@FaceActivity).apply {
+                            setImageBitmap(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                        }, dp(64), dp(64))
+                        row.label(playback.player(id).name).setPadding(dp(12), 0, 0, 0)
+                        saved.addView(row)
+                    }
+                }
+            }
+        }
         val scroll = ScrollView(this).apply { addView(content) }
         setContentView(scroll)
         val controls = mutableListOf<Button>()
@@ -88,6 +168,7 @@ class FaceActivity : ComponentActivity() {
         fun busy(active: Boolean) {
             controls.forEach { it.isEnabled = !active }
             threshold.isEnabled = !active
+            confidence.isEnabled = !active
             test.isEnabled = !active && ready()
         }
         fun method(title: String, options: List<String>, initial: Int, bundled: String,
@@ -150,6 +231,7 @@ class FaceActivity : ComponentActivity() {
             "Version 16.1.7", { detection.asset }) {
             detection = Detection.entries[it]
             prefs.edit { putString("detector", detection.name) }
+            showConfidence()
             modelsChanged()
         }
         method("Face recognition", Recognition.entries.map { it.title }, recognition.ordinal,
@@ -177,7 +259,11 @@ class FaceActivity : ComponentActivity() {
                         }
                     }
                 }
-                val verdict = if (result.scenes.all { it.passed }) "Pass" else "Fail"
+                val verdict = when {
+                    result.scenes.isEmpty() -> "Reference face not detected"
+                    result.scenes.all { it.passed } -> "Pass"
+                    else -> "Fail"
+                }
                 status.text = getString(R.string.face_summary, verdict, run.id, run.elapsed)
                 run.log("$verdict PSS=${android.os.Debug.getPss()} KB")
                 val photos = LinearLayout(this@FaceActivity)

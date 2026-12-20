@@ -7,15 +7,21 @@ import android.view.animation.LinearInterpolator
 import androidx.core.content.edit
 import org.json.JSONObject
 
-internal data class FaceReference(val encoder: Recognition, val vector: Embedding)
+internal data class FaceReference(val encoder: Recognition, val vector: Embedding, val preview: String? = null)
+
 
 internal class PlayerFace(private val player: PlayerRuntime) {
     private val prefs = player.getSharedPreferences("player_${player.id}", Context.MODE_PRIVATE)
     var reference = prefs.getString("faceVector", null)?.let {
-        FaceReference(Recognition.valueOf(prefs.getString("faceEncoder", null)!!), Embedding.deserialize(it))
+        FaceReference(Recognition.valueOf(prefs.getString("faceEncoder", null)!!), Embedding.deserialize(it),
+            prefs.getString("facePreview", null))
     }
         private set
     val automatic get() = prefs.getBoolean("faceAutomatic", false)
+    fun preview(version: String) = if (version == prefs.getString("facePreviewId", null)) reference?.preview else null
+    private val hideDelay get() = prefs.getFloat("faceDelay", 10f)
+    private val fadeIn get() = prefs.getFloat("fadeInTime", 0f)
+    private val fadeOut get() = prefs.getFloat("fadeOutTime", 1f)
     var enabled = false
         private set
     var opacity = 1f
@@ -36,33 +42,35 @@ internal class PlayerFace(private val player: PlayerRuntime) {
     fun save(value: FaceReference?) {
         if (value == null) {
             disable()
-            prefs.edit { remove("faceAutomatic") }
         }
         reference = value
         if (enabled) resetMatch()
         prefs.edit {
+            if (value == null) remove("faceAutomatic")
+            putString("facePreview", value?.preview)
+            putString("facePreviewId", value?.preview?.let { java.util.UUID.randomUUID().toString() })
             putString("faceVector", value?.vector?.serialize())
             putString("faceEncoder", value?.encoder?.name)
         }
+        PlayerState.facePreviews.value++
         message = ""
     }
 
     fun snapshot(visible: Boolean) = JSONObject()
         .put("saved", reference != null).put("enabled", automatic).put("visible", visible)
+        .put("preview", prefs.getString("facePreviewId", null))
+        .put("monitoring", enabled)
         .put("capturing", capturing).put("message", message)
         .put("present", present ?: JSONObject.NULL)
-        .put("delay", prefs.getFloat("faceDelay", 3f).toString().toDouble())
-        .put("fadeIn", prefs.getBoolean("fadeIn", false))
-        .put("fadeOut", prefs.getBoolean("fadeOut", false))
-        .put("fadeInTime", prefs.getFloat("fadeInTime", 1f).toString().toDouble())
-        .put("fadeOutTime", prefs.getFloat("fadeOutTime", 1f).toString().toDouble())
+        .put("delay", hideDelay.toString().toDouble())
+        .put("fadeInTime", fadeIn.toString().toDouble())
+        .put("fadeOutTime", fadeOut.toString().toDouble())
 
     fun configure(field: String, value: String) {
         prefs.edit {
             when (field) {
                 "enabled" -> putBoolean("faceAutomatic", value.toBooleanStrict())
                 "delay" -> putFloat("faceDelay", value.toFloat())
-                "fadeIn", "fadeOut" -> putBoolean(field, value.toBooleanStrict())
                 "fadeInTime", "fadeOutTime" -> putFloat(field, value.toFloat())
             }
         }
@@ -130,7 +138,7 @@ internal class PlayerFace(private val player: PlayerRuntime) {
 
     private fun scheduleHide() {
         player.main.removeCallbacks(hide)
-        val delay = (1000 * prefs.getFloat("faceDelay", 3f)).toLong()
+        val delay = (1000 * hideDelay).toLong()
         val remaining = lostAt!! + delay - SystemClock.elapsedRealtime()
         log("hide delay=${delay}ms")
         if (remaining <= 0) hide.run() else player.main.postDelayed(hide, remaining)
@@ -146,8 +154,7 @@ internal class PlayerFace(private val player: PlayerRuntime) {
         animation?.cancel()
         animation = null
         val field = if (show) "fadeIn" else "fadeOut"
-        val durationMs = if (prefs.getBoolean(field, false))
-            (1000 * prefs.getFloat(field + "Time", 1f)).toLong() else 0L
+        val durationMs = (1000 * (if (show) fadeIn else fadeOut)).toLong()
         val target = if (show) 1f else 0f
         log("$field duration=${durationMs}ms")
         if (durationMs == 0L) {

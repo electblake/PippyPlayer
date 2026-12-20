@@ -35,6 +35,9 @@
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".PauseSyncActivity" android:exported="false" />
         <activity android:name=".FaceActivity" android:exported="false" />
+        <activity android:name=".ShareScreenActivity" android:exported="false"
+            android:launchMode="singleTask" android:taskAffinity="app.pippyplayer.tv.sharing"
+            android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service android:name=".PauseKeyService" android:exported="true" android:label="@string/pause_sync"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>

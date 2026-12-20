@@ -88,14 +88,25 @@ internal enum class Detection(val title: String, val asset: FaceModel?) {
     QUALCOMM(FaceModel.QUALCOMM.title, FaceModel.QUALCOMM),
     BLAZE(FaceModel.BLAZE.title, FaceModel.BLAZE);
 
+    val confidenceKey get() = "confidence_$name"
+    val defaultConfidence get() = when (this) {
+        BUILTIN -> null
+        YUNET, INT8 -> 65
+        RETINA, QUALCOMM -> 75
+        BLAZE -> 50
+    }
+    fun confidence(context: Context) = context.getSharedPreferences("face", Context.MODE_PRIVATE)
+        .getInt(confidenceKey, defaultConfidence!!)
+
     fun open(context: Context, run: FaceRun): LandmarkDetector {
+        fun cutoff() = confidence(context) / 100f
         run.log("Detector $title CPU ABI=${Build.SUPPORTED_ABIS.first()}")
         asset?.let { run.log("${it.filename} version=${it.hash.take(16)} actual=${it.file(context).length()}") }
         return when (this) {
             BUILTIN -> BundledDetector()
-            BLAZE -> BlazeDetector(context, run)
-            QUALCOMM -> QualcommDetector(context, run)
-            YUNET, INT8, RETINA -> OnnxDetector(asset!!, context, run)
+            BLAZE -> BlazeDetector(context, run, cutoff())
+            QUALCOMM -> QualcommDetector(context, run, cutoff())
+            YUNET, INT8, RETINA -> OnnxDetector(asset!!, context, run, cutoff())
         }
     }
 }

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added **Start auto-hide** and live face matching status to the remote. Screen sharing requires approval on the TV.
+- Added saved face previews to each player in the remote and to Facial Recognition on the TV.
+- Added **Face debug info** in the remote to show or hide face markers and identity labels across the TV. The TV also has individual switches.
+- Added separate detection confidence controls for supported detectors and clarified the recognition threshold.
+
+### Changed
+
+- Moved Facial recognition between Position and Sizing in the remote.
+- Replaced fade switches with durations. Hide delay now defaults to 10 seconds, fade-in to 0 and fade-out to 1. Saved durations take precedence. Each field has minus and plus buttons.
+
 ## [0.45.1] - 2026-12-19
 
 ### Fixed

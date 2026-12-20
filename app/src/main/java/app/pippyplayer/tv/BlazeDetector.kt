@@ -3,13 +3,19 @@ package app.pippyplayer.tv
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
+import com.google.mediapipe.tasks.core.BaseOptions
+import android.os.ParcelFileDescriptor
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.vision.facedetector.FaceDetector
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-internal class BlazeDetector(context: Context, run: FaceRun) : LandmarkDetector {
-    private val detector = FaceDetector.createFromFile(context, FaceModel.BLAZE.file(context))
+internal class BlazeDetector(context: Context, run: FaceRun, cutoff: Float) : LandmarkDetector {
+    private val detector = ParcelFileDescriptor.open(FaceModel.BLAZE.file(context), ParcelFileDescriptor.MODE_READ_ONLY).use {
+        val base = BaseOptions.builder().setModelAssetFileDescriptor(it.fd).build()
+        FaceDetector.createFromOptions(context, FaceDetector.FaceDetectorOptions.builder()
+            .setBaseOptions(base).setMinDetectionConfidence(cutoff).build())
+    }
 
     init {
         run.log("MediaPipe 0.10.32 BlazeFace CPU FP16 input FLOAT32 [1,128,128,3] outputs FLOAT32 [1,896,16] [1,896,1]")

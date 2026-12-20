@@ -18,6 +18,7 @@ import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.receiveParameters
 import io.ktor.server.response.respondText
+import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -47,6 +48,7 @@ class PlayerService : Service() {
         it.setGlobalHidden(hiddenAll)
         if (PlayerState.sharing) it.excludeFromProjection(true)
         players[id] = it
+        PlayerState.facePreviews.value++
         if (PlayerState.sharing) faces.updateMonitoring()
     }
     private fun logStash(event: String) = DiagnosticLog.write(this, "REMOTE Stash $event")
@@ -82,6 +84,8 @@ class PlayerService : Service() {
                         JSONObject().put("revision", ++stateRevision).put("players", JSONArray(players.values.map { it.snapshot() }))
                             .put("pausedAll", pausedAll).put("hiddenAll", hiddenAll)
                             .put("screenSharing", PlayerState.sharing)
+                            .put("sharingRequested", PlayerState.sharingRequested)
+                            .put("faceMarkers", faces.showMarkers).put("faceLabels", faces.showLabels)
                             .put("faceCaptureReady", faces.captureReady).put("faceDetectorReady", faces.detectorReady)
                             .put("archivedPlayers", JSONArray(shared.archivedPlayers.map {
                                 JSONObject().put("id", it.id).put("name", it.name)
@@ -169,6 +173,14 @@ class PlayerService : Service() {
                     call.respondText("OK")
                 }
                 route("/players/{playerId}") {
+                    get("/face-preview/{version}") {
+                        val preview = withContext(Dispatchers.Main) {
+                            players[call.parameters["playerId"]]?.face?.preview(call.parameters["version"]!!)
+                        }
+                        call.response.headers.append("Cache-Control", "no-store")
+                        if (preview != null) call.respondBytes(android.util.Base64.decode(preview, android.util.Base64.NO_WRAP), ContentType.Image.JPEG)
+                        else call.respondText("", status = io.ktor.http.HttpStatusCode.NotFound)
+                    }
                     post("/face") {
                         val fields = call.receiveParameters()
                         withContext(Dispatchers.Main) {
@@ -246,7 +258,10 @@ class PlayerService : Service() {
                     }
                     post("/name") {
                         val name = call.receiveParameters().getAll("name")!!.single()
-                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).settings.name = name }
+                        withContext(Dispatchers.Main) {
+                            players.getValue(call.parameters["playerId"]!!).settings.name = name
+                            PlayerState.facePreviews.value++
+                        }
                         call.respondText("OK")
                     }
                     post("/cancel-source") {
@@ -399,9 +414,11 @@ class PlayerService : Service() {
             val projection = manager.getMediaProjection(Activity.RESULT_OK, token)!!
             faces.share { SharedVideo(this, projection, ::stopProjection) }
             PlayerState.sharing = true
+            PlayerState.sharingRequested = false
         }
         if (intent.action == "stopProjection") stopProjection()
-        if (intent.action == "faceModelsChanged") faces.updateMonitoring()
+        if (intent.action == "faceModelsChanged") faces.modelsChanged()
+        if (intent.action == "faceMarkersChanged") faces.clearMarkers()
         if (intent.hasExtra("debugEnabled")) setDebugEnabled(intent.getBooleanExtra("debugEnabled", false))
         return START_NOT_STICKY
     }

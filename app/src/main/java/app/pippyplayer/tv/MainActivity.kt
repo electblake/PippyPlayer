@@ -26,12 +26,36 @@ import com.google.zxing.qrcode.QRCodeWriter
 import java.net.Inet4Address
 import java.io.File
 
-class MainActivity : ComponentActivity() {
+class ShareScreenActivity : ComponentActivity() {
+    companion object {
+        fun request(context: android.content.Context) {
+            if (PlayerState.sharingRequested || PlayerState.sharing) return
+            PlayerState.sharingRequested = true
+            context.startActivity(Intent(context, ShareScreenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
     private val shareVideo = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == RESULT_OK) {
             startForegroundService(Intent(this, PlayerService::class.java).putExtra("projection", it.data!!))
-        } else FaceRun(this).log("Projection unavailable result=${it.resultCode}")
+        } else {
+            PlayerState.sharingRequested = false
+            FaceRun(this).log("Projection unavailable result=${it.resultCode}")
+        }
+        finish()
     }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            val manager = getSystemService(MediaProjectionManager::class.java)
+            shareVideo.launch(if (android.os.Build.VERSION.SDK_INT >= 34)
+                manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+            else manager.createScreenCaptureIntent())
+        }
+    }
+}
+
+class MainActivity : ComponentActivity() {
     private var allowed by mutableStateOf(false)
     private var controllerOrigin by mutableStateOf<String?>(null)
     override fun onResume() {
@@ -133,12 +157,7 @@ class MainActivity : ComponentActivity() {
         action(getString(R.string.face_title)) { startActivity(Intent(this, FaceActivity::class.java)) }
         share = action("Share TV screen") {
             if (PlayerState.sharing) startService(Intent(this, PlayerService::class.java).setAction("stopProjection"))
-            else {
-                val manager = getSystemService(MediaProjectionManager::class.java)
-                shareVideo.launch(if (android.os.Build.VERSION.SDK_INT >= 34)
-                    manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-                else manager.createScreenCaptureIntent())
-            }
+            else ShareScreenActivity.request(this)
         }
         action("Diagnostic log") { startActivity(Intent(this, DiagnosticActivity::class.java)) }
         remoteTitle = label(remote, "", 20f).apply {

@@ -36,7 +36,7 @@ private const val AREA = SIDE * SIDE
 private val strides = intArrayOf(8, 16, 32)
 
 // Letterbox at the top left so both boxes and landmarks invert the same scale.
-private class Frame(val source: Bitmap) {
+private class Frame(val source: Bitmap, val cutoff: Float) {
     val scale = SIDE.toFloat() / maxOf(source.width, source.height)
     val pixels = IntArray(AREA)
     val candidates = mutableListOf<FaceRegion>()
@@ -65,7 +65,7 @@ private class Frame(val source: Bitmap) {
             for (y in 0 until side) for (x in 0 until side) for (size in 0..1) {
                 val index = i++
                 val score = scores[2*index+1]
-                if (score < .75f) continue
+                if (score < cutoff) continue
                 val ax = (x + .5f) * stride
                 val ay = (y + .5f) * stride
                 // RetinaFace uses pairs of 16/32, 64/128 and 256/512 pixel anchors.
@@ -84,7 +84,7 @@ private class Frame(val source: Bitmap) {
         val side = SIDE / stride
         for (i in 0 until side * side) {
             val score = sqrt(cls[i].coerceIn(0f,1f) * obj[i].coerceIn(0f,1f))
-            if (score < .65f) continue
+            if (score < cutoff) continue
             val x = i % side
             val y = i / side
             val landmarks = FloatArray(10) { j -> ((if (j%2 == 0) x else y) + points[i*10+j]) * stride }
@@ -94,7 +94,7 @@ private class Frame(val source: Bitmap) {
     }
 }
 
-internal class OnnxDetector(model: FaceModel, context: Context, run: FaceRun) : LandmarkDetector {
+internal class OnnxDetector(model: FaceModel, context: Context, run: FaceRun, private val cutoff: Float) : LandmarkDetector {
     private val env = OrtEnvironment.getEnvironment()
     private val session = OrtSession.SessionOptions().use { options ->
         options.setIntraOpNumThreads(2)
@@ -108,7 +108,7 @@ internal class OnnxDetector(model: FaceModel, context: Context, run: FaceRun) : 
     }
 
     override fun detect(bitmap: Bitmap): List<FaceRegion> {
-        val frame = Frame(bitmap)
+        val frame = Frame(bitmap, cutoff)
         input.clear()
         val mean = if (retina) intArrayOf(104,117,123) else intArrayOf(0,0,0)
         for (c in 0..2) for (pixel in frame.pixels) input.put((((pixel ushr (8*c)) and 255) - mean[c]).toFloat())
@@ -135,13 +135,13 @@ internal fun FaceModel.interpreter(context: Context, run: FaceRun): Interpreter 
     return engine
 }
 
-internal class QualcommDetector(context: Context, run: FaceRun) : LandmarkDetector {
+internal class QualcommDetector(context: Context, run: FaceRun, private val cutoff: Float) : LandmarkDetector {
     private val engine = FaceModel.QUALCOMM.interpreter(context, run)
     private val input = ByteBuffer.allocateDirect(AREA*12).order(ByteOrder.nativeOrder())
     private val outputs = (0..2).associateWith { ByteBuffer.allocateDirect(engine.getOutputTensor(it).numBytes()).order(ByteOrder.nativeOrder()) }
 
     override fun detect(bitmap: Bitmap): List<FaceRegion> {
-        val frame = Frame(bitmap)
+        val frame = Frame(bitmap, cutoff)
         input.clear()
         for (pixel in frame.pixels) {
             input.putFloat(((pixel ushr 16) and 255)/255f)

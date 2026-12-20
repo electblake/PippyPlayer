@@ -37,10 +37,10 @@ class FaceEngineTest {
         val engines = mapOf(Recognition.BUILTIN to encoder)
         val distances = compareFaces(frame, regions, refs, engines)
         assertEquals(2, calls)
-        assertEquals(0.0, distances.getValue("a")!!, .001)
-        assertEquals(0.0, distances.getValue("b")!!, .001)
-        assertTrue(distances.getValue("c")!! > .55)
-        assertTrue(compareFaces(frame, emptyList(), refs, engines).values.all { it == null })
+        assertEquals(0.0, distances.getValue("a")[0], .001)
+        assertEquals(0.0, distances.getValue("b")[1], .001)
+        assertTrue(distances.getValue("c").all { it > .55 })
+        assertTrue(compareFaces(frame, emptyList(), refs, engines).values.all { it.isEmpty() })
         assertEquals(2, calls)
     }
     private val reference = Embedding("a", floatArrayOf(2f, 0f))
@@ -56,7 +56,7 @@ class FaceEngineTest {
         assertTrue(buttons.any { it.text == "YuNet INT8" })
         assertTrue(buttons.any { it.text == "MobileFaceNet 192" })
         assertFalse(buttons.single { it.text == "Run test" }.isEnabled)
-        assertEquals(42, content.descendants.filterIsInstance<SeekBar>().single().progress)
+        assertEquals(listOf(42,65), content.descendants.filterIsInstance<SeekBar>().map { it.progress }.toList())
         controller.close()
     }
 

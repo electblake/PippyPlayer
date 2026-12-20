@@ -6,7 +6,7 @@ test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
-const player=id=>({face:{saved:false,enabled:false,visible:false,capturing:false,message:'',delay:3,fadeIn:false,fadeOut:false,fadeInTime:1,fadeOutTime:1},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showRatingOverlay:true,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
+const player=id=>({face:{saved:false,enabled:false,visible:false,capturing:false,message:'',delay:10,fadeInTime:0,fadeOutTime:1},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showRatingOverlay:true,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
 
 test('face controls keep independent timing, visibility and saved status',async({page})=>{
     const players=[player('1'),player('2')];
@@ -19,6 +19,8 @@ test('face controls keep independent timing, visibility and saved status',async(
         expect(p).toBe('/session/players/1/face');
         const body=new URLSearchParams(r.postData()),field=body.get('field'),value=body.get('value');
         if(field==='capture'||field==='clear')face.saved=field==='capture';
+        else if(field==='start'){face.enabled=true;state.sharingRequested=true;}
+        else if(field==='debug')state.faceMarkers=state.faceLabels=JSON.parse(value);
         else face[field]=JSON.parse(value);
         return route.fulfill({body:'OK'});
     });
@@ -26,7 +28,7 @@ test('face controls keep independent timing, visibility and saved status',async(
     const group=page.locator('#player-panel-1 .face-controls');
     await group.locator('summary').click();
     const field=key=>group.locator('[data-face="'+key+'"]');
-    for(const key of ['capture','clear','enabled','delay','fadeIn','fadeOut','fadeInTime','fadeOutTime']){
+    for(const key of ['capture','clear','enabled','delay','start','fadeInTime','fadeOutTime']){
         await expect(field(key)).toBeVisible();
         await expect(field(key)).toBeEnabled();
     }
@@ -54,26 +56,40 @@ test('face controls keep independent timing, visibility and saved status',async(
     await field('capture').click();
     await expect(field('status')).toHaveText('Face saved');
     await expect(group.getByText('Use as main video')).toHaveCount(0);
-    await expect(field('visibility')).toHaveText('Select “Share TV screen” on the TV.');
+    await expect(field('visibility')).toHaveText('TV screen sharing is off');
+    await field('enabled').uncheck();
+    await expect(field('visibility')).toHaveText('Stopped');
+    await field('start').click();
+    await expect(field('visibility')).toHaveText('Waiting for TV screen sharing approval');
     await expect(field('enabled')).toBeChecked();
     state.screenSharing=true;
-    await expect(field('visibility')).toHaveText('Hidden');
+    face.monitoring=true;
+    await expect(field('visibility')).toHaveText('Scanning');
+    face.present=false;
+    await expect(field('visibility')).toHaveText('No match, hidden');
+    face.present=true;
     face.visible=true;
-    await expect(field('visibility')).toHaveText('Visible');
+    await expect(field('visibility')).toHaveText('Match, visible');
+    await field('debug').check();
+    await expect.poll(()=>state.faceLabels&&state.faceMarkers).toBe(true);
+    await field('debug').uncheck();
+    await expect.poll(()=>state.faceLabels||state.faceMarkers).toBe(false);
+    await expect(field('enabled')).toBeChecked();
     await expect(field('delay')).toHaveValue('2');
     await field('delay').fill('0');
     await field('delay').blur();
     await expect.poll(()=>face.delay).toBe(0);
-    for(const key of ['fadeIn','fadeOut']){
-        await expect(field(key+'Time')).toBeVisible();
-        await field(key).check();
-        await expect(field(key+'Time')).toBeVisible();
-        await expect(field(key+'Time')).toHaveValue('1');
+    for(const key of ['delay','fadeInTime','fadeOutTime']){
+        const row=field(key).locator('xpath=../..');
+        const before=face[key];
+        await row.getByText('+',{exact:true}).click();
+        await expect.poll(()=>face[key]).toBe(before+1);
+        await row.getByText('−',{exact:true}).click();
+        await expect.poll(()=>face[key]).toBe(before);
     }
     await field('fadeInTime').fill('1.5');
     await field('fadeInTime').blur();
     await expect.poll(()=>face.fadeInTime).toBe(1.5);
-    await field('fadeIn').uncheck();
     await expect(field('fadeInTime')).toBeVisible();
     await expect(field('fadeOutTime')).toBeVisible();
     expect(players[1].face.saved).toBe(false);
@@ -358,7 +374,7 @@ test('saved scene filters scroll to the last selection without typing',async({pa
     await page.goto('http://pippy.test/session');
     const search=page.getByLabel('Saved scene filter'),buttons=page.locator('.suggestions button');
     const groups=page.getByRole('tabpanel').locator(':scope > details.card');
-    await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Sizing','Display','Cropping','Flip and Rotate','Facial recognition']);
+    await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Facial recognition','Sizing','Display','Cropping','Flip and Rotate']);
     await expect(groups.nth(1).locator('label').first()).toHaveText('Saved scene filter');
     await expect(groups.nth(1).getByLabel('Orientation')).toBeVisible();
     await search.focus();
@@ -1372,7 +1388,7 @@ test('adding players selects their source, color and shared history by type',asy
     await expect(page.locator('#player-4-url')).toHaveAccessibleName('Stash URL');
     for(const id of [1,2,4]){
         const groups=page.locator('#player-panel-'+id+' > details.card');
-        await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent URLs/,'Position','Sizing','Display','Cropping','Flip and Rotate','Facial recognition']);
+        await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent URLs/,'Position','Facial recognition','Sizing','Display','Cropping','Flip and Rotate']);
         await expect(groups.nth(1).locator('[data-control="url"]')).toHaveCount(1);
         if(id===4)await expect(groups.first().locator('[data-control="sorting"]')).toHaveCount(0);
         else await expect(groups.first().locator('[data-control="sorting"] option[value="RANDOM"]')).toHaveText('Random');
@@ -1579,7 +1595,7 @@ for(const kind of ['Tag','Performer']){
         const groups=panel.locator(':scope > details.card');
         const summary=groups.last().locator(':scope > summary');
         const headers=groups.locator(':scope > summary');
-        await expect(headers).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Sizing','Display','Cropping','Flip and Rotate','Facial recognition','Saved scene filter']);
+        await expect(headers).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Facial recognition','Sizing','Display','Cropping','Flip and Rotate','Saved scene filter']);
         const source=groups.nth(1);
         await expect(source.locator('label').first()).toHaveText(kind+' name');
         await expect(source.locator('input:visible,select:visible').evaluateAll(controls=>

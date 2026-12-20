@@ -76,6 +76,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .face-controls output:empty{display:none}
 .face-controls input[type=number]{width:6rem;padding:10px;color:var(--on-surface);background:var(--surface);border:1px solid var(--outline);font-size:16px}
 .face-controls .row button{padding-inline:8px}
+.face-time,.face-time label{display:flex;align-items:center;gap:6px}
+.face-time label{flex:1;justify-content:space-between}
+.face-time button{width:44px;padding:0;margin:4px 0}
+.face-controls .face-time input{width:4.5rem;appearance:textfield}
+.face-time input::-webkit-inner-spin-button{appearance:none}
 .primary,.stash-browse{width:100%;margin-top:8px;font-size:16px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .grid button{font-size:22px;border-radius:14px}
@@ -259,6 +264,19 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <fieldset aria-label="Position presets"><div class="grid" id="positions"></div></fieldset>
 <div class="range"><label for="offsetX">Horizontal screen offset <output id="offsetXValue">0%</output></label><div class="slider"><input type="range" id="offsetX" name="offsetX" min="-100" max="100" value="0"><span></span></div></div>
 <div class="range"><label for="offsetY">Vertical screen offset <output id="offsetYValue">0%</output></label><div class="slider"><input type="range" id="offsetY" name="offsetY" min="-100" max="100" value="0"><span></span></div></div></details>
+<details class="card control-group face-controls"><summary>Facial recognition</summary>
+<img data-face="preview" alt="Saved face" width="112" height="112" hidden>
+<div class="row"><button type="button" data-face="capture">Capture face</button><button type="button" data-face="clear">Clear face</button></div>
+<output data-face="error" role="alert" style="color:var(--error)"></output>
+<output data-face="status" aria-live="polite"></output>
+<label class="loop-playlist">Auto show/hide by face<input type="checkbox" role="switch" data-face="enabled"></label>
+<button type="button" data-face="start">Start auto-hide</button>
+<output data-face="visibility" aria-live="polite"></output>
+<label class="loop-playlist">Face debug info<input type="checkbox" role="switch" data-face="debug"></label>
+<div class="face-time"><label>Hide delay (s)<input type="number" min="0" step="0.1" inputmode="decimal" data-face="delay"></label><button type="button" aria-label="Decrease hide delay by one second">−</button><button type="button" aria-label="Increase hide delay by one second">+</button></div>
+<div class="face-time"><label>Fade in (s)<input type="number" min="0" step="0.1" inputmode="decimal" data-face="fadeInTime"></label><button type="button" aria-label="Decrease fade in by one second">−</button><button type="button" aria-label="Increase fade in by one second">+</button></div>
+<div class="face-time"><label>Fade out (s)<input type="number" min="0" step="0.1" inputmode="decimal" data-face="fadeOutTime"></label><button type="button" aria-label="Decrease fade out by one second">−</button><button type="button" aria-label="Increase fade out by one second">+</button></div>
+</details>
 <details class="card control-group"><summary>Sizing</summary>
 <div class="range"><label for="size">Size <output id="sizeValue">30%</output></label><div class="slider"><input type="range" id="size" name="size" min="15" max="90" value="30"><span></span></div></div>
 <div class="range"><label for="zoom">Zoom <output id="zoomValue">1.0×</output></label><div class="slider"><input type="range" id="zoom" name="zoom" min="1" max="3" step="0.1" value="1"><span></span></div></div></details>
@@ -276,18 +294,6 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <label class="loop-playlist">Flip horizontally<input type="checkbox" role="switch" id="flipHorizontal"></label>
 <label class="loop-playlist">Flip vertically<input type="checkbox" role="switch" id="flipVertical"></label>
 <div class="range"><label for="rotation">Rotation <output id="rotationValue">0°</output></label><div class="slider"><input type="range" id="rotation" name="rotation" min="-360" max="360" value="0"><span></span></div></div></details>
-<details class="card control-group face-controls"><summary>Facial recognition</summary>
-<div class="row"><button type="button" data-face="capture">Capture face</button><button type="button" data-face="clear">Clear face</button></div>
-<output data-face="error" role="alert" style="color:var(--error)"></output>
-<output data-face="status" aria-live="polite"></output>
-<label class="loop-playlist">Auto show/hide by face<input type="checkbox" role="switch" data-face="enabled"></label>
-<output data-face="visibility"></output>
-<label class="loop-playlist">Hide delay (s)<input type="number" min="0" step="0.1" inputmode="decimal" data-face="delay"></label>
-<label class="loop-playlist">Fade in<input type="checkbox" role="switch" data-face="fadeIn"></label>
-<label class="loop-playlist">Fade-in duration (s)<input type="number" min="0.1" step="0.1" inputmode="decimal" data-face="fadeInTime"></label>
-<label class="loop-playlist">Fade out<input type="checkbox" role="switch" data-face="fadeOut"></label>
-<label class="loop-playlist">Fade-out duration (s)<input type="number" min="0.1" step="0.1" inputmode="decimal" data-face="fadeOutTime"></label>
-</details>
 </form></template>
 <details id="developerTools" class="card control-group"><summary>Debug</summary>
 <label for="playbackErrors">Playback errors</label>
@@ -1328,7 +1334,13 @@ else playlistTag.onchange=tagMode.onchange=async()=>{
 const flips=panel.querySelectorAll('[data-control="flipHorizontal"],[data-control="flipVertical"]');
 for(const input of flips)input.onchange=()=>apply(input.dataset.control,input.checked);
 const face=Object.fromEntries([...panel.querySelectorAll('[data-face]')].map(el=>[el.dataset.face,el]));
-const faceWrites=new Set();
+const faceWrites=new Map();
+for(const row of panel.querySelectorAll('.face-time')){
+    const input=row.querySelector('input');
+    const [minus,plus]=row.querySelectorAll('button');
+    minus.onclick=()=>{input.stepDown(10);input.onchange();};
+    plus.onclick=()=>{input.stepUp(10);input.onchange();};
+}
 let faceState,faceErrorField;
 function faceSetupError(field,s){
     const f=s.face;
@@ -1340,8 +1352,8 @@ function faceSetupError(field,s){
     }
     if(field==='enabled'){
         if(!f.saved)return 'Capture a face first.';
-        if(!s.screenSharing)return 'Select “Share TV screen” on the TV.';
         if(!s.faceDetectorReady)return 'Install the selected detector on the TV.';
+        if(!s.screenSharing)return s.sharingRequested?'Waiting for TV screen sharing approval':'TV screen sharing is off';
     }
     return '';
 }
@@ -1350,8 +1362,11 @@ async function writeFace(field,value){
     face.error.textContent=faceSetupError(faceErrorField,faceState);
     if(face.error.textContent)return;
     faceErrorField=null;
-    faceWrites.add(field);
-    await request('face',new URLSearchParams({field,value}));
+    const send=()=>request('face',new URLSearchParams({field,value}));
+    const pending=faceWrites.has(field)?faceWrites.get(field).then(send):send();
+    faceWrites.set(field,pending);
+    await pending;
+    if(faceWrites.get(field)!==pending)return;
     faceWrites.delete(field);
     refresh(await readState());
 }
@@ -1370,12 +1385,17 @@ function showFace(s){
         if(!face.error.textContent)faceErrorField=null;
     }
     face.capture.textContent=f.capturing?'Capturing…':'Capture face';
-    face.status.textContent=f.message||(f.saved?'Face saved':'');
-    face.visibility.textContent=f.enabled?
-        faceSetupError('enabled',s)||(f.present===null?'Waiting for video':f.visible?'Visible':'Hidden'):'';
-    for(const key of ['enabled','fadeIn','fadeOut']){
-        if(!faceWrites.has(key))face[key].checked=f[key];
-    }
+    if(f.preview){
+        const src=base+'/players/'+initial.id+'/face-preview/'+f.preview;
+        if(face.preview.getAttribute('src')!==src)face.preview.src=src;
+    }else face.preview.removeAttribute('src');
+    face.preview.hidden=!f.preview;
+    face.status.textContent=f.message||(f.saved&&!f.preview?'Face saved':'');
+    face.visibility.textContent=!f.enabled?'Stopped':faceSetupError('enabled',s)||
+        (!f.monitoring?'Starting':f.present==null?'Scanning':
+        (f.present?'Match':'No match')+(f.visible?', visible':', hidden'));
+    if(!faceWrites.has('enabled'))face.enabled.checked=f.enabled;
+    if(!faceWrites.has('debug'))face.debug.checked=s.faceMarkers||s.faceLabels;
     for(const key of ['delay','fadeInTime','fadeOutTime']){
         if(document.activeElement!==face[key]&&!faceWrites.has(key))face[key].value=f[key];
     }
@@ -1540,7 +1560,8 @@ function refresh(s){
     document.querySelector('#noPlayers').hidden=ids.length>0;
     for(const player of s.players){
         const state={...player,...s.histories[player.type],favourites:s.favourites,screenSharing:s.screenSharing,
-            faceCaptureReady:s.faceCaptureReady,faceDetectorReady:s.faceDetectorReady};
+            faceCaptureReady:s.faceCaptureReady,faceDetectorReady:s.faceDetectorReady,sharingRequested:s.sharingRequested,
+            faceMarkers:s.faceMarkers,faceLabels:s.faceLabels};
         if(!controllers.has(player.id))mountPlayer(state);
         controllers.get(player.id).showStatus(state);
     }
