@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Applied the hide delay when a shared video app leaves the screen without sending another frame.
 - Prevented a previous video’s last frame from triggering a match during source changes.
 - Allowed the TV menu to open without an active IPv4 connection.
 

@@ -164,7 +164,7 @@ internal class FaceMonitor(
 
     private suspend fun monitor(run: FaceRun) {
         val main = players[source]
-        val shared = projection
+        val shared = projection?.frames
         val detection = detector
         run.log("Monitoring source=$source detector=$detection")
         var lastReport = -5000L
@@ -178,7 +178,7 @@ internal class FaceMonitor(
                 while (isActive) {
                     val start = SystemClock.elapsedRealtime()
                     val (sample, targets, generation) = withContext(Dispatchers.Main) {
-                        val generation = main?.frameGeneration
+                        val generation = if (main != null) main.frameGeneration else shared!!.generation
                         val sample = if (main != null) main.frame() else shared!!.latest()
                         val targets = players.filterValues { it.face.enabled }.mapValues { it.value.face.reference!! }
                         Triple(sample, targets, generation)
@@ -187,9 +187,10 @@ internal class FaceMonitor(
                         if (!unavailable) {
                             run.log("Frame unavailable source=$source")
                         }
-                        // Buffering supplies no evidence of absence. A stopped main video has ended.
+                        // A hidden shared app and a stopped local player have no visible source.
+                        // Local buffering alone supplies no evidence of absence.
                         withContext(Dispatchers.Main) {
-                            if (main != null && main.queue.count == 0)
+                            if (main == null || main.queue.count == 0)
                                 players.values.filter { it.face.enabled }.forEach { it.face.unavailable() }
                         }
                         unavailable = true
@@ -213,6 +214,7 @@ internal class FaceMonitor(
                         lastReport = run.elapsed
                     }
                     withContext(Dispatchers.Main) {
+                        if (shared != null && generation != shared.generation) return@withContext
                         if (main != null && (generation != main.frameGeneration || main.sourceRequest.loading))
                             return@withContext
                         if (report) run.log(players.values.joinToString { "player=${it.id} dropped=${it.droppedFrames}" })

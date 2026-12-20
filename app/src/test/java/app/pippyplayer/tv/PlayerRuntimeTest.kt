@@ -26,6 +26,23 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerRuntimeTest {
+    @Test fun hiddenProjectionReleasesPendingReadWithoutNeedingAnotherFrame() = runBlocking {
+        val frames = ProjectionFrames()
+        val generation = frames.generation
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) { frames.latest() }
+        frames.visibilityChanged(false)
+        assertNull(kotlinx.coroutines.withTimeout(1000) { waiting.await() })
+        assertNotEquals(generation, frames.generation)
+        assertNull(frames.latest())
+        frames.offer { error("Hidden frame copied") }
+        frames.visibilityChanged(true)
+        val resumed = async(start = CoroutineStart.UNDISPATCHED) { frames.latest() }
+        val fresh = Sample(androidx.core.graphics.createBitmap(2, 2), 123L)
+        frames.offer { fresh }
+        assertSame(fresh, resumed.await())
+        frames.close()
+    }
+
     @Test fun replacingVideoInvalidatesSamplesUntilFirstFrame() {
         val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
         val entry = PlaylistEntry("http://media.test/first.mp4", null)
