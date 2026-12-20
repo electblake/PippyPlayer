@@ -10,25 +10,45 @@ import com.google.mlkit.vision.face.FaceDetectorOptions
 import kotlinx.coroutines.*
 
 internal class FaceSpeed {
-    var active = false
+    enum class Stage { MANUAL, FIRST, SECOND }
+    var stage = Stage.MANUAL
         private set
-    private var firstMiss: Long? = null
+    val active get() = stage != Stage.MANUAL
+    private var since: Long? = null
     private var positive = false
 
     fun reset() {
-        firstMiss = null
+        since = null
         positive = false
-        active = false
+        stage = Stage.MANUAL
     }
 
-    fun sample(face: Boolean?, time: Long, delayMs: Long) {
-        if (face != false) firstMiss = null
-        if (face == true && positive) active = false
-        positive = face == true
-        if (face == false && !active) {
-            val start = firstMiss
-            if (start == null) firstMiss = time
-            else if (time - start >= delayMs) active = true
+    fun resetSecond() {
+        if (active) {
+            stage = Stage.FIRST
+            since = null
+        }
+    }
+
+    fun sample(face: Boolean?, time: Long, delayMs: Long, additionalMs: Long? = null, detectedAt: Long = time) {
+        if (face != false) {
+            since = null
+            if (face == true && positive) reset()
+            positive = face == true
+            return
+        }
+        positive = false
+        val wait = when (stage) {
+            Stage.MANUAL -> delayMs
+            Stage.FIRST -> additionalMs ?: return
+            Stage.SECOND -> return
+        }
+        val start = since
+        if (start == null) since = time
+        else if (time - start >= wait) {
+            stage = if (active) Stage.SECOND else Stage.FIRST
+            // The second delay starts at the decision, excluding first-stage inference time.
+            since = detectedAt
         }
     }
 }
@@ -36,7 +56,12 @@ internal class FaceSpeed {
 @androidx.annotation.OptIn(UnstableApi::class)
 internal class FaceSpeedMonitor(private val runtime: PlayerRuntime, private val apply: () -> Unit) {
     private val evidence = FaceSpeed()
-    val active get() = evidence.active
+    val stage get() = evidence.stage
+
+    fun resetSecond() {
+        revision++
+        evidence.resetSecond()
+    }
     private var job: Job? = null
     private var revision = 0L
 
@@ -92,12 +117,14 @@ internal class FaceSpeedMonitor(private val runtime: PlayerRuntime, private val 
             }
         }
         if (version != revision || !runtime.player.isPlaying || runtime.sourceRequest.loading) return
-        val wasActive = active
-        evidence.sample(face, start, runtime.settings.absentDelay * 1000L)
-        if (wasActive != active) apply()
+        val previous = stage
+        val settings = runtime.settings
+        val additional = if (settings.secondSpeedEnabled) settings.secondDelay * 1000L else null
+        evidence.sample(face, start, settings.absentDelay * 1000L, additional, SystemClock.elapsedRealtime())
+        if (previous != stage) apply()
         if (PlayerState.debugEnabled) {
             android.util.Log.d("FaceSpeed", "id=${runtime.id} pos=${runtime.player.currentPosition} face=$face " +
-                "active=$active interval=$interval cost=${SystemClock.elapsedRealtime() - start}")
+                "stage=$stage interval=$interval cost=${SystemClock.elapsedRealtime() - start}")
         }
     }
 }

@@ -26,6 +26,36 @@ class FaceSpeedTest {
         assertFalse(state.active)
     }
 
+    @Test fun additionalDelayStartsOnFirstChangeAndBothStagesRestore() {
+        fun sample(time: Long, face: Boolean? = false) = state.sample(face, time, 1000, 5000)
+        sample(0)
+        state.sample(false, 1100, 1000, 5000, detectedAt = 1200)
+        sample(6199)
+        assertEquals(FaceSpeed.Stage.FIRST, state.stage)
+        sample(6200)
+        assertEquals(FaceSpeed.Stage.SECOND, state.stage)
+        sample(6300, true)
+        assertEquals(FaceSpeed.Stage.SECOND, state.stage)
+        sample(6400, true)
+        assertEquals(FaceSpeed.Stage.MANUAL, state.stage)
+    }
+
+    @Test fun secondStageRequiresContinuousAbsenceAndCanBeSwitchedOff() {
+        state.sample(false, 0, 1000)
+        state.sample(false, 1000, 1000)
+        state.sample(false, 8000, 1000)
+        assertEquals(FaceSpeed.Stage.FIRST, state.stage)
+        state.resetSecond()
+        state.sample(false, 9000, 1000, 2000)
+        state.sample(true, 10900, 1000, 2000)
+        state.sample(false, 11000, 1000, 2000)
+        assertEquals(FaceSpeed.Stage.FIRST, state.stage)
+        state.sample(false, 13000, 1000, 2000)
+        assertEquals(FaceSpeed.Stage.SECOND, state.stage)
+        state.resetSecond()
+        assertEquals(FaceSpeed.Stage.FIRST, state.stage)
+    }
+
     @Test fun unavailableFrameAndResetBreakEvidence() {
         state.sample(false, 0, 3000)
         state.sample(null, 2900, 3000)

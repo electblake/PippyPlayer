@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-20
+
+### Added
+
+- Added a second optional speed change after a further delay without faces. Each player defaults to 3× after five additional seconds.
+- Added 2.5×, 3×, 4× and 6× to both automatic speed menus.
+- Displayed the automatic speed at the top right of the video while it differs from the manual speed.
+
+### Changed
+
+- Grouped automatic speed settings above the manual speed buttons in Playback and removed the duplicate speed readout.
+
+### Fixed
+
+- Kept edits to speed delays from submitting or blocking the playlist form.
+
 ## [0.56.0] - 2026-12-20
 
 ### Added

@@ -83,6 +83,15 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     var absentDelay: Int
         get() = preferences.getInt("absentDelay", 1)
         set(value) { preferences.edit { putInt("absentDelay", value) } }
+    var secondSpeedEnabled: Boolean
+        get() = preferences.getBoolean("secondSpeedEnabled", false)
+        set(value) { preferences.edit { putBoolean("secondSpeedEnabled", value) } }
+    var secondSpeed: Float
+        get() = preferences.getFloat("secondSpeed", 3f)
+        set(value) { preferences.edit { putFloat("secondSpeed", value) } }
+    var secondDelay: Int
+        get() = preferences.getInt("secondDelay", 5)
+        set(value) { preferences.edit { putInt("secondDelay", value) } }
     var crossfade: Boolean
         get() = preferences.getBoolean("crossfade", false)
         set(value) { preferences.edit { putBoolean("crossfade", value) } }

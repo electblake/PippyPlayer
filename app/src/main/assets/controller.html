@@ -181,7 +181,7 @@ body.dark :is(.player-heading button:not([data-delete-player]),.reset-range){bac
 }
 .playlist-actions{display:flex;gap:8px;margin-top:10px}
 .playlist-actions button{padding:0 12px}
-[data-control="absentDelay"],[data-control="playlistLimit"]{width:100%;font-size:16px;padding:12px;border:1px solid var(--outline);background:var(--surface);color:var(--on-surface);margin:4px 0 8px}
+[data-control="secondDelay"],[data-control="absentDelay"],[data-control="playlistLimit"]{width:100%;font-size:16px;padding:12px;border:1px solid var(--outline);background:var(--surface);color:var(--on-surface);margin:4px 0 8px}
 #developerTools>section+section{margin-top:24px}
 #logFilters{display:flex;flex-wrap:wrap;gap:0 16px;margin:8px 0}
 #logFilters label{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
@@ -254,6 +254,18 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 </div>
 <div class="range"><label for="sorting">Sorting</label><select id="sorting"><option value="DEFAULT">Default</option><option value="LENGTH_SHORTEST">Length (Shortest)</option><option value="LENGTH_LONGEST">Length (Longest)</option><option value="NAME">Name</option><option value="RANDOM">Random</option></select></div>
 <label>Skip ratings at or below<select id="skipStars"><option value="0">Off</option><option value="1">1 star</option><option value="2">2 stars</option><option value="3">3 stars</option><option value="4">4 stars</option><option value="5">5 stars</option></select></label>
+<fieldset class="face-speed">
+<label class="loop-playlist">Change speed when no face is visible<input type="checkbox" role="switch" id="faceSpeedEnabled"></label>
+<label for="absentSpeed">Speed without faces</label><select id="absentSpeed"></select>
+<label for="absentDelay">Delay before speed change (seconds)</label>
+<input type="number" id="absentDelay" form="" min="0" step="1" required inputmode="numeric">
+</fieldset>
+<fieldset class="second-speed">
+<label class="loop-playlist">Second speed change<input type="checkbox" role="switch" id="secondSpeedEnabled"></label>
+<label for="secondSpeed">Second speed</label><select id="secondSpeed"></select>
+<label for="secondDelay">Additional delay (seconds)</label>
+<input type="number" id="secondDelay" form="" min="0" step="1" required inputmode="numeric">
+</fieldset>
 <div class="playback speed" role="group" aria-label="Playback speed">
 <button type="button" data-speed="0.5" aria-pressed="false">0.5×</button>
 <button type="button" data-speed="1" aria-pressed="false">1×</button>
@@ -262,14 +274,6 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <button type="button" data-speed="2" aria-pressed="false">2×</button>
 </div>
 <div class="range"><label for="volume">Volume <output id="volumeValue">50%</output></label><div class="slider"><input type="range" id="volume" name="volume" min="0" max="100" value="50"><span></span></div></div>
-<fieldset class="face-speed">
-<label class="loop-playlist">Change speed when no face is visible<input type="checkbox" role="switch" id="faceSpeedEnabled"></label>
-<label for="absentSpeed">Speed without faces</label><select id="absentSpeed"></select>
-<label for="absentDelay">Delay before speeding up (seconds)</label>
-<input type="number" id="absentDelay" min="0" step="1" required inputmode="numeric">
-<small>Any face cancels the wait. Two consecutive detections restore your speed.</small>
-<div class="loop-playlist">Current speed<output id="effectiveSpeed"></output></div>
-</fieldset>
 <p class="frame-drops" data-row="frameDrops"><span></span><button type="button" class="copy-message" aria-label="Copy message" title="Copy message"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg></button></p>
 </details>
 <details name="controls" data-group="playlist" class="card control-group"><summary data-selection-title>Playlist</summary><label data-source-label for="url">Video URL</label><input id="url" name="url" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" required>
@@ -1497,18 +1501,26 @@ panel.querySelectorAll('[data-action]').forEach(b=>b.onclick=async()=>{
 const seeks=panel.querySelectorAll('.seek-times button');
 const jumps=panel.querySelectorAll('[data-jump]');
 const speeds=panel.querySelectorAll('[data-speed]');
-const faceSpeedEnabled=panel.querySelector('[data-control="faceSpeedEnabled"]');
-const absentSpeed=panel.querySelector('[data-control="absentSpeed"]');
-const absentDelay=panel.querySelector('[data-control="absentDelay"]');
-const effectiveSpeed=panel.querySelector('[data-control="effectiveSpeed"]');
-for(const button of speeds)absentSpeed.add(new Option(button.textContent,button.dataset.speed));
-panel.querySelector('.face-speed').onchange=async()=>{
-    if(!absentDelay.reportValidity())return;
-    pendingFields.add('faceSpeed');
-    await request('face-speed',new URLSearchParams({enabled:faceSpeedEnabled.checked,speed:absentSpeed.value,delay:absentDelay.valueAsNumber}));
-    pendingFields.delete('faceSpeed');
-    refresh(await readState());
-};
+function automaticSpeed(action){
+    const group=panel.querySelector('.'+action);
+    const toggle=group.querySelector('[role="switch"]'),rate=group.querySelector('select'),delay=group.querySelector('[type="number"]');
+    for(const button of speeds)rate.add(new Option(button.textContent,button.dataset.speed));
+    for(const value of [2.5,3,4,6])rate.add(new Option(value+'×',value));
+    group.onchange=async()=>{
+        if(!delay.reportValidity())return;
+        pendingFields.add(action);
+        await request(action,new URLSearchParams({enabled:toggle.checked,speed:rate.value,delay:delay.valueAsNumber}));
+        pendingFields.delete(action);
+        refresh(await readState());
+    };
+    return state=>{
+        if(pendingFields.has(action))return;
+        toggle.checked=state[toggle.dataset.control];
+        rate.value=state[rate.dataset.control];
+        if(document.activeElement!==delay)delay.value=state[delay.dataset.control];
+    };
+}
+const firstSpeed=automaticSpeed('face-speed'),secondSpeed=automaticSpeed('second-speed');
 for(const button of jumps)button.onclick=async()=>{
     await request('jump',new URLSearchParams({offset:button.dataset.jump}));
     refresh(await readState());
@@ -1673,12 +1685,8 @@ for(const input of displaySwitches){
 }
 if(!loopPlaylist.disabled)loopPlaylist.checked=s.loopPlaylist;
 if(!pendingFields.has('crossfade'))crossfade.checked=s.crossfade;
-effectiveSpeed.textContent=s.effectiveSpeed+'×';
-if(!pendingFields.has('faceSpeed')){
-    faceSpeedEnabled.checked=s.faceSpeedEnabled;
-    absentSpeed.value=s.absentSpeed;
-    if(document.activeElement!==absentDelay)absentDelay.value=s.absentDelay;
-}
+firstSpeed(s);
+secondSpeed(s);
 
 if((replaySelection||urlOrder)&&!pendingFields.has('playlistTag')){
     tagFilter.hidden=!s.playlistTags.length;

@@ -62,7 +62,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     lateinit var player: ExoPlayer
     val queue = PlaybackQueue()
     val main = Handler(Looper.getMainLooper())
-    internal val stars = TextView(this).apply {
+    internal val stars = overlayLabel()
+    internal val speedLabel = overlayLabel()
+
+    private fun overlayLabel() = TextView(this).apply {
         setTextColor(android.graphics.Color.WHITE)
         alpha = 0.68f
         textSize = 16f
@@ -383,6 +386,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         }.apply {
             addView(picture, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(stars, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END))
+            addView(speedLabel, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
             addView(debugView, FrameLayout.LayoutParams(-1, -2))
             addView(loadingView, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             visibility = View.GONE
@@ -570,6 +574,9 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("faceSpeedEnabled", settings.faceSpeedEnabled)
             .put("absentSpeed", settings.absentSpeed)
             .put("absentDelay", settings.absentDelay)
+            .put("secondSpeedEnabled", settings.secondSpeedEnabled)
+            .put("secondSpeed", settings.secondSpeed)
+            .put("secondDelay", settings.secondDelay)
             .put("queueIndex", queue.index)
             .put("sorting", queue.sorting.name)
             .put("sourceRequestId", sourceRequest.requestId).put("sourceRevision", sourceRequest.revision).put("sourceLoading", sourceRequest.loading)
@@ -712,8 +719,22 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         applySpeed()
     }
 
+    fun configureSecondSpeed(enabled: Boolean, speed: Float, delay: Int) {
+        if (enabled != settings.secondSpeedEnabled || delay != settings.secondDelay) faceSpeed.resetSecond()
+        settings.secondSpeedEnabled = enabled
+        settings.secondSpeed = speed
+        settings.secondDelay = delay
+        applySpeed()
+    }
+
     private fun applySpeed() {
-        val speed = if (faceSpeed.active) settings.absentSpeed else manualSpeed
+        val speed = when (faceSpeed.stage) {
+            FaceSpeed.Stage.MANUAL -> manualSpeed
+            FaceSpeed.Stage.FIRST -> settings.absentSpeed
+            FaceSpeed.Stage.SECOND -> settings.secondSpeed
+        }
+        speedLabel.isVisible = speed != manualSpeed
+        if (speedLabel.isVisible) speedLabel.text = java.text.DecimalFormat("0.##×").format(speed)
         player.setPlaybackSpeed(speed)
         incoming?.player?.setPlaybackSpeed(speed)
         updateCrossfadeClock()

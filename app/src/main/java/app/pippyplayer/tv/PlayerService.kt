@@ -372,6 +372,14 @@ class PlayerService : Service() {
                         }
                         call.respondText("OK")
                     }
+                    post("/second-speed") {
+                        val params = call.receiveParameters()
+                        withContext(Dispatchers.Main) {
+                            players.getValue(call.parameters["playerId"]!!).configureSecondSpeed(
+                                params["enabled"]!!.toBooleanStrict(), params["speed"]!!.toFloat(), params["delay"]!!.toInt())
+                        }
+                        call.respondText("OK")
+                    }
                     post("/speed") {
                         val speed = call.receiveParameters().getAll("speed")!!.single().toFloat()
                         withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).setSpeed(speed) }
