@@ -33,6 +33,7 @@
         <activity android:name=".CrashActivity" android:exported="false" android:process=":crash" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".PauseSyncActivity" android:exported="false" />
+        <activity android:name=".FaceActivity" android:exported="false" />
         <service android:name=".PauseKeyService" android:exported="true" android:label="@string/pause_sync"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>

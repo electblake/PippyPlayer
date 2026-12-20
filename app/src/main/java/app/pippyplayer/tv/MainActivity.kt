@@ -26,7 +26,7 @@ import java.io.File
 
 class MainActivity : ComponentActivity() {
     private var allowed by mutableStateOf(false)
-    private var controllerOrigin by mutableStateOf("")
+    private var controllerOrigin by mutableStateOf<String?>(null)
     override fun onResume() {
         super.onResume()
         allowed = Settings.canDrawOverlays(this)
@@ -34,9 +34,8 @@ class MainActivity : ComponentActivity() {
             controllerOrigin = intent.getStringExtra("controller_origin")!!
         } else {
             val network = getSystemService(ConnectivityManager::class.java)
-            val address = network.getLinkProperties(network.activeNetwork)!!.linkAddresses
-                .first { it.address is Inet4Address }.address.hostAddress!!
-            controllerOrigin = "http://$address"
+            controllerOrigin = network.getLinkProperties(network.activeNetwork)?.linkAddresses
+                ?.firstOrNull { it.address is Inet4Address }?.let { "http://${it.address.hostAddress}" }
         }
     }
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,12 +52,13 @@ class MainActivity : ComponentActivity() {
                 stop.isEnabled = PlayerState.running
                 debug.isEnabled = PlayerState.running
                 debug.text = if (PlayerState.debugEnabled) "Debug info: On" else "Debug info: Off"
-                val origin = if (intent.hasExtra("controller_origin")) controllerOrigin
-                    else "$controllerOrigin:${PlayerState.controllerPort}"
+                val connected = PlayerState.running && controllerOrigin != null
+                remoteTitle.text = if (connected) "Remote control" else "Remote offline"
+                qr.visibility = if (connected) View.VISIBLE else View.GONE
+                address.visibility = qr.visibility
+                val host = controllerOrigin ?: return@AndroidView
+                val origin = if (intent.hasExtra("controller_origin")) host else "$host:${PlayerState.controllerPort}"
                 val url = "$origin/${PlayerState.token}"
-                remoteTitle.text = if (PlayerState.running) "Remote control" else "Remote offline"
-                qr.visibility = if (PlayerState.running) View.VISIBLE else View.GONE
-                address.visibility = if (PlayerState.running) View.VISIBLE else View.GONE
                 if (PlayerState.running && address.text.toString() != url) {
                     val matrix = QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, 420, 420, mapOf(EncodeHintType.MARGIN to 2))
                     qr.setImageBitmap(createBitmap(420, 420).apply {
@@ -120,6 +120,7 @@ class MainActivity : ComponentActivity() {
         action("App updates") { startActivity(Intent(this, UpdateActivity::class.java)) }
         action("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
         action("Pause sync") { startActivity(Intent(this, PauseSyncActivity::class.java)) }
+        action(getString(R.string.face_title)) { startActivity(Intent(this, FaceActivity::class.java)) }
         action("Diagnostic log") { startActivity(Intent(this, DiagnosticActivity::class.java)) }
         remoteTitle = label(remote, "", 20f).apply {
             setTextColor(getColor(R.color.brand_blue))

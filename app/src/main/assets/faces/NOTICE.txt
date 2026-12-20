@@ -1,0 +1,20 @@
+MobileFaceNet
+face_recognizer.tflite is the unmodified float recognizer from Qualcomm AI Hub
+MobileFaceNet v0.70.0. Apache License 2.0 (see LICENSE.txt).
+https://huggingface.co/qualcomm/MobileFaceNet
+https://github.com/foamliu/MobileFaceNet
+https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/mobile_facenet/releases/v0.70.0/mobile_facenet-tflite-float.zip
+SHA-256 739531feb8a527658d8719bc2b2f058f6629f650fe47e4c5200a8260942be6e0
+
+The test uses cropped and resized official White House photographs, public
+domain in the United States as works of the federal government.
+
+reference.jpg and match.jpg, Pete Souza
+https://commons.wikimedia.org/wiki/File:Official_portrait_of_Barack_Obama.jpg
+https://commons.wikimedia.org/wiki/File:President_Barack_Obama.jpg
+
+left.jpg, Eric Draper
+https://commons.wikimedia.org/wiki/File:George-W-Bush.jpeg
+
+right.jpg, Adam Schultz
+https://commons.wikimedia.org/wiki/File:Joe_Biden_presidential_portrait.jpg

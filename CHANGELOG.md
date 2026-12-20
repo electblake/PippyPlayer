@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added an offline **Facial Recognition** test on Android TV with a configurable match threshold, highlighted matches and per-face distances.
+- Added face test timings and run IDs to the TV and web remote diagnostic logs.
+
+### Fixed
+
+- Allowed the TV menu to open without an active IPv4 connection.
+
 ## [0.44.0] - 2026-12-19
 
 ### Changed

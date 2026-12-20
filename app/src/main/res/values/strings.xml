@@ -24,4 +24,8 @@
     <string name="testing_connection">Testing connection…</string>
     <string name="connection_success">Connected to Stash</string>
     <string name="connection_failed">Connection test failed</string>
+    <string name="face_distance">Maximum cosine distance  %1$.2f</string>
+    <string name="face_run">Run test</string>
+    <string name="face_summary">%1$s  %2$s  %3$d ms</string>
+    <string name="face_title">Facial Recognition</string>
 </resources>
