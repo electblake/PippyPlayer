@@ -6,7 +6,7 @@ test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
-const player=id=>({linkedFields:[],face:{saved:false,skipEnabled:false,skipDelay:3,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showRatingOverlay:true,showSpeedOverlay:true,speedOverlayOpacity:100,ratingOverlayOpacity:100,speedOverlayPosition:3,ratingOverlayPosition:9,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,effectiveSpeed:1,faceSpeedEnabled:false,absentSpeed:2,absentDelay:1,secondSpeedEnabled:false,secondSpeed:3,secondDelay:5,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
+const player=id=>({linkedFields:[],face:{saved:false,skipEnabled:false,skipDelay:3,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showPersonBounds:false,showRatingOverlay:true,showSpeedOverlay:true,speedOverlayOpacity:100,ratingOverlayOpacity:100,speedOverlayPosition:3,ratingOverlayPosition:9,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,effectiveSpeed:1,faceSpeedEnabled:false,absentSpeed:2,absentDelay:1,secondSpeedEnabled:false,secondSpeed:3,secondDelay:5,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
 
 test('manual capture is isolated per player and clearing removes the preview',async({page})=>{
     const players=[player('1'),player('2')];
@@ -334,7 +334,7 @@ test('saved scene filters scroll to the last selection without typing',async({pa
     await page.goto('http://pippy.test/session');
     const search=page.getByLabel('Saved scene filter'),buttons=page.locator('.suggestions button');
     const groups=page.getByRole('tabpanel').locator(':scope > details.card');
-    await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Face Detection','Sizing','Display','Overlays','Cropping','Flip and Rotate']);
+    await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Face Detection','Person Detection','Sizing','Display','Overlays','Cropping','Flip and Rotate']);
     await expect(groups.nth(1).locator('label').first()).toHaveText('Saved scene filter');
     await expect(groups.nth(1).getByLabel('Orientation')).toBeVisible();
     await search.focus();
@@ -1411,7 +1411,7 @@ test('adding players selects their source, color and shared history by type',asy
     await expect(page.locator('#player-4-url')).toHaveAccessibleName('Stash URL');
     for(const id of [1,2,4]){
         const groups=page.locator('#player-panel-'+id+' > details.card');
-        await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent URLs/,'Position','Face Detection','Sizing','Display','Overlays','Cropping','Flip and Rotate']);
+        await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent URLs/,'Position','Face Detection','Person Detection','Sizing','Display','Overlays','Cropping','Flip and Rotate']);
         await expect(groups.nth(1).locator('[data-control="url"]')).toHaveCount(1);
         if(id===4)await expect(groups.first().locator('[data-control="sorting"]')).toHaveCount(0);
         else await expect(groups.first().locator('[data-control="sorting"] option[value="RANDOM"]')).toHaveText('Random');
@@ -1648,7 +1648,7 @@ for(const kind of ['Tag','Performer']){
         const groups=panel.locator(':scope > details.card');
         const summary=groups.last().locator(':scope > summary');
         const headers=groups.locator(':scope > summary');
-        await expect(headers).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Face Detection','Sizing','Display','Overlays','Cropping','Flip and Rotate','Saved scene filter']);
+        await expect(headers).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Face Detection','Person Detection','Sizing','Display','Overlays','Cropping','Flip and Rotate','Saved scene filter']);
         const source=groups.nth(1);
         await expect(source.locator('label').first()).toHaveText(kind+' name');
         await expect(source.locator('input:visible,select:visible').evaluateAll(controls=>
@@ -2467,4 +2467,29 @@ test('Overlays keep independent controls on supported players',async({page})=>{
     await expect(toggle).toBeChecked();
     await expect(rating).toHaveCount(0);
     await expect(group.locator('.overlay-grid [aria-pressed=true]')).toHaveText('3');
+});
+
+test('person bounds are optional and independent of face settings and other players',async({page})=>{
+    const players=[player('1'),player('2')];
+    await page.route('http://pippy.test/**',route=>{
+        const r=route.request(),p=new URL(r.url()).pathname;
+        if(p==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(p==='/session/state')return route.fulfill({json:stateResponse({players,recentUrls:[],recentUrlNames:{}})});
+        expect(p).toBe('/session/players/1/config');
+        players[0].showPersonBounds=JSON.parse(new URLSearchParams(r.postData()).get('showPersonBounds'));
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    const group=page.locator('#player-panel-1 [data-group=person]');
+    await group.getByText('Person Detection').click();
+    const toggle=group.getByRole('switch',{name:'Show person bounds'});
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+    await expect.poll(()=>players[0].showPersonBounds).toBe(true);
+    await page.reload();
+    await expect(page.locator('#player-panel-1 [data-control=showPersonBounds]')).toBeChecked();
+    await expect(page.locator('#player-panel-2 [data-control=showPersonBounds]')).not.toBeChecked();
+    if(!await toggle.isVisible())await group.locator('summary').click();
+    await toggle.click();
+    await expect.poll(()=>players[0].showPersonBounds).toBe(false);
 });

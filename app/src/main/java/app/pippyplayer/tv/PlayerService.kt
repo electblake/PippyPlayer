@@ -265,6 +265,7 @@ class PlayerService : Service() {
                         withContext(Dispatchers.Main) {
                             val source = players.getValue(call.parameters["playerId"]!!)
                             source.configure(
+                                showPersonBounds = fields["showPersonBounds"]?.toBooleanStrict(),
                                 position = fields["position"]?.let { requested ->
                                     val occupied = shared.reservedPositions(call.parameters["playerId"])
                                     Position.entries.filter { it !in occupied }.single { it.name == requested }

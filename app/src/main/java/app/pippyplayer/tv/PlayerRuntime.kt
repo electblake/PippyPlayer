@@ -77,6 +77,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     lateinit var window: FrameLayout
     lateinit var picture: PlayerWindow
     private var globallyHidden = false
+    private val personPreview = PersonPreview(this)
     val face = PlayerFace(this)
     private var manualSpeed = 1f
     private val faceSpeed = FaceSpeedMonitor(this, ::applySpeed)
@@ -297,6 +298,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         loadingListener.update()
         val size = player.videoSize
         if (size.width > 0 && size.height > 0) aspect = size.width * size.pixelWidthHeightRatio / size.height
+        personPreview.update()
         updateWindow()
         previousProgress = null
         previousProgressPosition = null
@@ -373,6 +375,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         picture = PlayerWindow(this@PlayerRuntime).apply {
             setShape(settings.softnessEdges.effective, settings.cornerRadius, settings.falloffEdges.effective)
             addView(videoSurface, FrameLayout.LayoutParams(-1, -1, Gravity.TOP or Gravity.LEFT))
+            addView(personPreview.overlay, FrameLayout.LayoutParams(-1, -1))
         }
         window = object : FrameLayout(this@PlayerRuntime) {
             override fun gatherTransparentRegion(region: android.graphics.Region?): Boolean {
@@ -414,12 +417,14 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
                 if (settings.crossfade && player.isPlaying) updateCrossfadeClock()
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                personPreview.update()
                 faceSpeed.playing()
                 face.skip.restart()
                 updateCrossfadeClock()
             }
             override fun onRenderedFirstFrame() {
                 frameReady = true
+                personPreview.update()
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id STATE $playbackState playing=${player.isPlaying} item=${queue.index}")
@@ -439,6 +444,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             }
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                 frameGeneration++
+                personPreview.update()
                 faceSpeed.reset()
                 face.skip.restart()
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id DISCONTINUITY reason=$reason from=${oldPosition.mediaItem?.mediaId}@${oldPosition.positionMs} to=${newPosition.mediaItem?.mediaId}@${newPosition.positionMs}")
@@ -462,6 +468,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     aspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                    personPreview.update()
                     updateWindow()
                 }
             }
@@ -598,6 +605,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     fun snapshot(): JSONObject =
         JSONObject().put("id", id).put("type", type.name).put("name", settings.name).put("url", settings.lastPlayedUrl).put("size", size)
             .put("linkedFields", org.json.JSONArray(settings.linkedFields))
+            .put("showPersonBounds", settings.showPersonBounds)
             .put("zoom", zoom).put("volume", volume)
             .put("playlistLimit", settings.playlistLimit).put("skipStars", settings.skipStars)
             .put("showRatingOverlay", settings.showRatingOverlay)
@@ -842,6 +850,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
     fun stop() {
         cancelFade()
+        personPreview.stop()
         frameReady = false
         frameGeneration++
         cancelErrorAction()
@@ -903,9 +912,13 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             picture.removeView(previous)
         }
         updateTransform(videoSurface)
+        personPreview.overlay.invalidate()
         incoming?.let { updateTransform(it.view) }
         picture.setShape(settings.softnessEdges.effective, settings.cornerRadius, settings.falloffEdges.effective)
-        if (picture.rotation != (settings.rotation % 360).toFloat()) updateWindow()
+        if (picture.rotation != (settings.rotation % 360).toFloat()) {
+            updateWindow()
+            personPreview.update()
+        }
         setGlobalHidden(globallyHidden)
     }
 
@@ -929,8 +942,13 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         cropTop: Int? = null, cropRight: Int? = null, cropBottom: Int? = null, cropLeft: Int? = null,
         flipHorizontal: Boolean? = null, flipVertical: Boolean? = null, rotation: Int? = null,
         opacity: Int? = null, edgeSoftness: Int? = null, cornerRadius: Int? = null, fadeFalloff: Int? = null,
+        showPersonBounds: Boolean? = null,
         edgeFields: Map<String, String> = emptyMap(),
     ) {
+        if (showPersonBounds != null) {
+            settings.showPersonBounds = showPersonBounds
+            personPreview.update()
+        }
         if (opacity != null) settings.opacity = opacity
         if (edgeSoftness != null) settings.edgeSoftness = edgeSoftness
         if (cornerRadius != null) settings.cornerRadius = cornerRadius
@@ -962,6 +980,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     fun loadQueue() {
         faceSpeed.reset()
         cancelFade()
+        personPreview.stop()
         frameReady = false
         frameGeneration++
         cancelErrorAction()
@@ -1106,6 +1125,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             videoSurface.layoutParams = videoLayout
         }
         updateTransform(videoSurface)
+        personPreview.overlay.invalidate()
         incoming?.let {
             it.view.layoutParams = FrameLayout.LayoutParams(videoLayout)
             updateTransform(it.view)
@@ -1169,6 +1189,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         "suppression=${player.playbackSuppressionReason}  rendered=${player.videoDecoderCounters?.renderedOutputBufferCount}"
 
     fun release() {
+        personPreview.stop()
         face.skip.stop()
         faceSpeed.stop()
         cancelFade()

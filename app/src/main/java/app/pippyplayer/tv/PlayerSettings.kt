@@ -51,6 +51,9 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     var opacity: Int
         get() = preferences.getInt("opacity", 100)
         set(value) { preferences.edit { putInt("opacity", value) } }
+    var showPersonBounds: Boolean
+        get() = preferences.getBoolean("showPersonBounds", false)
+        set(value) { preferences.edit { putBoolean("showPersonBounds", value) } }
     var flipHorizontal: Boolean
         get() = preferences.getBoolean("flipHorizontal", false)
         set(value) { preferences.edit { putBoolean("flipHorizontal", value) } }

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.63.0] - 2026-12-20
+
+### Added
+
+- Added **Show person bounds** under **Person Detection** for each player. It draws a single outline around detected people without changing the framing.
+- Bundled landscape and general person segmentation models for offline playback.
+
 ## [0.62.0] - 2026-12-20
 
 ### Added

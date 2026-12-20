@@ -312,6 +312,9 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <output data-face="error" role="alert" style="color:var(--error)"></output>
 <output data-face="status" aria-live="polite"></output>
 </details>
+<details name="controls" data-group="person" class="card control-group"><summary>Person Detection</summary>
+<label class="loop-playlist">Show person bounds<input type="checkbox" role="switch" id="showPersonBounds"></label>
+</details>
 <details name="controls" data-group="sizing" class="card control-group"><summary>Sizing</summary>
 <div class="range"><label for="size">Size <output id="sizeValue">30%</output></label><div class="slider"><input type="range" id="size" name="size" min="15" max="90" value="30"><span></span></div></div>
 <div class="range"><label for="zoom">Zoom <output id="zoomValue">1.0×</output></label><div class="slider"><input type="range" id="zoom" name="zoom" min="1" max="3" step="0.1" value="1"><span></span></div></div></details>
@@ -1586,6 +1589,8 @@ for(const grid of overlayGrids){
         grid.append(button);
     }
 }
+const personBounds=panel.querySelector('[data-control="showPersonBounds"]');
+personBounds.onchange=()=>apply('showPersonBounds',personBounds.checked);
 for(const id of linkedSwitches){
     const input=panel.querySelector('[data-control="'+id+'"]');
     if(!input)continue;
@@ -1708,6 +1713,7 @@ else sorting.onchange=async()=>{
 function start(){const s=initial;for(const id of ['url',...rangeFields])panel.querySelector('[data-control="'+id+'"]').value=s[id];selectPosition(s.position);labels();showStatus(s);}
 function showStatus(s){
 showFace(s);
+if(!pendingFields.has('showPersonBounds'))personBounds.checked=s.showPersonBounds;
 const links=new Set(s.linkedFields);
 for(const link of panel.querySelectorAll('[data-link]')){
     if(!panelWrites.has(link.dataset.link))showLink(link,links.has(link.dataset.link));

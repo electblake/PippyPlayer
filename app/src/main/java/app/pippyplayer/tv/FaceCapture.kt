@@ -15,19 +15,24 @@ import kotlin.math.roundToInt
 
 internal data class Sample(val bitmap: Bitmap, val timestamp: Long)
 
-internal suspend fun PlayerRuntime.frame(maxSide: Int = 960): Sample? {
+internal suspend fun PlayerRuntime.frame(maxSide: Int = 960, raw: Boolean = false): Sample? {
     val view = videoSurface
     if (!frameReady || sourceRequest.loading || view.width == 0 || view.height == 0 || queue.count == 0) return null
     val scale = minOf(1f, maxSide.toFloat() / maxOf(view.width, view.height))
     val width = (view.width * scale).roundToInt()
     val height = (view.height * scale).roundToInt()
     val time = SystemClock.elapsedRealtime()
-    if (view is TextureView) return view.getBitmap(width, height)?.let { Sample(it, time) }
-    val surface = (view as SurfaceView).holder.surface
-    if (!surface.isValid) return null
+    if (view is TextureView && !raw) return view.getBitmap(width, height)?.let { Sample(it, time) }
+    val surface = if (view is TextureView) android.view.Surface(view.surfaceTexture ?: return null)
+        else (view as SurfaceView).holder.surface
+    if (!surface.isValid) {
+        if (view is TextureView) surface.release()
+        return null
+    }
     val image = createBitmap(width, height)
     return suspendCancellableCoroutine { continuation ->
         PixelCopy.request(surface, image, { status ->
+            if (view is TextureView) surface.release()
             continuation.resume(if (status == PixelCopy.SUCCESS) Sample(image, time) else null)
         }, main)
     }
