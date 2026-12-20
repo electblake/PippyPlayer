@@ -51,15 +51,9 @@ class PlayerService : Service() {
     }
     private fun shareLayout(source: PlayerRuntime, fields: Set<String>) {
         if (fields.isEmpty()) return
-        val layout = source.settings
-        shared.linkLayout(layout, fields)
+        val values = shared.linkLayout(source.settings, fields)
         for (target in players.values) {
-            if (target === source) continue
-            target.configure(position = null, volume = null,
-                size = layout.size.takeIf { "size" in fields },
-                zoom = layout.zoom.takeIf { "zoom" in fields },
-                offsetX = layout.offsetX.takeIf { "offsetX" in fields },
-                offsetY = layout.offsetY.takeIf { "offsetY" in fields })
+            if (target !== source) target.applyLinks(values)
         }
     }
 
@@ -300,7 +294,11 @@ class PlayerService : Service() {
                     }
                     post("/rating-overlay") {
                         val enabled = call.receiveParameters().getAll("enabled")!!.single().toBooleanStrict()
-                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).setRatingOverlay(enabled) }
+                        withContext(Dispatchers.Main) {
+                            val source = players.getValue(call.parameters["playerId"]!!)
+                            source.setRatingOverlay(enabled)
+                            if ("showRatingOverlay" in shared.linkedFields) shareLayout(source, setOf("showRatingOverlay"))
+                        }
                         call.respondText("OK")
                     }
                     post("/playlist-tag") {

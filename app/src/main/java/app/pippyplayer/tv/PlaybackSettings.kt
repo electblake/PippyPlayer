@@ -102,18 +102,36 @@ class PlaybackSettings(private val context: Context) {
         }
     }
 
-    private val layoutFields = setOf("size", "zoom", "offsetX", "offsetY")
+    private val layoutFields = buildMap<String, (PlayerSettings) -> Any> {
+        put("size", PlayerSettings::size)
+        put("zoom", PlayerSettings::zoom)
+        put("offsetX", PlayerSettings::offsetX)
+        put("offsetY", PlayerSettings::offsetY)
+        put("cropTop", PlayerSettings::cropTop)
+        put("cropBottom", PlayerSettings::cropBottom)
+        put("cropLeft", PlayerSettings::cropLeft)
+        put("cropRight", PlayerSettings::cropRight)
+        put("flipHorizontal", PlayerSettings::flipHorizontal)
+        put("flipVertical", PlayerSettings::flipVertical)
+        put("rotation", PlayerSettings::rotation)
+        put("opacity", PlayerSettings::opacity)
+        put("cornerRadius", PlayerSettings::cornerRadius)
+        put("edgeSoftness", PlayerSettings::edgeSoftness)
+        put("fadeFalloff", PlayerSettings::fadeFalloff)
+        put("showRatingOverlay", PlayerSettings::showRatingOverlay)
+        for (side in EdgeSettings.sides) {
+            put("edgeSoftness$side") { it.softnessEdges.value("edgeSoftness$side") }
+            put("fadeFalloff$side") { it.falloffEdges.value("fadeFalloff$side") }
+        }
+    }
 
     val linkedFields: Set<String>
-        get() = layoutFields.filterTo(mutableSetOf()) { shared.contains("link.$it") }
+        get() = layoutFields.keys.filterTo(mutableSetOf()) { shared.contains("link.$it") }
 
-    fun linkLayout(source: PlayerSettings, fields: Set<String>) {
-        shared.edit {
-            if ("size" in fields) putInt("link.size", source.size)
-            if ("zoom" in fields) putFloat("link.zoom", source.zoom)
-            if ("offsetX" in fields) putInt("link.offsetX", source.offsetX)
-            if ("offsetY" in fields) putInt("link.offsetY", source.offsetY)
-        }
+    fun linkLayout(source: PlayerSettings, fields: Set<String>): Map<String, Any> {
+        val values = fields.associateWith { layoutFields.getValue(it)(source) }
+        shared.edit { values.forEach { (key, value) -> putVisual("link.$key", value) } }
+        return values
     }
 
     fun unlinkLayout(field: String) {
@@ -121,8 +139,9 @@ class PlaybackSettings(private val context: Context) {
     }
 
     private fun PlayerSettings.inheritLayout(position: Position) {
-        saveLayout(position, shared.getInt("link.size", size), shared.getFloat("link.zoom", zoom),
-            shared.getInt("link.offsetX", offsetX), shared.getInt("link.offsetY", offsetY))
+        saveLayout(position, size, zoom)
+        val saved = shared.all
+        applyLinks(linkedFields.associateWith { saved.getValue("link.$it")!! })
     }
 
     fun restorePlayer(id: String) {

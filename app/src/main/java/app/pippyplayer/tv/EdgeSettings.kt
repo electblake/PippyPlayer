@@ -11,8 +11,13 @@ internal data class Edges(val top: Int, val bottom: Int, val left: Int, val righ
 }
 
 internal class EdgeSettings(private val preferences: SharedPreferences, prefix: String, private val shared: () -> Int) {
+    companion object {
+        val sides = listOf("Top", "Bottom", "Left", "Right")
+        val edgeKeys = sides.flatMap { listOf("edgeSoftness$it", "fadeFalloff$it") }.toSet()
+    }
+
     private val mode = prefix + "Advanced"
-    private val keys = listOf("Top", "Bottom", "Left", "Right").map { prefix + it }
+    private val keys = sides.map { prefix + it }
     private val advanced get() = preferences.getBoolean(mode, false)
 
     val effective: Edges get() {
@@ -21,6 +26,8 @@ internal class EdgeSettings(private val preferences: SharedPreferences, prefix: 
         val (top, bottom, left, right) = keys.map { preferences.getInt(it, value) }
         return Edges(top, bottom, left, right)
     }
+
+    fun value(key: String): Int = preferences.getInt(key, shared())
 
     fun snapshot(state: JSONObject) {
         state.put(mode, advanced)

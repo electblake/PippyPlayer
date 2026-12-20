@@ -2102,3 +2102,81 @@ for(const width of [360,1100]){
         await expect.poll(()=>players.map(p=>p.zoom)).toEqual([1.2,1.2,1.2]);
     });
 }
+
+for(const width of [360,1100]){
+    test('visual links and signed rotation presets at '+width+'px',async({page})=>{
+        await page.setViewportSize({width,height:760});
+        const players=['STASH_API','STASH_DLNA','DEFAULT'].map((type,i)=>({
+            ...player(String(i+1)),type,rotation:30+i,flipVertical:i===1,
+            edgeSoftnessTop:20+i,fadeFalloffTop:60+i,edgeSoftnessAdvanced:i===1,
+            showRatingOverlay:i!==0,skipStars:i+1
+        }));
+        const histories=Object.fromEntries(players.map(({type})=>[type,{recentUrls:[],recentUrlNames:{}}]));
+        const links=new Set();
+        await page.route('http://pippy.test/**',route=>{
+            const req=route.request(),url=new URL(req.url());
+            if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+            if(url.pathname.endsWith('/state'))return route.fulfill({json:stateResponse({players,histories,linkedFields:[...links]})});
+            const [,id,action]=url.pathname.match(/players\/(\d+)\/(link|config|rating-overlay)$/);
+            const source=players.find(p=>p.id===id);
+            const fields=new URLSearchParams(req.postData());
+            const field=action==='link'?fields.get('field'):action==='rating-overlay'?'showRatingOverlay':[...fields.keys()][0];
+            if(action==='link'){
+                if(fields.get('enabled')==='true')links.add(field);
+                else links.delete(field);
+            }else if(action==='rating-overlay')source.showRatingOverlay=fields.get('enabled')==='true';
+            else source[field]=field.startsWith('flip')?fields.get(field)==='true':Number(fields.get(field));
+            if(links.has(field))for(const target of players){
+                if(field!=='showRatingOverlay'||target.type!=='DEFAULT')target[field]=source[field];
+            }
+            return route.fulfill({body:'OK'});
+        });
+        await page.goto('http://pippy.test/session');
+        const panel=page.getByRole('tabpanel'),link=k=>panel.locator('[data-link="'+k+'"]');
+        const tab=id=>page.getByRole('tab',{name:'Player '+id,exact:true}).click();
+        const row=k=>panel.locator('[data-control="'+k+'"]');
+        const values=k=>players.map(p=>p[k]);
+        const group=name=>panel.getByText(name,{exact:true}).click();
+        await group('Flip and Rotate');
+        expect((await link('flipHorizontal').boundingBox()).width).toBe(48);
+        const presets=panel.locator('.rotation-presets button');
+        await expect(presets).toHaveText(['−180°','−90°','+90°','+180°']);
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+        for(const [i,angle] of [-180,-90,90,180].entries()){
+            await presets.nth(i).click();
+            await presets.nth(i).click();
+            await expect.poll(()=>values('rotation')).toEqual([angle,31,32]);
+            await expect(row('rotationValue')).toHaveText(angle+'°');
+        }
+        await link('rotation').click();
+        await link('flipHorizontal').click();
+        await tab(2);
+        await row('flipHorizontal').click();
+        await presets.nth(1).click();
+        await expect.poll(()=>values('rotation')).toEqual([-90,-90,-90]);
+        await expect.poll(()=>values('flipHorizontal')).toEqual([true,true,true]);
+        expect(values('flipVertical')).toEqual([false,true,false]);
+        await panel.getByRole('button',{name:'Reset rotation'}).click();
+        await expect.poll(()=>values('rotation')).toEqual([0,0,0]);
+        await group('Display');
+        await panel.locator('[data-group=edgeSoftness]>summary').click();
+        await expect(link('edgeSoftnessTop')).toHaveAccessibleName('Link top edge softness across players');
+        await link('edgeSoftnessTop').click();
+        await expect.poll(()=>values('edgeSoftnessTop')).toEqual([21,21,21]);
+        expect(values('fadeFalloffTop')).toEqual([60,61,62]);
+        expect(values('edgeSoftnessAdvanced')).toEqual([false,true,false]);
+        expect((await link('showRatingOverlay').boundingBox()).width).toBe(48);
+        await link('showRatingOverlay').click();
+        await tab(1);
+        await expect(row('showRatingOverlay')).toBeChecked();
+        await row('showRatingOverlay').click();
+        await expect.poll(()=>values('showRatingOverlay')).toEqual([false,false,true]);
+        await link('showRatingOverlay').click();
+        await row('showRatingOverlay').click();
+        await expect.poll(()=>values('showRatingOverlay')).toEqual([true,false,true]);
+        expect(values('skipStars')).toEqual([1,2,3]);
+        await tab(3);
+        await expect(link('showRatingOverlay')).toHaveCount(0);
+        await expect(link('edgeSoftnessTop')).toHaveAttribute('aria-pressed','true');
+    });
+}

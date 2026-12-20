@@ -1,7 +1,16 @@
 package app.pippyplayer.tv
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
+
+internal fun SharedPreferences.Editor.putVisual(key: String, value: Any) {
+    when (value) {
+        is Boolean -> putBoolean(key, value)
+        is Float -> putFloat(key, value)
+        is Int -> putInt(key, value)
+    }
+}
 
 /** Persistent settings belonging to one registered player; shared settings live in PlaybackSettings. */
 class PlayerSettings internal constructor(context: Context, val id: String) {
@@ -71,6 +80,22 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     var repeatOne: Boolean
         get() = preferences.getBoolean("repeatOne", false)
         set(value) { preferences.edit { putBoolean("repeatOne", value) } }
+    internal fun applyLinks(values: Map<String, Any>) {
+        if (values.isEmpty()) return
+        preferences.edit {
+            for ((key, value) in values) {
+                if (key == "showRatingOverlay" && type == PlayerType.DEFAULT) continue
+                if (key !in EdgeSettings.edgeKeys) putVisual(key, value)
+            }
+        }
+        // Seed untouched sides from this player's shared slider on the first individual edit.
+        val edges = values.filterKeys { it in EdgeSettings.edgeKeys }.mapValues { it.value.toString() }
+        if (edges.isNotEmpty()) {
+            softnessEdges.update(edges)
+            falloffEdges.update(edges)
+        }
+    }
+
     fun saveLayout(
         position: Position, size: Int, zoom: Float, offsetX: Int? = null, offsetY: Int? = null,
         cropTop: Int? = null, cropRight: Int? = null, cropBottom: Int? = null, cropLeft: Int? = null,

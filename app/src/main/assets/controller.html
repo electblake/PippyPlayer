@@ -165,11 +165,16 @@ body.dark :is(.player-heading button:not([data-delete-player]),.reset-range){bac
 .link-range[aria-pressed=true]{background:var(--accent);color:white}
 .link-range svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .link-range[aria-pressed=true] .broken,.link-range[aria-pressed=false] .joined{display:none}
-.offset-steps{grid-column:1/-1;gap:6px;margin-top:6px}
-.offset-steps button{padding:0;touch-action:manipulation}
+.linked-switch{display:flex;align-items:center;gap:8px}
+.linked-switch label{flex:1}
+.linked-switch .link-range{flex:0 0 48px}
+.linked-switch+.linked-switch{margin-top:8px}
+:is(.offset-steps,.rotation-presets){grid-column:1/-1;gap:6px;margin-top:6px}
+.rotation-presets button{font-size:13px}
+:is(.offset-steps,.rotation-presets) button{padding:0;touch-action:manipulation}
 @media(min-width:540px){
-    .range:has(.offset-steps){grid-template-columns:minmax(0,1fr) 198px 48px 48px}
-    .offset-steps{grid-area:2/2;margin:0}
+    .range:has(:is(.offset-steps,.rotation-presets)){grid-template-columns:minmax(0,1fr) 198px 48px 48px}
+    :is(.offset-steps,.rotation-presets){grid-area:2/2;margin:0}
 }
 .playlist-actions{display:flex;gap:8px;margin-top:10px}
 .playlist-actions button{padding:0 12px}
@@ -329,7 +334,7 @@ const pencilIcon='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 const positions=['TOP','MIDDLE','BOTTOM'].flatMap(row=>
     ['LEFT','CENTER_LEFT','CENTER','CENTER_RIGHT','RIGHT'].map(column=>row+'_'+column));
 const controllers=new Map();
-const linkable=new Set(['offsetX','offsetY','size','zoom']);
+const linkedSwitches=['flipHorizontal','flipVertical','showRatingOverlay'];
 // Order edits and link toggles for the same property, even across tabs.
 const layoutWrites=new Map();
 function updatePositionAvailability(){
@@ -933,6 +938,8 @@ for(const toggle of template.querySelectorAll('[data-edges]')){
         edgeFields.push(field);
     }
 }
+const displayFields=['rotation','opacity','edgeSoftness','fadeFalloff','cornerRadius',...edgeFields];
+const linkable=new Set([...displayFields,'offsetX','offsetY','size','zoom','cropTop','cropRight','cropBottom','cropLeft',...linkedSwitches]);
 function mountPlayer(initial){
     const panel=document.querySelector('#playerTemplate').content.firstElementChild.cloneNode(true);
     panel.id='player-panel-'+initial.id;
@@ -1011,7 +1018,6 @@ panel.querySelector('[data-control="clearPlaylistCache"]').onclick=async()=>{
     await sharedRequest('/playlist-cache/clear',{method:'POST'});
     status.textContent='Playlist cache cleared.';
 };
-const displayFields=['rotation','opacity','edgeSoftness','fadeFalloff','cornerRadius',...edgeFields];
 const rangeFields = [...displayFields,'size','zoom','volume','offsetX','offsetY','cropTop','cropRight','cropBottom','cropLeft'];
 let position = 'BOTTOM_RIGHT';
 let confirmedPosition;
@@ -1316,44 +1322,46 @@ function labels(){
         panel.querySelector('[data-control="'+id+'Value"]').textContent=id==='zoom'?input.valueAsNumber.toFixed(1)+'×':input.value+(id==='rotation'?'°':'%');
     }
 }
-async function applyDisplay(input){
-    const field=input.dataset.control;
-    if(pendingFields.has(field))return;
-    pendingFields.add(field);
-    let sent;
-    try{
-        do{
-            sent=input.value;
-            await request('config',new URLSearchParams({[field]:sent}));
-        }while(input.value!==sent);
-    }finally{pendingFields.delete(field);}
-    refresh(await readState());
-}
 async function apply(field,value,action='config'){
-    const body=new URLSearchParams(action==='link'?{field,enabled:value}:{[field]:value});
     const layout=linkable.has(field);
     if(layout){
         const selector='[data-link="'+field+'"]';
         const linked=action==='link'?value:panel.querySelector(selector).getAttribute('aria-pressed')==='true';
         const control='[data-control="'+field+'"]';
-        const current=panel.querySelector(control).value;
+        const input=panel.querySelector(control);
         for(const other of controllers.values()){
-            if(action==='link')other.panel.querySelector(selector).setAttribute('aria-pressed',String(linked));
+            const link=other.panel.querySelector(selector);
+            if(!link)continue;
+            if(action==='link')link.setAttribute('aria-pressed',String(linked));
             if(linked&&other.panel!==panel){
-                other.panel.querySelector(control).value=current;
-                other.labels();
+                const target=other.panel.querySelector(control);
+                if(input.type==='checkbox')target.checked=input.checked;
+                else{
+                    target.value=input.value;
+                    other.labels();
+                }
             }
         }
     }
     const previous=layoutWrites.get(field);
-    const send=()=>request(action,body);
-    const write=previous?previous.then(send):send();
-    if(layout)layoutWrites.set(field,write);
+    // Coalesce unsent drag values without crossing a link change or another player's edit.
+    if(previous?.queued&&previous.panel===panel&&previous.action===action&&displayFields.includes(field)&&action==='config'){
+        previous.body.set(field,value);
+        return;
+    }
+    const body=new URLSearchParams(action==='link'?{field,enabled:value}:action==='rating-overlay'?{enabled:value}:{[field]:value});
+    const edit={panel,action,body,queued:true};
+    const send=()=>{
+        edit.queued=false;
+        return request(action,body);
+    };
+    edit.done=previous?previous.done.then(send):send();
+    if(layout)layoutWrites.set(field,edit);
     pendingFields.add(field);
-    try {await write;}
+    try {await edit.done;}
     finally {
         pendingFields.delete(field);
-        if(layoutWrites.get(field)===write)layoutWrites.delete(field);
+        if(layoutWrites.get(field)===edit)layoutWrites.delete(field);
     }
     if(!layoutWrites.has(field))refresh(await readState());
 }
@@ -1386,10 +1394,24 @@ form.onsubmit=async event=>{
     }
     refresh(await readState());
 };
+function appendLink(row,id,name){
+    const link=document.createElement('button');
+    link.type='button';
+    link.className='link-range';
+    link.dataset.link=id;
+    link.title='Link '+name.toLowerCase()+' across players';
+    link.setAttribute('aria-label',link.title);
+    link.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7H7a5 5 0 0 0 0 10h2m6 0h2a5 5 0 0 0 0-10h-2"/><path class="joined" d="M8 12h8"/><path class="broken" d="M4 3l16 18"/></svg>';
+    link.onclick=()=>{
+        const enabled=link.getAttribute('aria-pressed')!=='true';
+        return apply(id,enabled,'link');
+    };
+    row.append(link);
+}
 for(const id of rangeFields){
     const input=panel.querySelector('[data-control="'+id+'"]');
     const live=displayFields.includes(id);
-    if(live)input.oninput=()=>{labels();return applyDisplay(input);};
+    if(live)input.oninput=()=>{labels();return apply(id,input.value);};
     else{
         input.oninput=()=>{pendingFields.add(id);labels();};
         input.onchange=()=>apply(id,input.value);
@@ -1403,35 +1425,25 @@ for(const id of rangeFields){
     reset.onclick=()=>{
         input.value=input.defaultValue;
         labels();
-        return live?applyDisplay(input):apply(id,input.value);
+        return apply(id,input.value);
     };
     const row=input.closest('.range');
     row.append(reset);
     if(!linkable.has(id))continue;
-    const name=input.labels[0].firstChild.textContent.trim();
-    const link=document.createElement('button');
-    link.type='button';
-    link.className='link-range';
-    link.dataset.link=id;
-    link.title='Link '+name.toLowerCase()+' across players';
-    link.setAttribute('aria-label',link.title);
-    link.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7H7a5 5 0 0 0 0 10h2m6 0h2a5 5 0 0 0 0-10h-2"/><path class="joined" d="M8 12h8"/><path class="broken" d="M4 3l16 18"/></svg>';
-    link.onclick=()=>{
-        const enabled=link.getAttribute('aria-pressed')!=='true';
-        return apply(id,enabled,'link');
-    };
-    row.append(link);
-    if(id!=='offsetX'&&id!=='offsetY')continue;
+    const name=input.ariaLabel||input.labels[0].firstChild.textContent.trim();
+    appendLink(row,id,name);
+    const rotation=id==='rotation';
+    if(!rotation&&id!=='offsetX'&&id!=='offsetY')continue;
     const steps=document.createElement('div');
-    steps.className='row offset-steps';
+    steps.className=rotation?'row rotation-presets':'row offset-steps';
     steps.dataset.row=id+'Steps';
-    for(const delta of [-5,-1,1,5]){
+    for(const delta of rotation?[-180,-90,90,180]:[-5,-1,1,5]){
         const step=document.createElement('button');
         step.type='button';
-        step.textContent=(delta<0?'−':'+')+Math.abs(delta)+'%';
+        step.textContent=(delta<0?'−':'+')+Math.abs(delta)+(rotation?'°':'%');
         step.setAttribute('aria-label',name+' '+step.textContent);
         step.onclick=()=>{
-            input.valueAsNumber+=delta;
+            input.valueAsNumber=rotation?delta:input.valueAsNumber+delta;
             labels();
             return apply(id,input.value);
         };
@@ -1486,12 +1498,17 @@ const copyMessage=panel.querySelector('.copy-message');
 copyMessage.onclick=()=>copyText(frameDrops.textContent,copyMessage);
 const ratingOverlay=panel.querySelector('[data-control="showRatingOverlay"]');
 if(!stash)ratingOverlay.parentElement.remove();
-else ratingOverlay.onchange=async()=>{
-    ratingOverlay.disabled=true;
-    try{await request('rating-overlay',new URLSearchParams({enabled:ratingOverlay.checked}));}
-    finally{ratingOverlay.disabled=false;}
-    refresh(await readState());
-};
+for(const id of linkedSwitches){
+    const input=panel.querySelector('[data-control="'+id+'"]');
+    if(!input)continue;
+    const label=input.parentElement;
+    const row=document.createElement('div');
+    row.className='linked-switch';
+    label.replaceWith(row);
+    row.append(label);
+    appendLink(row,id,label.textContent.trim());
+    input.onchange=()=>apply(id,input.checked,id==='showRatingOverlay'?'rating-overlay':'config');
+}
 const tagFilter=panel.querySelector('[data-control="tagFilter"]');
 const playlistTag=panel.querySelector('[data-control="playlistTag"]');
 const tagMode=panel.querySelector('[data-control="tagMode"]');
@@ -1504,8 +1521,8 @@ else playlistTag.onchange=tagMode.onchange=async()=>{
     finally{pendingFields.delete('playlistTag');}
     refresh(await readState());
 };
-const displaySwitches=panel.querySelectorAll('[data-control="flipHorizontal"],[data-control="flipVertical"],[data-edges]');
-for(const input of displaySwitches)input.onchange=()=>apply(input.dataset.control,input.checked);
+const displaySwitches=panel.querySelectorAll('.linked-switch input,[data-edges]');
+for(const input of panel.querySelectorAll('[data-edges]'))input.onchange=()=>apply(input.dataset.control,input.checked);
 const face=Object.fromEntries([...panel.querySelectorAll('[data-face]')].map(el=>[el.dataset.face,el]));
 let faceState,faceErrorField;
 function faceSetupError(field,s){
@@ -1621,10 +1638,10 @@ favouriteButton.setAttribute('aria-label',favouriteButton.title);
 if(sorting.isConnected&&!pendingFields.has('sorting'))sorting.value=s.sorting;
 if(frameDrops.textContent!==s.frameDrops)frameDrops.textContent=s.frameDrops;
 for(const input of displaySwitches){
-    if(!pendingFields.has(input.dataset.control))input.checked=s[input.dataset.control];
+    if(!pendingFields.has(input.dataset.control)&&!layoutWrites.has(input.dataset.control))input.checked=s[input.dataset.control];
 }
 if(!loopPlaylist.disabled)loopPlaylist.checked=s.loopPlaylist;
-if(stash&&!ratingOverlay.disabled)ratingOverlay.checked=s.showRatingOverlay;
+
 if((replaySelection||urlOrder)&&!pendingFields.has('playlistTag')){
     tagFilter.hidden=!s.playlistTags.length;
     playlistTag.disabled=tagMode.disabled=sourceBusy;

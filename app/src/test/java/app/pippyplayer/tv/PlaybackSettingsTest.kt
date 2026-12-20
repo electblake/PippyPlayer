@@ -49,6 +49,48 @@ class PlaybackSettingsTest {
         assertEquals(2f, second.zoom)
     }
 
+    @Test fun linkedVisualsKeepEdgesModesAndRatingsIndependent() {
+        val source = shared.player(shared.addPlayer(PlayerType.STASH_TAG))
+        source.showRatingOverlay = false
+        source.flipHorizontal = true
+        source.rotation = -180
+        source.opacity = 73
+        source.edgeSoftness = 14
+        source.softnessEdges.update(mapOf("edgeSoftnessTop" to "32"))
+        source.saveLayout(source.position, 42, 1.5f, cropLeft = -12, cropRight = -6)
+        val fields = setOf("showRatingOverlay", "flipHorizontal", "rotation", "opacity", "edgeSoftnessTop", "cropLeft")
+        val values = shared.linkLayout(source, fields)
+        val target = shared.player("1")
+        target.edgeSoftness = 28
+        target.flipVertical = true
+        target.applyLinks(values)
+        assertTrue(target.showRatingOverlay)
+        assertEquals(Edges(28), target.softnessEdges.effective)
+        target.softnessEdges.update(mapOf("edgeSoftnessAdvanced" to "true"))
+        assertEquals(Edges(32, 28, 28, 28), target.softnessEdges.effective)
+        assertEquals(Edges(50), target.falloffEdges.effective)
+        assertTrue(target.flipVertical)
+        assertEquals(-12, target.cropLeft)
+        assertEquals(0, target.cropRight)
+        assertEquals(30, target.size)
+        assertEquals(1f, target.zoom)
+        val added = shared.player(shared.addPlayer(PlayerType.STASH_DLNA))
+        assertFalse(added.showRatingOverlay)
+        assertTrue(added.flipHorizontal)
+        assertFalse(added.flipVertical)
+        assertEquals(-180, added.rotation)
+        assertEquals(73, added.opacity)
+        assertEquals(32, added.softnessEdges.value("edgeSoftnessTop"))
+        assertEquals(Edges(0), added.softnessEdges.effective)
+        shared.unlinkLayout("rotation")
+        source.fadeFalloff = 65
+        target.applyLinks(shared.linkLayout(source, setOf("fadeFalloffTop")))
+        assertEquals(65, target.falloffEdges.value("fadeFalloffTop"))
+        assertEquals(50, target.falloffEdges.value("fadeFalloffRight"))
+        assertEquals(32, target.softnessEdges.effective.top)
+        assertFalse("rotation" in shared.linkedFields)
+    }
+
     @Test fun originalStashTabAndHistoryBecomeDlnaOnly() {
         context.getSharedPreferences("player_1", Context.MODE_PRIVATE).edit()
             .putString("type", "STASH").putString("name", "Living room").commit()

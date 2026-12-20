@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-20
+
+### Added
+
+- Added independent links for crop edges, flips, rotation, opacity, corner radius, edge softness and fade falloff. Each advanced edge can be linked separately.
+- Added a link for rating overlay visibility. Each player keeps its own video’s rating.
+- Added −180°, −90°, +90° and +180° presets beside the rotation slider.
+
 ## [0.53.0] - 2026-12-20
 
 ### Added

@@ -551,6 +551,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     // A translucent SurfaceView also blends its black backing layer over the video below.
+    private val displayKeys = setOf("flipHorizontal", "flipVertical", "rotation", "opacity",
+        "edgeSoftness", "cornerRadius", "fadeFalloff")
+    private val geometryKeys = setOf("size", "zoom", "offsetX", "offsetY", "cropTop", "cropBottom", "cropLeft", "cropRight")
+
     private val needsTexture get() = settings.flipHorizontal || settings.flipVertical || settings.rotation % 360 != 0 ||
         settings.opacity < 100 || settings.softnessEdges.effective.active || settings.cornerRadius > 0
 
@@ -590,6 +594,17 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         updateTransform(videoSurface)
         window.setShape(settings.softnessEdges.effective, settings.cornerRadius, settings.falloffEdges.effective)
         setGlobalHidden(globallyHidden)
+    }
+
+    fun applyLinks(values: Map<String, Any>) {
+        settings.applyLinks(values)
+        if ("showRatingOverlay" in values) updateRatingVisibility()
+        if (values.keys.any { it in EdgeSettings.edgeKeys || it in displayKeys }) updateDisplay()
+        if (values.keys.any { it in geometryKeys }) {
+            size = settings.size
+            zoom = settings.zoom
+            updateWindow()
+        }
     }
 
     fun configure(
