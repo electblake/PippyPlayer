@@ -72,7 +72,8 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         visibility = View.GONE
     }
     lateinit var videoSurface: View
-    lateinit var window: PlayerWindow
+    lateinit var window: FrameLayout
+    lateinit var picture: PlayerWindow
     private var globallyHidden = false
     val face = PlayerFace(this)
     var frameGeneration = 0L
@@ -108,7 +109,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         val uri = queue.current.transcodeUri ?: return@Runnable
         val current = player.currentMediaItem!!
         if (current.localConfiguration!!.uri.toString() == uri) return@Runnable
-        val items = queue.windowItems().toMutableList()
+        val items = queue.windowItems(includeNext = !settings.crossfade).toMutableList()
         val index = queue.index - queue.windowStart
         items[index] = current.buildUpon().setUri(uri).setMimeType("application/x-mpegURL").build()
         DiagnosticLog.write(this, "player=$id TRANSCODE mediaId=${current.mediaId}")
@@ -122,6 +123,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     internal fun scheduleErrorAction() {
+        cancelFade()
         cancelErrorAction()
         if (sourceRequest.loading || queue.count == 0 || !playWhenLoaded || globallyPaused) return
         val action = shared.playbackErrors
@@ -146,10 +148,158 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             main.postDelayed(this, 1000)
         }
     }
-    init {
-        DiagnosticLog.write(this, "player=$id CREATE position=$position")
-        if (type.supportsLocalSorting) queue.sort(settings.sorting)
-        rebufferMs = settings.networkCacheMs
+    private class Incoming(val index: Int, val player: ExoPlayer, val view: TextureView) : Player.Listener, AnalyticsListener {
+        var decoder: String? = null
+        var rendered = false
+
+        override fun onRenderedFirstFrame() { rendered = true }
+        override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, name: String,
+            initializedTimestampMs: Long, initializationDurationMs: Long) {
+            decoder = name
+        }
+        override fun onVideoDecoderReleased(eventTime: AnalyticsListener.EventTime, name: String) {
+            decoder = null
+        }
+
+
+        var started = false
+        var weight = 0f
+    }
+
+    private var incoming: Incoming? = null
+    // Alternate names keep both decoders distinct in the shared load control.
+    private var alternate = false
+    private val fadeTick = Runnable { advanceFade() }
+
+    fun setCrossfade(enabled: Boolean) {
+        if (settings.crossfade == enabled) return
+        cancelFade()
+        settings.crossfade = enabled
+        syncQueueWindow()
+        updateDisplay()
+        updateCrossfadeClock()
+    }
+
+    fun setLoopPlaylist(enabled: Boolean) {
+        settings.loopPlaylist = enabled
+        if (!queue.hasNext) {
+            cancelFade()
+            updateCrossfadeClock()
+        }
+    }
+
+    private fun cancelFade() {
+        main.removeCallbacks(fadeTick)
+        val next = incoming ?: return
+        incoming = null
+        next.player.removeListener(next)
+        next.player.removeAnalyticsListener(next)
+        next.player.release()
+        picture.removeView(next.view)
+        player.volume = volume / 100f
+    }
+
+    private fun updateCrossfadeClock() {
+        main.removeCallbacks(fadeTick)
+        if (!settings.crossfade || settings.repeatOne || queue.count < 2 ||
+            (!queue.hasNext && !settings.loopPlaylist)) return
+        if (player.playbackState == Player.STATE_ENDED) return
+        incoming?.let { if (it.started) it.player.playWhenReady = player.isPlaying }
+        if (player.isPlaying) main.post(fadeTick)
+    }
+
+    private fun prepareIncoming(): Incoming {
+        val index = if (queue.hasNext) queue.index + 1 else 0
+        val next = buildPlayer(if (alternate) id else "$id-incoming")
+        next.volume = 0f
+        next.playbackParameters = player.playbackParameters
+        val view = textureView(next)
+        view.alpha = 0f
+        picture.addView(view, 1, FrameLayout.LayoutParams(videoSurface.layoutParams as FrameLayout.LayoutParams))
+        val prepared = Incoming(index, next, view)
+        next.addListener(prepared)
+        next.addAnalyticsListener(prepared)
+        next.setMediaItem(queue.mediaItemAt(index))
+        next.prepare()
+        return prepared
+    }
+
+    private fun advanceFade() {
+        if (!player.isPlaying || player.duration <= 0) return
+        val speed = player.playbackParameters.speed
+        val remaining = (player.duration - player.currentPosition) / speed
+        if (remaining > 4000) {
+            main.postDelayed(fadeTick, (remaining - 4000).toLong())
+            return
+        }
+        val next = incoming ?: prepareIncoming().also { incoming = it }
+        // Reserve half of short clips for their other transition.
+        val incomingMs = next.player.duration
+        val shortest = if (incomingMs > 0) minOf(player.duration, incomingMs) else player.duration
+        val duration = minOf(1000f, shortest / (2 * speed))
+        if (remaining > duration) {
+            main.postDelayed(fadeTick, (remaining - duration).toLong())
+            return
+        }
+        if (!next.started && next.player.playbackState == Player.STATE_READY) {
+            next.started = true
+            next.player.play()
+        }
+        if (next.started && next.rendered) {
+            // Source-over gives the outgoing image weight 1 - t. Window alpha applies once.
+            next.weight = (1f - remaining / duration).coerceIn(0f, 1f)
+            next.view.alpha = next.weight
+            applyVolume()
+        }
+        main.postDelayed(fadeTick, 16)
+    }
+
+    private fun applyVolume() {
+        val level = volume / 100f
+        val next = incoming
+        if (next == null) player.volume = level
+        else {
+            player.volume = level * (1f - next.weight)
+            next.player.volume = level * next.weight
+        }
+    }
+
+    private fun promote(next: Incoming) {
+        main.removeCallbacks(fadeTick)
+        incoming = null
+        val outgoing = player
+        val previous = videoSurface
+        player = next.player
+        alternate = !alternate
+        videoSurface = next.view
+        videoSurface.alpha = 1f
+        queue.select(next.index)
+        frameGeneration++
+        frameReady = next.rendered
+        player.removeListener(next)
+        player.removeAnalyticsListener(next)
+        outgoing.release()
+        decoderName = next.decoder
+        picture.removeView(previous)
+        attachPlayer()
+        applyVolume()
+        player.playWhenReady = playWhenLoaded && !globallyPaused
+        window.keepScreenOn = player.isPlaying
+        loadingListener.update()
+        val size = player.videoSize
+        if (size.width > 0 && size.height > 0) aspect = size.width * size.pixelWidthHeightRatio / size.height
+        updateWindow()
+        previousProgress = null
+        previousProgressPosition = null
+        resetDebugInfo()
+        readRating()
+        syncQueueWindow()
+        scheduleProgress()
+        updateCrossfadeClock()
+        DiagnosticLog.write(this, "player=$id CROSSFADE index=${queue.index} positionMs=${player.currentPosition}")
+    }
+
+    private fun buildPlayer(name: String): ExoPlayer {
         // Keep decoder prewarming disabled; only compressed samples are preloaded.
         val renderers = DefaultRenderersFactory(this@PlayerRuntime)
             .setMediaCodecSelector { mime, secure, tunneling ->
@@ -164,12 +314,12 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
                 if (isNetwork) networkBytes.addAndGet(bytesTransferred.toLong())
             }
         })
-        playbackResources.loadControl.register(id, rebufferMs)
-        player = ExoPlayer.Builder(this@PlayerRuntime, renderers)
+        playbackResources.loadControl.register(name, rebufferMs)
+        val player = ExoPlayer.Builder(this@PlayerRuntime, renderers)
             .setMediaSourceFactory(mediaSources)
             .setLoadControl(playbackResources.loadControl)
             .setPlaybackLooper(playbackResources.playbackLooper)
-            .setName(id)
+            .setName(name)
             .build()
         player.preloadConfiguration = ExoPlayer.PreloadConfiguration(3_000_000L)
         player.setAudioAttributes(AudioAttributes.DEFAULT, false)
@@ -179,6 +329,14 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .setMaxVideoFrameRate(30)
             .build()
         player.volume = volume / 100f
+        return player
+    }
+
+    init {
+        DiagnosticLog.write(this, "player=$id CREATE position=$position")
+        if (type.supportsLocalSorting) queue.sort(settings.sorting)
+        rebufferMs = settings.networkCacheMs
+        player = buildPlayer(id)
         videoSurface = createVideoView()
         debugView = TextView(this@PlayerRuntime).apply {
             setTextColor(android.graphics.Color.WHITE)
@@ -203,9 +361,22 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             addView(loadingLabel)
             visibility = View.GONE
         }
-        window = PlayerWindow(this@PlayerRuntime).apply {
+        picture = PlayerWindow(this@PlayerRuntime).apply {
             setShape(settings.softnessEdges.effective, settings.cornerRadius, settings.falloffEdges.effective)
             addView(videoSurface, FrameLayout.LayoutParams(-1, -1, Gravity.TOP or Gravity.LEFT))
+        }
+        window = object : FrameLayout(this@PlayerRuntime) {
+            override fun gatherTransparentRegion(region: android.graphics.Region?): Boolean {
+                // SurfaceView enables region tracking for the lifetime of the window.
+                // Its axis-aligned hole would clip a rotated TextureView after switching.
+                if (videoSurface is TextureView) {
+                    region?.setEmpty()
+                    return false
+                }
+                return super.gatherTransparentRegion(region)
+            }
+        }.apply {
+            addView(picture, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(stars, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END))
             addView(debugView, FrameLayout.LayoutParams(-1, -2))
             addView(loadingView, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
@@ -218,10 +389,21 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         layout.alpha = settings.opacity / 100f
         setLayout()
         manager.addView(window, layout)
+        attachPlayer()
+        setDebugEnabled(PlayerState.debugEnabled)
+    }
+
+    private fun attachPlayer() {
         loadingListener = PlayerLoadingListener(player, loadingView, loadingLabel)
         player.addListener(loadingListener)
         player.addListener(PlayerVisibilityListener(window))
         player.addListener(object : Player.Listener {
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                if (settings.crossfade && player.isPlaying) updateCrossfadeClock()
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                updateCrossfadeClock()
+            }
             override fun onRenderedFirstFrame() {
                 frameReady = true
             }
@@ -229,7 +411,9 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id STATE $playbackState playing=${player.isPlaying} item=${queue.index}")
                 scheduleProgress()
                 if (playbackState == Player.STATE_ENDED && queue.count > 0 && !sourceRequest.loading) {
-                    finishPlaylist()
+                    val next = incoming
+                    if (next == null) finishPlaylist()
+                    else main.post { if (incoming === next) promote(next) }
                 }
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -266,15 +450,18 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
                 }
             }
         })
+        val owner = player
         player.addAnalyticsListener(object : AnalyticsListener {
             override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, name: String,
                 initializedTimestampMs: Long, initializationDurationMs: Long) {
+                if (owner !== player) return
                 decoderName = name
                 previousProgress = null
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id DECODER $name initMs=$initializationDurationMs")
                 previousSample = null
             }
             override fun onVideoDecoderReleased(eventTime: AnalyticsListener.EventTime, name: String) {
+                if (owner !== player) return
                 decoderName = null
                 previousProgress = null
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id DECODER RELEASE $name")
@@ -282,7 +469,6 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             }
         })
         player.repeatMode = if (settings.repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-        setDebugEnabled(PlayerState.debugEnabled)
     }
     private data class RatingSource(val server: String, val key: String, val url: String, val playlistServer: String)
     private lateinit var ratingSource: RatingSource
@@ -389,7 +575,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("cropBottom", settings.cropBottom).put("cropLeft", settings.cropLeft)
             .put("visible", window.visibility == View.VISIBLE)
             .put("face", face.snapshot())
-            .put("loopPlaylist", settings.loopPlaylist)
+            .put("loopPlaylist", settings.loopPlaylist).put("crossfade", settings.crossfade)
             .put("repeatOne", player.repeatMode == Player.REPEAT_MODE_ONE)
             .put("playbackState", playbackState())
             .put("loading", loading.visible).put("loadingText", loading.label)
@@ -484,12 +670,27 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         DiagnosticLog.write(this, "player=$id PAUSE")
         playWhenLoaded = false
         player.pause()
-        player.stop() // Retains timeline and position while releasing codecs and sample buffers.
+        // Keep both playback positions while a blend is paused.
+        if (incoming == null) player.stop()
     }
 
-    fun next() { if (queue.hasNext) { player.seekToNextMediaItem(); resume() } }
-    fun previous() { if (queue.hasPrevious) { player.seekToPreviousMediaItem(); resume() } }
-    fun setSpeed(speed: Float) = player.setPlaybackSpeed(speed)
+    fun next() {
+        if (!queue.hasNext) return
+        if (settings.crossfade) jump(1)
+        else { player.seekToNextMediaItem(); resume() }
+    }
+    fun previous() {
+        if (queue.hasPrevious) {
+            cancelFade()
+            player.seekToPreviousMediaItem()
+            resume()
+        }
+    }
+    fun setSpeed(speed: Float) {
+        player.setPlaybackSpeed(speed)
+        incoming?.player?.setPlaybackSpeed(speed)
+        updateCrossfadeClock()
+    }
 
     fun jump(offset: Int) {
         val target = queue.index + offset
@@ -505,7 +706,9 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
     fun seek(positionMs: Long) {
         if (player.isCurrentMediaItemSeekable && player.duration != C.TIME_UNSET) {
+            cancelFade()
             player.seekTo(positionMs.coerceIn(0L, player.duration))
+            updateCrossfadeClock()
         }
     }
     fun toggleVisibility() {
@@ -518,7 +721,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     internal fun finishPlaylist() {
-        if (settings.loopPlaylist) {
+        if (settings.crossfade && queue.hasNext) {
+            queue.next()
+            loadQueue()
+        } else if (settings.loopPlaylist) {
             queue.select(0)
             loadQueue()
         } else {
@@ -527,10 +733,13 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     fun toggleRepeat() {
+        cancelFade()
         player.toggleRepeatOne()
         settings.repeatOne = player.repeatMode == Player.REPEAT_MODE_ONE
+        updateCrossfadeClock()
     }
     fun stop() {
+        cancelFade()
         frameReady = false
         frameGeneration++
         cancelErrorAction()
@@ -555,28 +764,28 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         "edgeSoftness", "cornerRadius", "fadeFalloff")
     private val geometryKeys = setOf("size", "zoom", "offsetX", "offsetY", "cropTop", "cropBottom", "cropLeft", "cropRight")
 
-    private val needsTexture get() = settings.flipHorizontal || settings.flipVertical || settings.rotation % 360 != 0 ||
+    private val needsTexture get() = settings.crossfade || settings.flipHorizontal || settings.flipVertical || settings.rotation % 360 != 0 ||
         settings.opacity < 100 || settings.softnessEdges.effective.active || settings.cornerRadius > 0
 
     private fun createVideoView(): View =
         if (!needsTexture) SurfaceView(this).also { player.setVideoSurfaceView(it) }
-        else TextureView(this).also { texture ->
+        else textureView(player)
+
+    private fun textureView(owner: ExoPlayer) =
+        TextureView(this).also { texture ->
             texture.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateTransform(texture) }
-            player.setVideoTextureView(texture)
+            owner.setVideoTextureView(texture)
         }
 
     private fun updateTransform(view: View) {
         if (view is TextureView) {
             // Zoom the source first, then transform around the visible window after asymmetric cropping.
             val params = view.layoutParams as FrameLayout.LayoutParams
-            val x = layout.width / 2f - params.leftMargin
-            val y = layout.height / 2f - params.topMargin
-            val angle = settings.rotation % 360
-            view.isOpaque = angle % 180 == 0
+            val x = picture.layoutParams.width / 2f - params.leftMargin
+            val y = picture.layoutParams.height / 2f - params.topMargin
             view.setTransform(Matrix().apply {
                 setScale(zoom, zoom, view.width / 2f, view.height / 2f)
                 postScale(if (settings.flipHorizontal) -1f else 1f, if (settings.flipVertical) -1f else 1f, x, y)
-                postRotate(angle.toFloat(), x, y)
             })
         } else {
             view.scaleX = zoom
@@ -588,11 +797,13 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         if ((videoSurface is TextureView) != needsTexture) {
             val previous = videoSurface
             videoSurface = createVideoView()
-            window.addView(videoSurface, 0, previous.layoutParams)
-            window.removeView(previous)
+            picture.addView(videoSurface, 0, previous.layoutParams)
+            picture.removeView(previous)
         }
         updateTransform(videoSurface)
-        window.setShape(settings.softnessEdges.effective, settings.cornerRadius, settings.falloffEdges.effective)
+        incoming?.let { updateTransform(it.view) }
+        picture.setShape(settings.softnessEdges.effective, settings.cornerRadius, settings.falloffEdges.effective)
+        if (picture.rotation != (settings.rotation % 360).toFloat()) updateWindow()
         setGlobalHidden(globallyHidden)
     }
 
@@ -628,7 +839,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         if (volume != null) {
             this.volume = volume
             settings.volume = volume
-            player.volume = volume / 100f
+            applyVolume()
         }
         if (position == null && size == null && zoom == null && offsetX == null && offsetY == null &&
             cropTop == null && cropRight == null && cropBottom == null && cropLeft == null) return
@@ -643,6 +854,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     fun loadQueue() {
+        cancelFade()
         frameReady = false
         frameGeneration++
         cancelErrorAction()
@@ -655,18 +867,20 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         }
         updatingQueueWindow = true
         readRating()
-        player.setMediaItems(queue.windowItems(), queue.index - queue.windowStart, 0L)
+        player.setMediaItems(queue.windowItems(includeNext = !settings.crossfade), queue.index - queue.windowStart, 0L)
         updatingQueueWindow = false
         if (playWhenLoaded) player.prepare()
         window.visibility = if (showWhenLoaded) View.VISIBLE else View.GONE
         player.playWhenReady = playWhenLoaded && !globallyPaused
+        updateCrossfadeClock()
     }
 
     private fun syncQueueWindow() {
         if (queue.count == 0 || updatingQueueWindow) return
+        cancelFade()
         DiagnosticLog.write(this, "player=$id QUEUE_WINDOW begin index=${queue.index} current=${player.currentMediaItem?.mediaId}")
         updatingQueueWindow = true
-        val items = queue.windowItems()
+        val items = queue.windowItems(includeNext = !settings.crossfade)
         // Retain matching MediaSources, including the next item's preloaded samples.
         val wanted = items.map { it.mediaId }.toSet()
         for (index in player.mediaItemCount - 1 downTo 0) {
@@ -680,6 +894,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             else if (existing != index) player.moveMediaItem(existing, index)
         }
         updatingQueueWindow = false
+        updateCrossfadeClock()
         DiagnosticLog.write(this, "player=$id QUEUE_WINDOW done ids=${items.map { it.mediaId }} current=${player.currentMediaItem?.mediaId}")
     }
 
@@ -728,21 +943,32 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         val metrics = resources.displayMetrics
         val (width, height) = WindowGeometry.dimensions(metrics.widthPixels, metrics.heightPixels, size, aspect)
         val crop = WindowGeometry.crop(width, height, settings.cropTop, settings.cropRight, settings.cropBottom, settings.cropLeft)
-        val windowWidth = crop.width()
-        val windowHeight = crop.height()
+        // Keep cropping and masking in video coordinates for both crossfade layers.
+        val bounds = WindowGeometry.rotated(width, height, crop, settings.rotation)
+        val windowWidth = bounds.crop.width()
+        val windowHeight = bounds.crop.height()
+        val pictureLayout = picture.layoutParams as FrameLayout.LayoutParams
+        if (pictureLayout.width != crop.width() || pictureLayout.height != crop.height()) {
+            pictureLayout.width = crop.width()
+            pictureLayout.height = crop.height()
+            picture.layoutParams = pictureLayout
+        }
+        picture.rotation = (settings.rotation % 360).toFloat()
+        picture.translationX = (windowWidth - crop.width()) % 2 * 0.5f
+        picture.translationY = (windowHeight - crop.height()) % 2 * 0.5f
         val gravity = position.gravity
         val x = WindowGeometry.percentPixels(settings.offsetX, metrics.widthPixels)
         val y = WindowGeometry.percentPixels(settings.offsetY, metrics.heightPixels)
         // Place the cropped window over the matching part of the original frame.
         val windowX = when (gravity and Gravity.HORIZONTAL_GRAVITY_MASK) {
-            Gravity.LEFT -> x + crop.left + (metrics.widthPixels - width) * position.column / 4
-            Gravity.RIGHT -> width - crop.right - x
-            else -> x + crop.left + (metrics.widthPixels - width) / 2 - (metrics.widthPixels - windowWidth) / 2
+            Gravity.LEFT -> x + bounds.crop.left + (metrics.widthPixels - bounds.width) * position.column / 4
+            Gravity.RIGHT -> bounds.width - bounds.crop.right - x
+            else -> x + bounds.crop.left + (metrics.widthPixels - bounds.width) / 2 - (metrics.widthPixels - windowWidth) / 2
         }
         val windowY = when (gravity and Gravity.VERTICAL_GRAVITY_MASK) {
-            Gravity.TOP -> y + crop.top
-            Gravity.BOTTOM -> height - crop.bottom - y
-            else -> y + crop.top + (metrics.heightPixels - height) / 2 - (metrics.heightPixels - windowHeight) / 2
+            Gravity.TOP -> y + bounds.crop.top
+            Gravity.BOTTOM -> bounds.height - bounds.crop.bottom - y
+            else -> y + bounds.crop.top + (metrics.heightPixels - bounds.height) / 2 - (metrics.heightPixels - windowHeight) / 2
         }
         // Preserve the flags WindowManager adds when it attaches the overlay.
         val noLimits = WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
@@ -760,7 +986,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
         // Match the overlay for normal playback. Crops use layout coordinates so the
         // SurfaceView and the transparent region that reveals its video stay aligned.
-        val cropped = crop.left != 0 || crop.top != 0 || windowWidth != width || windowHeight != height
+        val cropped = crop.left != 0 || crop.top != 0 || crop.width() != width || crop.height() != height
         val surfaceWidth = if (cropped) width else FrameLayout.LayoutParams.MATCH_PARENT
         val surfaceHeight = if (cropped) height else FrameLayout.LayoutParams.MATCH_PARENT
         val videoLayout = videoSurface.layoutParams as FrameLayout.LayoutParams
@@ -773,6 +999,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             videoSurface.layoutParams = videoLayout
         }
         updateTransform(videoSurface)
+        incoming?.let {
+            it.view.layoutParams = FrameLayout.LayoutParams(videoLayout)
+            updateTransform(it.view)
+        }
         return windowChanged
     }
     fun updateWindow() {
@@ -832,6 +1062,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         "suppression=${player.playbackSuppressionReason}  rendered=${player.videoDecoderCounters?.renderedOutputBufferCount}"
 
     fun release() {
+        cancelFade()
         DiagnosticLog.write(this, "player=$id RELEASE begin")
         sourceRequest.cancel()
         clearRating()
@@ -840,5 +1071,6 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         player.release()
         main.removeCallbacksAndMessages(null)
         playbackResources.loadControl.unregister(id)
+        playbackResources.loadControl.unregister("$id-incoming")
     }
 }

@@ -23,8 +23,10 @@ internal fun ExoPlayer.applyQueueOrder(ids: List<String>) {
 internal val PlaybackQueue.windowStart get() = maxOf(0, index - 1)
 
 /** At most the previous, current and next item enter ExoPlayer's timeline. */
-internal fun PlaybackQueue.windowItems(): List<MediaItem> =
-    (windowStart until minOf(count, index + 2)).map { position ->
-        val entry = entryAt(position)
-        MediaItem.Builder().setMediaId(idAt(position)).setUri(entry.uri).setMimeType(entry.mimeType).build()
-    }
+internal fun PlaybackQueue.windowItems(includeNext: Boolean = true): List<MediaItem> =
+    (windowStart until minOf(count, index + if (includeNext) 2 else 1)).map(::mediaItemAt)
+
+internal fun PlaybackQueue.mediaItemAt(position: Int): MediaItem {
+    val entry = entryAt(position)
+    return MediaItem.Builder().setMediaId(idAt(position)).setUri(entry.uri).setMimeType(entry.mimeType).build()
+}

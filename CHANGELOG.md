@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-20
+
+### Added
+
+- Added a Crossfade switch under Loop Playlist. Each player saves its own choice, with crossfading off by default.
+- Blended video and audio across automatic playlist transitions, including the loop back to the first video. The combined picture keeps the player's opacity.
+
+### Changed
+
+- Renamed the remote’s Facial recognition group to Face Detection.
+- Replaced the four rotation presets with −45° and +45° steps. Each tap adjusts the current angle.
+
+### Fixed
+
+- Rotated the crop and edge effects with the video and resized the player window to keep the corners visible.
+- Disabled accidental text selection on remote controls while keeping text fields editable.
+
 ## [0.54.0] - 2026-12-20
 
 ### Added

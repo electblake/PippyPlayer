@@ -312,7 +312,7 @@ test('saved scene filters scroll to the last selection without typing',async({pa
     await page.goto('http://pippy.test/session');
     const search=page.getByLabel('Saved scene filter'),buttons=page.locator('.suggestions button');
     const groups=page.getByRole('tabpanel').locator(':scope > details.card');
-    await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Facial recognition','Sizing','Display','Cropping','Flip and Rotate']);
+    await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Face Detection','Sizing','Display','Cropping','Flip and Rotate']);
     await expect(groups.nth(1).locator('label').first()).toHaveText('Saved scene filter');
     await expect(groups.nth(1).getByLabel('Orientation')).toBeVisible();
     await search.focus();
@@ -947,6 +947,14 @@ test.describe('mobile remote',()=>{
         const {x,y,width,height}=await input.boundingBox();
         const cdp=await page.context().newCDPSession(page);
         const touch=(type,dx,dy=0)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:x+dx,y:y+height/2+dy}]});
+        for(const selector of ['.range label','.range output','.slider','.slider span']){
+            await expect(page.locator(selector).first()).toHaveCSS('user-select','none');
+        }
+        await touch('touchStart',width/2);
+        await page.waitForTimeout(650);
+        await touch('touchEnd');
+        await expect(input).toHaveValue('50');
+        expect(await page.evaluate(()=>window.getSelection().toString())).toBe('');
         for(const [value,side,target] of [[50,-12,0],[0,12,100],[100,-12,0]]){
             const start=18+(width-36)*value/100+side;
             await touch('touchStart',start);
@@ -1035,7 +1043,12 @@ test.describe('mobile remote',()=>{
         await expect(other).toBeDisabled();
         release();
         await expect(other).toBeEnabled();
-        await expect(page.locator('[data-control="url"]')).not.toHaveCSS('-webkit-user-select','none');
+        const address=page.locator('[data-control="url"]');
+        await expect(address).toHaveCSS('user-select','text');
+        await page.getByText('Playlist',{exact:true}).click();
+        await address.fill('https://example.test/video');
+        await address.selectText();
+        expect(await address.evaluate(el=>el.selectionEnd-el.selectionStart)).toBe(26);
     });
 });
 
@@ -1353,7 +1366,7 @@ test('adding players selects their source, color and shared history by type',asy
     await expect(page.locator('#player-4-url')).toHaveAccessibleName('Stash URL');
     for(const id of [1,2,4]){
         const groups=page.locator('#player-panel-'+id+' > details.card');
-        await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent URLs/,'Position','Facial recognition','Sizing','Display','Cropping','Flip and Rotate']);
+        await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent URLs/,'Position','Face Detection','Sizing','Display','Cropping','Flip and Rotate']);
         await expect(groups.nth(1).locator('[data-control="url"]')).toHaveCount(1);
         if(id===4)await expect(groups.first().locator('[data-control="sorting"]')).toHaveCount(0);
         else await expect(groups.first().locator('[data-control="sorting"] option[value="RANDOM"]')).toHaveText('Random');
@@ -1589,7 +1602,7 @@ for(const kind of ['Tag','Performer']){
         const groups=panel.locator(':scope > details.card');
         const summary=groups.last().locator(':scope > summary');
         const headers=groups.locator(':scope > summary');
-        await expect(headers).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Facial recognition','Sizing','Display','Cropping','Flip and Rotate','Saved scene filter']);
+        await expect(headers).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Face Detection','Sizing','Display','Cropping','Flip and Rotate','Saved scene filter']);
         const source=groups.nth(1);
         await expect(source.locator('label').first()).toHaveText(kind+' name');
         await expect(source.locator('input:visible,select:visible').evaluateAll(controls=>
@@ -2104,7 +2117,7 @@ for(const width of [360,1100]){
 }
 
 for(const width of [360,1100]){
-    test('visual links and signed rotation presets at '+width+'px',async({page})=>{
+    test('visual links and 45-degree rotation steps at '+width+'px',async({page})=>{
         await page.setViewportSize({width,height:760});
         const players=['STASH_API','STASH_DLNA','DEFAULT'].map((type,i)=>({
             ...player(String(i+1)),type,rotation:30+i,flipVertical:i===1,
@@ -2139,20 +2152,27 @@ for(const width of [360,1100]){
         const group=name=>panel.getByText(name,{exact:true}).click();
         await group('Flip and Rotate');
         expect((await link('flipHorizontal').boundingBox()).width).toBe(48);
-        const presets=panel.locator('.rotation-presets button');
-        await expect(presets).toHaveText(['−180°','−90°','+90°','+180°']);
+        const steps=panel.locator('.rotation-steps button');
+        await expect(steps).toHaveText(['−45°','+45°']);
         expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
-        for(const [i,angle] of [-180,-90,90,180].entries()){
-            await presets.nth(i).click();
-            await presets.nth(i).click();
+        for(const [i,angle] of [[1,75],[1,120],[0,75],[0,30],[0,-15]]){
+            await steps.nth(i).click();
             await expect.poll(()=>values('rotation')).toEqual([angle,31,32]);
             await expect(row('rotationValue')).toHaveText(angle+'°');
         }
+        for(const [start,i,angle] of [[350,1,360],[-350,0,-360]]){
+            await row('rotation').fill(String(start));
+            await steps.nth(i).click();
+            await expect.poll(()=>values('rotation')).toEqual([angle,31,32]);
+        }
+        await panel.getByRole('button',{name:'Reset rotation'}).click();
+        await expect.poll(()=>values('rotation')).toEqual([0,31,32]);
         await link('rotation').click();
         await link('flipHorizontal').click();
         await tab(2);
         await row('flipHorizontal').click();
-        await presets.nth(1).click();
+        await steps.nth(0).click();
+        await steps.nth(0).click();
         await expect.poll(()=>values('rotation')).toEqual([-90,-90,-90]);
         await expect.poll(()=>values('flipHorizontal')).toEqual([true,true,true]);
         expect(values('flipVertical')).toEqual([false,true,false]);
@@ -2180,3 +2200,31 @@ for(const width of [360,1100]){
         await expect(link('edgeSoftnessTop')).toHaveAttribute('aria-pressed','true');
     });
 }
+
+test('Crossfade belongs to each Playlist and preserves loop and opacity across reloads',async({page})=>{
+    const players=[{...player('1'),crossfade:false,opacity:50,loopPlaylist:false},{...player('2'),crossfade:false}];
+    const writes=[];
+    await page.route('http://pippy.test/**',route=>{
+        const req=route.request(),url=new URL(req.url());
+        if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(url.pathname.endsWith('/state'))return route.fulfill({json:stateResponse({players,recentUrls:[],recentUrlNames:{}})});
+        writes.push(url.pathname);
+        players[0].crossfade=new URLSearchParams(req.postData()).get('enabled')==='true';
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    const panel=page.getByRole('tabpanel');
+    const toggle=panel.getByRole('switch',{name:'Crossfade'});
+    await expect(panel.locator('label:has([data-control=loopPlaylist])+label')).toHaveText('Crossfade');
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+    await expect.poll(()=>players[0].crossfade).toBe(true);
+    await page.getByRole('tab',{name:'Player 2'}).click();
+    await expect(toggle).not.toBeChecked();
+    await page.getByRole('tab',{name:'Player 1'}).click();
+    await page.reload();
+    await expect(toggle).toBeChecked();
+    await expect(panel.getByRole('switch',{name:'Loop Playlist'})).not.toBeChecked();
+    await expect(panel.locator('[data-control=opacity]')).toHaveValue('50');
+    expect(writes).toEqual(['/session/players/1/crossfade']);
+});

@@ -36,7 +36,10 @@ dialog{--_padding:1.5rem;--_top:calc(var(--_padding, 0) + var(--top, 0));--_bott
 </style>
 <style>
 html{overflow-anchor:none;touch-action:pan-x pan-y}
-button,summary,input[type=range]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body :is(input:not([type=range],[type=checkbox],[type=radio]),textarea,[contenteditable=true]){
+    -webkit-user-select:text;user-select:text;-webkit-touch-callout:default
+}
 [hidden]{display:none!important}
 :root{color-scheme:light dark}
 body{padding:12px;min-height:100vh;--accent:#5934bc;--focus:#0861c6;--brand-blue:#164fc2;--brand-purple:#682bc1}
@@ -169,12 +172,12 @@ body.dark :is(.player-heading button:not([data-delete-player]),.reset-range){bac
 .linked-switch label{flex:1}
 .linked-switch .link-range{flex:0 0 48px}
 .linked-switch+.linked-switch{margin-top:8px}
-:is(.offset-steps,.rotation-presets){grid-column:1/-1;gap:6px;margin-top:6px}
-.rotation-presets button{font-size:13px}
-:is(.offset-steps,.rotation-presets) button{padding:0;touch-action:manipulation}
+:is(.offset-steps,.rotation-steps){grid-column:1/-1;gap:6px;margin-top:6px}
+:is(.offset-steps,.rotation-steps) button{padding:0;touch-action:manipulation}
 @media(min-width:540px){
-    .range:has(:is(.offset-steps,.rotation-presets)){grid-template-columns:minmax(0,1fr) 198px 48px 48px}
-    :is(.offset-steps,.rotation-presets){grid-area:2/2;margin:0}
+    .range:has(.offset-steps){grid-template-columns:minmax(0,1fr) 198px 48px 48px}
+    .range:has(.rotation-steps){grid-template-columns:minmax(0,1fr) 112px 48px 48px}
+    :is(.offset-steps,.rotation-steps){grid-area:2/2;margin:0}
 }
 .playlist-actions{display:flex;gap:8px;margin-top:10px}
 .playlist-actions button{padding:0 12px}
@@ -268,6 +271,7 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 </div>
 <label for="playlistLimit">Limit</label><input type="number" id="playlistLimit" min="1" step="1" required inputmode="numeric">
 <label class="loop-playlist">Loop Playlist<input type="checkbox" role="switch" id="loopPlaylist"></label>
+<label class="loop-playlist">Crossfade<input type="checkbox" role="switch" id="crossfade"></label>
 <details data-group="favourites" id="favouriteSources"><summary>Favourites <span id="favouriteCount">(0)</span></summary><button id="playFavourites" type="button" disabled>Play favourites</button><label for="favouriteSearch">Search favourites</label><input id="favouriteSearch" type="search" placeholder="Name or URL" autocomplete="off"><ul id="favouriteUrls" aria-label="Favourites"></ul><p id="favouriteEmpty" role="status"></p></details><button class="primary" type="submit">Play</button><p id="status" role="status"></p><pre id="requestError" role="alert" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;font:13px system-ui;color:CanvasText;user-select:text"></pre>
 <section><div class="playlist-actions"><button id="clearPlaylistCache" type="button">Clear playlist cache</button><button id="cancelSource" type="button" hidden>Cancel</button></div><p id="playlistCacheStatus" role="status" style="font-size:13px"></p></section></details>
 <details name="controls" data-group="recent" class="card control-group" id="recentSources"><summary>Recent URLs <span id="recentCount">(0)</span></summary><label for="historySearch">Search recent URLs</label><input id="historySearch" type="search" placeholder="Name or URL" autocomplete="off"><ul id="recentUrls" aria-label="Recent URLs"></ul><p id="historyEmpty" role="status"></p></details>
@@ -275,7 +279,7 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <fieldset aria-label="Position presets"><div class="grid" id="positions"></div></fieldset>
 <div class="range"><label for="offsetX">Horizontal screen offset <output id="offsetXValue">0%</output></label><div class="slider"><input type="range" id="offsetX" name="offsetX" min="-100" max="100" value="0"><span></span></div></div>
 <div class="range"><label for="offsetY">Vertical screen offset <output id="offsetYValue">0%</output></label><div class="slider"><input type="range" id="offsetY" name="offsetY" min="-100" max="100" value="0"><span></span></div></div></details>
-<details name="controls" data-group="face" class="card control-group face-controls"><summary>Facial recognition</summary>
+<details name="controls" data-group="face" class="card control-group face-controls"><summary>Face Detection</summary>
 <img data-face="preview" alt="Saved face" width="112" height="112" hidden>
 <div class="row"><button type="button" data-face="capture">Capture face</button><button type="button" data-face="clear">Clear face</button></div>
 <output data-face="error" role="alert" style="color:var(--error)"></output>
@@ -1435,15 +1439,15 @@ for(const id of rangeFields){
     const rotation=id==='rotation';
     if(!rotation&&id!=='offsetX'&&id!=='offsetY')continue;
     const steps=document.createElement('div');
-    steps.className=rotation?'row rotation-presets':'row offset-steps';
+    steps.className=rotation?'row rotation-steps':'row offset-steps';
     steps.dataset.row=id+'Steps';
-    for(const delta of rotation?[-180,-90,90,180]:[-5,-1,1,5]){
+    for(const delta of rotation?[-45,45]:[-5,-1,1,5]){
         const step=document.createElement('button');
         step.type='button';
         step.textContent=(delta<0?'−':'+')+Math.abs(delta)+(rotation?'°':'%');
         step.setAttribute('aria-label',name+' '+step.textContent);
         step.onclick=()=>{
-            input.valueAsNumber=rotation?delta:input.valueAsNumber+delta;
+            input.valueAsNumber+=delta;
             labels();
             return apply(id,input.value);
         };
@@ -1560,6 +1564,13 @@ function showFace(s){
     face.preview.hidden=!f.preview;
     face.status.textContent=f.message||(f.saved&&!f.preview?'Face saved':'');
 }
+const crossfade=panel.querySelector('[data-control="crossfade"]');
+crossfade.onchange=async()=>{
+    pendingFields.add('crossfade');
+    await request('crossfade',new URLSearchParams({enabled:crossfade.checked}));
+    pendingFields.delete('crossfade');
+    refresh(await readState());
+};
 const loopPlaylist=panel.querySelector('[data-control="loopPlaylist"]');
 loopPlaylist.onchange=async()=>{
     loopPlaylist.disabled=true;
@@ -1641,6 +1652,7 @@ for(const input of displaySwitches){
     if(!pendingFields.has(input.dataset.control)&&!layoutWrites.has(input.dataset.control))input.checked=s[input.dataset.control];
 }
 if(!loopPlaylist.disabled)loopPlaylist.checked=s.loopPlaylist;
+if(!pendingFields.has('crossfade'))crossfade.checked=s.crossfade;
 
 if((replaySelection||urlOrder)&&!pendingFields.has('playlistTag')){
     tagFilter.hidden=!s.playlistTags.length;

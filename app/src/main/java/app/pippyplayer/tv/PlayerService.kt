@@ -225,10 +225,17 @@ class PlayerService : Service() {
                         }
                         call.respondText("OK")
                     }
+                    post("/crossfade") {
+                        val enabled = call.receiveParameters().getAll("enabled")!!.single().toBooleanStrict()
+                        withContext(Dispatchers.Main) {
+                            players.getValue(call.parameters["playerId"]!!).setCrossfade(enabled)
+                        }
+                        call.respondText("OK")
+                    }
                     post("/loop-playlist") {
                         val enabled = call.receiveParameters().getAll("enabled")!!.single().toBooleanStrict()
                         withContext(Dispatchers.Main) {
-                            players.getValue(call.parameters["playerId"]!!).settings.loopPlaylist = enabled
+                            players.getValue(call.parameters["playerId"]!!).setLoopPlaylist(enabled)
                         }
                         call.respondText("OK")
                     }

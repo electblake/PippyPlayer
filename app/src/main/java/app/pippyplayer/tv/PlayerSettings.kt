@@ -74,6 +74,9 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     var skipStars: Int
         get() = preferences.getInt("skipStars", 1)
         set(value) { preferences.edit { putInt("skipStars", value) } }
+    var crossfade: Boolean
+        get() = preferences.getBoolean("crossfade", false)
+        set(value) { preferences.edit { putBoolean("crossfade", value) } }
     var loopPlaylist: Boolean
         get() = preferences.getBoolean("loopPlaylist", true)
         set(value) { preferences.edit { putBoolean("loopPlaylist", value) } }

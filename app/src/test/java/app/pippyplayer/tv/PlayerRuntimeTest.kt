@@ -26,6 +26,38 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerRuntimeTest {
+    @Test fun crossfadeOwnsOnlyTheEligibleSuccessorAndRespectsManualNavigation() {
+        val shared = PlaybackSettings(context)
+        val runtime = PlayerRuntime(context, "1", shared, resources)
+        val other = shared.player(shared.addPlayer())
+        runtime.configure(null, null, null, null, opacity = 50)
+        runtime.setLoopPlaylist(false)
+        runtime.queue.load(List(4) { PlaylistEntry("http://127.0.0.1:1/$it.mp4", "$it",
+            rating100 = if (it == 1) 20 else 100) }, 1)
+        runtime.loadQueue()
+        assertFalse(runtime.snapshot().getBoolean("crossfade"))
+        assertEquals(2, runtime.player.mediaItemCount)
+        runtime.setCrossfade(true)
+        assertEquals(1, runtime.player.mediaItemCount)
+        assertFalse(other.crossfade)
+        assertTrue(PlaybackSettings(context).player("1").crossfade)
+        assertFalse(runtime.settings.loopPlaylist)
+        assertEquals(0.5f, runtime.layout.alpha)
+        runtime.next()
+        assertEquals("2", runtime.player.currentMediaItem!!.mediaId)
+        runtime.previous()
+        assertEquals("0", runtime.player.currentMediaItem!!.mediaId)
+        runtime.setCrossfade(false)
+        assertEquals(2, runtime.player.mediaItemCount)
+        assertEquals("2", runtime.player.getMediaItemAt(1).mediaId)
+        runtime.setCrossfade(true)
+        runtime.jump(2)
+        runtime.finishPlaylist()
+        assertEquals(0, runtime.queue.count)
+        assertTrue(runtime.settings.positionReleased)
+        runtime.release()
+    }
+
     @Test fun replacingVideoInvalidatesSamplesUntilFirstFrame() {
         val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
         val entry = PlaylistEntry("http://media.test/first.mp4", null)
@@ -466,8 +498,8 @@ class PlayerRuntimeTest {
         val oldSurface = runtime.videoSurface
         runtime.next()
         assertSame(oldSurface, runtime.videoSurface)
-        assertSame(runtime.window, oldSurface.parent)
-        assertSame(runtime.videoSurface, runtime.window.getChildAt(0))
+        assertSame(runtime.picture, oldSurface.parent)
+        assertSame(runtime.videoSurface, runtime.picture.getChildAt(0))
         assertEquals(1.4f, runtime.videoSurface.scaleX)
         assertTrue((runtime.videoSurface.layoutParams as FrameLayout.LayoutParams).leftMargin < 0)
         val next = identities()
@@ -665,6 +697,35 @@ class PlayerRuntimeTest {
         runtime.release()
     }
 
+    @Test fun rotatedCropIncludesCornersOnBothOrientationsWithoutChangingTheMask() {
+        val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
+        for (aspect in listOf(16f / 9, 9f / 16)) {
+            runtime.aspect = aspect
+            runtime.configure(Position.MIDDLE_CENTER, 40, 1.3f, null, rotation = 0,
+                cropTop = -10, cropRight = -20, cropBottom = -15, cropLeft = -5,
+                cornerRadius = 22, edgeFields = mapOf("edgeSoftnessAdvanced" to "true", "edgeSoftnessTop" to "42"))
+            val w = runtime.layout.width
+            val h = runtime.layout.height
+            for (angle in listOf(90, -90, 180, 45, 0)) {
+                runtime.configure(null, null, null, null, rotation = angle)
+                val side = kotlin.math.ceil((w + h) / kotlin.math.sqrt(2.0)).toInt()
+                val quarter = kotlin.math.abs(angle) == 90
+                assertEquals(if (quarter) h else if (angle == 45) side else w, runtime.layout.width)
+                assertEquals(if (quarter) w else if (angle == 45) side else h, runtime.layout.height)
+                assertEquals(w, runtime.picture.layoutParams.width)
+                assertEquals(h, runtime.picture.layoutParams.height)
+                assertEquals(Edges(42, 0, 0, 0), runtime.picture.softness)
+                assertEquals(22, runtime.picture.cornerRadius)
+                assertEquals(1.3f, runtime.zoom)
+            }
+            runtime.configure(null, null, null, null, rotation = 90)
+            runtime.configure(null, null, null, null, cropLeft = -30)
+            assertTrue(runtime.layout.height < w)
+            assertEquals(h, runtime.layout.width)
+        }
+        runtime.release()
+    }
+
     @Test fun flipsAndRotationUseTheCroppedCenterAndResetToDirectPlayback() {
         val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
         runtime.configure(null, null, null, null, cropLeft = -20, flipHorizontal = true)
@@ -680,9 +741,13 @@ class PlayerRuntimeTest {
         checkPoint(-4f, 2f)
         runtime.configure(null, null, null, null, flipVertical = true, rotation = 90)
         assertSame(texture, runtime.videoSurface)
-        checkPoint(2f, -4f)
+        checkPoint(-4f, -2f)
+        assertEquals(90f, runtime.picture.rotation)
+        assertEquals(runtime.picture.layoutParams.width, runtime.layout.height)
+        assertEquals(runtime.picture.layoutParams.height, runtime.layout.width)
         runtime.configure(null, null, null, null, flipHorizontal = false, rotation = -90)
-        checkPoint(-2f, -4f)
+        checkPoint(4f, -2f)
+        assertEquals(-90f, runtime.picture.rotation)
         runtime.configure(null, null, null, null, flipVertical = false, rotation = 360)
         assertTrue(runtime.videoSurface is android.view.SurfaceView)
         runtime.release()
@@ -713,9 +778,9 @@ class PlayerRuntimeTest {
         runtime.release()
         val restored = PlayerRuntime(context, "1", shared, resources)
         assertEquals(0.42f, restored.layout.alpha)
-        assertEquals(Edges(75), restored.window.softness)
-        assertEquals(100, restored.window.cornerRadius)
-        assertEquals(Edges(88), restored.window.falloff)
+        assertEquals(Edges(75), restored.picture.softness)
+        assertEquals(100, restored.picture.cornerRadius)
+        assertEquals(Edges(88), restored.picture.falloff)
         assertTrue(restored.videoSurface is android.view.TextureView)
         restored.configure(null, null, null, null, edgeSoftness = 0)
         assertTrue(restored.videoSurface is android.view.TextureView)

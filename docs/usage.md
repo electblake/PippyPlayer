@@ -24,7 +24,7 @@ Sync requires the TV to deliver the key and the main player to report a paused m
 
 On the TV, open **Facial Recognition** to select detection and recognition models. The built-in pair works offline. Download optional models on the TV before using them. **Test models with photos** checks the selected models and thresholds against bundled images.
 
-Play a video in the selected player. In its remote **Facial recognition** group, choose **Capture face**. The leftmost face with usable landmarks becomes the saved reference. A successful recapture replaces the reference and preview together. A frame without a usable face leaves them unchanged. **Clear face** removes both.
+Play a video in the selected player. In its remote **Face Detection** group, choose **Capture face**. The leftmost face with usable landmarks becomes the saved reference. A successful recapture replaces the reference and preview together. A frame without a usable face leaves them unchanged. **Clear face** removes both.
 
 The TV stores each player's embedding and cropped preview in private settings. Anyone with the remote link can see the preview. Embeddings stay on the TV. Saved references without a preview need another capture to show a crop.
 
@@ -43,6 +43,8 @@ The controller is bundled inside the APK: no hosted website, CDN, companion app,
 If the crash report screen appears, select **App updates** to open the updater directly without starting playback. The crash report remains available until you select **Dismiss and reopen**. For installations stuck on 0.7.0, install a newer APK through Downloader over the existing app; the crash-screen update button is available from 0.7.1.
 
 In **Playlist**, **Loop Playlist** is on by default for each player. The last video leads back to the first video in the current order. Turn it off to stop playback and release the grid position after the last video.
+
+Turn on **Crossfade** below **Loop Playlist** to blend the picture and sound into the next video. It starts off for each player. The blend lasts one second, or less for short clips. It also runs from the last video to the first when looping. **Display** opacity applies to the combined picture. During the transition, the player uses a second video decoder.
 
 Use the **Repeat current video** button (repeat arrows with a **1**) to toggle looping the current video. Turn it off to resume normal playlist progression. Previous and Next still let you choose another video. Repeat is saved independently for each player.
 
@@ -66,7 +68,7 @@ Open **Advanced** under **Edge softness** or **Fade falloff** to edit each edge.
 
 Link **Show rating overlay** to show or hide stars together. Each player displays its own video’s rating.
 
-**Flip and Rotate** mirrors the video horizontally or vertically, then rotates it around the center of the player from −360° to 360°. The window stays fixed, so the edges of a rotated picture may be clipped. Each player keeps its own settings across videos and restarts. Choose **−180°**, **−90°**, **+90°** or **+180°** to set that angle directly. Reset **Rotation** to return to 0° without changing either flip.
+**Flip and Rotate** mirrors the video horizontally or vertically, then rotates it around the center of the player from −360° to 360°. The window fits the rotated picture, including its crop, rounded corners and softened edges. Each player keeps its own settings across videos and restarts. Tap **−45°** or **+45°** to rotate from the current angle. Two taps turn the video by 90°. Reset **Rotation** to return to 0° without changing either flip.
 
 Tap the reset icon beside a slider to restore just that value (volume 50%, size 30%, zoom 1.0× or 0% for each screen offset and crop edge). Open **Recent URLs** or **Recent selections** to replay a previous choice. **Clear playlist cache** in **Playlist** clears the shared playlist cache for all players.
 
