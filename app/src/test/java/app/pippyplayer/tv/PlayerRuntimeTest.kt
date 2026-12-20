@@ -26,21 +26,82 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerRuntimeTest {
+    @Test fun screenDiagnosticsMeasureDarkPixelsIndependentlyOfFaceCount() {
+        val image = androidx.core.graphics.createBitmap(16, 10)
+        image.eraseColor(android.graphics.Color.BLACK)
+        assertEquals(100, blackSamplePercent(image))
+        for (y in 0 until 10) for (x in 0 until 8) image.setPixel(x, y, android.graphics.Color.RED)
+        assertEquals(50, blackSamplePercent(image))
+    }
+
+    @Test fun samplingLimitsFastScansAndLeavesTimeAfterSlowInference() {
+        assertEquals(690L, scanDelayMs(310))
+        assertEquals(250L, scanDelayMs(950))
+        assertEquals(250L, scanDelayMs(1700))
+    }
+
+    @Test fun reconfiguredScannerRechecksPausedImageWhileWaitingForAnotherFrame() = runBlocking {
+        val frames = ProjectionFrames()
+        val portrait = Sample(androidx.core.graphics.createBitmap(16, 10), 123L)
+        frames.offer { portrait }
+        assertSame(portrait, frames.latest())
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) { frames.latest() }
+        frames.requestRescan()
+        kotlinx.coroutines.yield()
+        assertTrue(waiting.isCompleted)
+        assertSame(portrait, waiting.await())
+        frames.offer { error("Intermediate video frame copied") }
+        val paused = portrait.copy(timestamp = 456L)
+        frames.offer { paused }
+        assertSame(paused, frames.latest())
+        frames.close()
+    }
+
+    @Test fun automaticSharingNeedsAReferenceAndStopsDemandOnlyAfterLastTarget() {
+        val settings = PlaybackSettings(context)
+        val secondId = settings.addPlayer()
+        val players = settings.playerIds.associateWith { PlayerRuntime(context, it, settings, resources) }
+        val monitor = FaceMonitor(context, players) { error("No projection installed") }
+        val first = players.getValue("1")
+        val second = players.getValue(secondId)
+        val reference = FaceReference(Recognition.BUILTIN, Embedding("test", floatArrayOf(1f, 0f)))
+        monitor.configure(first, "enabled", "true")
+        assertFalse(monitor.needsScan)
+        first.face.save(reference)
+        second.face.save(reference)
+        monitor.configure(second, "enabled", "true")
+        assertTrue(PlayerState.sharingRequested)
+        monitor.setTracking(true, true)
+        monitor.configure(first, "enabled", "false")
+        assertTrue(monitor.needsScan)
+        assertTrue(monitor.showMarkers)
+        monitor.configure(second, "enabled", "false")
+        assertFalse(monitor.showMarkers)
+        assertFalse(monitor.needsScan)
+        monitor.setTracking(false, true)
+        assertTrue(monitor.needsScan)
+        monitor.setTracking(false, false)
+        assertFalse(monitor.needsScan)
+        PlayerState.sharingRequested = false
+        monitor.close()
+        players.values.forEach { it.release() }
+    }
+
     @Test fun staticScreenSurvivesIdleAndRestartWithoutCountingDuplicates() = runBlocking {
         val frames = ProjectionFrames()
         val portrait = Sample(androidx.core.graphics.createBitmap(2, 2), 123L)
         frames.offer { error("Superseded frame copied") }
         frames.offer { portrait }
-        frames.beginScan()
+        frames.requestRescan()
         assertSame(portrait, frames.latest())
         val next = async(start = CoroutineStart.UNDISPATCHED) { frames.latest() }
         assertFalse(next.isCompleted)
         next.cancel()
-        frames.beginScan()
+        frames.requestRescan()
         assertSame(portrait, frames.latest())
         frames.visibilityChanged(false)
         frames.visibilityChanged(true)
-        frames.beginScan()
+        frames.requestRescan()
         val afterHide = async(start = CoroutineStart.UNDISPATCHED) { frames.latest() }
         assertFalse(afterHide.isCompleted)
         frames.close()

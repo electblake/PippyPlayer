@@ -185,7 +185,7 @@ class FaceActivity : ComponentActivity() {
                 !android.provider.Settings.canDrawOverlays(this) -> startActivity(Intent(
                     android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
                 PlayerState.sharing -> startService(Intent(this, PlayerService::class.java).setAction("stopProjection"))
-                else -> ShareScreenActivity.request(this)
+                else -> ShareScreenActivity.request(this, manual = true)
             }
         }
         lifecycleScope.launch {

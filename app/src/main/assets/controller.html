@@ -270,7 +270,6 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <output data-face="error" role="alert" style="color:var(--error)"></output>
 <output data-face="status" aria-live="polite"></output>
 <label class="loop-playlist">Auto show/hide by face<input type="checkbox" role="switch" data-face="enabled"></label>
-<button type="button" data-face="start">Start auto-hide</button>
 <output data-face="visibility" aria-live="polite"></output>
 <div class="face-time"><label>Hide delay (s)<input type="number" min="0" step="0.1" inputmode="decimal" data-face="delay"></label><button type="button" aria-label="Decrease hide delay by one second">−</button><button type="button" aria-label="Increase hide delay by one second">+</button></div>
 <div class="face-time"><label>Fade in (s)<input type="number" min="0" step="0.1" inputmode="decimal" data-face="fadeInTime"></label><button type="button" aria-label="Decrease fade in by one second">−</button><button type="button" aria-label="Increase fade in by one second">+</button></div>
@@ -302,6 +301,7 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <label class="loop-playlist">Outline all detected faces<input id="faceMarkers" type="checkbox" role="switch"></label>
 <label class="loop-playlist">Face debug info and identity labels<input id="faceLabels" type="checkbox" role="switch"></label>
 <div id="screenStatus"></div>
+<button id="stopSharing" type="button" hidden>Stop sharing</button>
 </section>
 <section id="diagnosticPanel">
 <div id="logFilters" role="group" aria-label="Log sources">
@@ -1570,6 +1570,7 @@ function refresh(s){
     for(const toggle of trackingToggles){
         if(!toggle.disabled)toggle.checked=s[toggle.id];
     }
+    stopSharing.hidden=!s.screenSharing;
     document.querySelector('#screenStatus').textContent=s.sharingRequested?'Approve screen sharing on the TV':
         !s.faceDetectorReady?'Install the selected detector in Facial Recognition on the TV':
         s.screenSharing?s.screenStatus:'Sharing off. Enable tracking to request TV screen sharing.';
@@ -1581,6 +1582,11 @@ function refresh(s){
     selectPlayer(activePlayerId);
     restorePlace();
 }
+const stopSharing=document.querySelector('#stopSharing');
+stopSharing.onclick=async()=>{
+    await sharedRequest('/stop-sharing',{method:'POST'});
+    refresh(await readState());
+};
 const trackingToggles=document.querySelectorAll('#faceMarkers,#faceLabels');
 for(const toggle of trackingToggles)toggle.onchange=async()=>{
     toggle.disabled=true;

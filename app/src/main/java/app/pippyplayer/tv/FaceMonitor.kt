@@ -14,6 +14,20 @@ import kotlinx.coroutines.*
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
+internal const val SCREEN_INTERVAL_MS = 1000L
+
+// Allow the CPU to rest even when detection and embeddings take a full second.
+internal fun scanDelayMs(processingMs: Long) = maxOf(250L, SCREEN_INTERVAL_MS - processingMs)
+
+internal fun blackSamplePercent(bitmap: Bitmap): Int {
+    var black = 0
+    for (y in 0 until 10) for (x in 0 until 16) {
+        val pixel = bitmap.getPixel((2*x+1)*bitmap.width/32, (2*y+1)*bitmap.height/20)
+        if ((pixel and 0x00f8f8f8) == 0) black++
+    }
+    return black * 100 / 160
+}
+
 internal data class Sample(val bitmap: Bitmap, val timestamp: Long)
 
 private suspend fun PlayerRuntime.frame(): Sample? {
@@ -47,7 +61,8 @@ internal fun compareFaces(
 
 internal class FaceMonitor(
     private val context: Context,
-    private val players: Map<String, PlayerRuntime>
+    private val players: Map<String, PlayerRuntime>,
+    private val stopProjection: () -> Unit
 ) {
     private val scope = CoroutineScope(Dispatchers.Main.immediate)
     private val prefs = context.getSharedPreferences("face", Context.MODE_PRIVATE)
@@ -61,8 +76,28 @@ internal class FaceMonitor(
     private val markers by lazy { FaceMarkers(context) }
 
     private var testing = false
-    private val needsScan get() = detectorReady &&
-        (testing || showMarkers || showLabels || players.values.any { it.face.enabled })
+    private fun hasTarget(except: PlayerFace? = null) = players.values.any {
+        it.face !== except && it.face.automatic && it.face.reference != null
+    }
+
+    val needsScan get() = detectorReady && (testing || showMarkers || showLabels || hasTarget())
+
+    private fun clearTrackingSwitches() {
+        prefs.edit { putBoolean("markers", false); putBoolean("labels", false) }
+    }
+
+    fun stopTracking() {
+        clearTrackingSwitches()
+        players.values.forEach { it.face.configure("enabled", "false") }
+        stopProjection()
+    }
+
+    val screenStatus: String get() {
+        val last = projection?.frames?.lastFrameAt
+        return if (scan != null && last != null)
+            "${PlayerState.screenStatus} • Last screen update ${(SystemClock.elapsedRealtime() - last) / 1000}s ago"
+        else PlayerState.screenStatus
+    }
 
     fun screenTest(active: Boolean) {
         testing = active
@@ -133,7 +168,7 @@ internal class FaceMonitor(
             } else if (reference != null) {
                 face.save(reference)
                 run.log("Saved ${reference.vector.method}")
-                updateMonitoring()
+                automaticChanged(face)
             } else if (sample != null) face.message = "No face detected"
             face.capturing = false
         }
@@ -143,7 +178,8 @@ internal class FaceMonitor(
         reset()
         players.values.forEach { it.excludeFromProjection(true) }
         projection = create()
-        updateMonitoring()
+        if (needsScan) updateMonitoring()
+        else PlayerState.screenStatus = "Sharing on • Start the screen test or enable tracking"
     }
 
     fun stopSharing() {
@@ -165,36 +201,35 @@ internal class FaceMonitor(
     }
 
     fun removed(player: PlayerRuntime) {
+        val face = player.face
+        val last = face.automatic && face.reference != null && !hasTarget(face)
+        face.disable()
         clearMarkers()
-        player.face.disable()
-        stopIfIdle()
-    }
-
-    private fun stopIfIdle() {
-        if (projection != null && !needsScan) {
-            PlayerState.screenStatus = if (detectorReady) "Sharing on • Enable outlines or automatic matching" else "Install the selected detector"
-            clearMarkers()
-            scan?.cancel()
-            scan = null
-            session.log("Monitoring stopped")
-            session = FaceRun(context)
-        }
+        if (last) clearTrackingSwitches()
+        val shared = projection ?: return
+        if (!testing && !showMarkers && !showLabels && !hasTarget(face)) stopProjection()
+        else shared.frames.requestRescan()
     }
 
     fun configure(player: PlayerRuntime, key: String, value: String) {
         val face = player.face
+        val wasTarget = face.automatic && face.reference != null
         when (key) {
-            "start" -> {
-                face.configure("enabled", "true")
-                if (face.reference != null && detectorReady && projection == null) {
-                    ShareScreenActivity.request(context)
-                }
-            }
             "capture" -> if (captureReady) capture(player)
             "clear" -> if (!face.capturing) face.save(null)
             else -> face.configure(key, value)
         }
-        if (key == "start" || key == "enabled" || key == "clear") updateMonitoring()
+        if (key == "enabled" || key == "clear") {
+            if (wasTarget && !hasTarget()) clearTrackingSwitches()
+            automaticChanged(face)
+        }
+    }
+
+    private fun automaticChanged(face: PlayerFace) {
+        if (face.automatic && face.reference != null && detectorReady && projection == null) {
+            ShareScreenActivity.request(context)
+        }
+        updateMonitoring()
     }
 
     fun updateMonitoring() {
@@ -206,19 +241,19 @@ internal class FaceMonitor(
                 if (!face.enabled) face.enable(session)
             } else face.disable()
         }
-        if (scan == null && needsScan) {
+        if (!needsScan) return stopProjection()
+        shared.frames.requestRescan()
+        if (scan == null) {
             PlayerState.screenStatus = "Waiting for a shared screen frame"
-            shared.frames.beginScan()
             scan = scope.launch { monitor(session, shared.frames) }
         }
-        stopIfIdle()
     }
 
     private suspend fun monitor(run: FaceRun, shared: ProjectionFrames) {
         val detection = detector
         val testEncoder = if (testing) encoder else null
         var frameCount = 0L
-        run.log("Monitoring source=screen detector=$detection")
+        run.log("Monitoring source=screen detector=$detection interval=${SCREEN_INTERVAL_MS}ms")
         var lastReport = -5000L
         var samples = 0
         var unavailable = false
@@ -259,6 +294,7 @@ internal class FaceMonitor(
                     if (unavailable) run.log("Frames resumed")
                     unavailable = false
                     val acquired = SystemClock.elapsedRealtime()
+                    val black = blackSamplePercent(sample.bitmap)
                     val regions = model.detect(sample.bitmap)
                     val detected = SystemClock.elapsedRealtime()
                     val active = targets.values.map { it.encoder }.distinct().associateWith {
@@ -268,7 +304,7 @@ internal class FaceMonitor(
                     val report = run.elapsed - lastReport >= 5000
                     samples++
                     if (report) {
-                        run.log("samples=$samples acquisition=${acquired-start}ms detection=${detected-acquired}ms faces=${regions.size} alignment+embedding+comparison=${SystemClock.elapsedRealtime()-detected}ms PSS=${android.os.Debug.getPss()}KB")
+                        run.log("samples=$samples wait=${acquired-start}ms frameAge=${acquired-sample.timestamp}ms blackSamples=$black% detection=${detected-acquired}ms faces=${regions.size} alignment+embedding+comparison=${SystemClock.elapsedRealtime()-detected}ms PSS=${android.os.Debug.getPss()}KB")
                         samples = 0
                         lastReport = run.elapsed
                     }
@@ -292,7 +328,7 @@ internal class FaceMonitor(
                         }
                         frameCount++
                         val count = if (regions.size == 1) "1 face" else "${regions.size} faces"
-                        val status = "Frame $frameCount • $count"
+                        val status = "Scan $frameCount • $count"
                         if (reference != null) {
                             val scores = distances.getValue("test")
                             val limit = prefs.getInt(reference.encoder.thresholdKey, reference.encoder.limit) / 100.0
@@ -310,11 +346,12 @@ internal class FaceMonitor(
                             PlayerState.screenStatus = "$status • $verdict"
                             markers.show(sample.bitmap, regions, names, true, true)
                         } else {
-                            PlayerState.screenStatus = "$status • ${names.count { it.isNotEmpty() }} matched"
+                            PlayerState.screenStatus = "$status • ${names.count { it.isNotEmpty() }} matched" +
+                                " • $black% black samples"
                             markers.show(sample.bitmap, regions, names, showMarkers, showLabels)
                         }
                     }
-                    delay(250L - (SystemClock.elapsedRealtime() - start))
+                    delay(scanDelayMs(SystemClock.elapsedRealtime() - acquired))
                 }
             }
         }

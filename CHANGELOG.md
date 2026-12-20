@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-20
+
+### Added
+
+- Added **Stop sharing** to the remote's Debug section.
+- Added the time since the last screen update and the percentage of black samples to tracking diagnostics.
+
+### Changed
+
+- Made **Auto show/hide by face** request screen sharing when a saved face is available. Removed the separate start button.
+- Limited face scans to once per second and left processing time between slow scans.
+
+### Fixed
+
+- Stopped screen sharing when the last tracking task ends and ignored late approvals for canceled requests.
+- Rechecked the current frame after tracking settings change, even when playback is paused.
+
 ## [0.47.0] - 2026-12-20
 
 ### Added

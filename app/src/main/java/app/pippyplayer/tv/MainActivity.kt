@@ -28,15 +28,16 @@ import java.io.File
 
 class ShareScreenActivity : ComponentActivity() {
     companion object {
-        fun request(context: android.content.Context) {
+        fun request(context: android.content.Context, manual: Boolean = false) {
             if (PlayerState.sharingRequested || PlayerState.sharing) return
             PlayerState.sharingRequested = true
-            context.startActivity(Intent(context, ShareScreenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(Intent(context, ShareScreenActivity::class.java).putExtra("manualShare", manual).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
     private val shareVideo = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == RESULT_OK) {
-            startForegroundService(Intent(this, PlayerService::class.java).putExtra("projection", it.data!!))
+            startForegroundService(Intent(this, PlayerService::class.java).putExtra("projection", it.data!!)
+                .putExtra("manualShare", intent.getBooleanExtra("manualShare", false)))
         } else {
             PlayerState.sharingRequested = false
             FaceRun(this).log("Projection unavailable result=${it.resultCode}")

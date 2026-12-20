@@ -32,7 +32,7 @@ class PlayerService : Service() {
     private lateinit var playbackResources: PlaybackResources
     private var stateRevision = 0L
     private val players = linkedMapOf<String, PlayerRuntime>()
-    private val faces by lazy { FaceMonitor(this, players) }
+    private val faces by lazy { FaceMonitor(this, players, ::stopProjection) }
     private lateinit var notification: Notification
     private var pausedAll = false
     private var hiddenAll = false
@@ -84,7 +84,7 @@ class PlayerService : Service() {
                         JSONObject().put("revision", ++stateRevision).put("players", JSONArray(players.values.map { it.snapshot() }))
                             .put("pausedAll", pausedAll).put("hiddenAll", hiddenAll)
                             .put("screenSharing", PlayerState.sharing)
-                            .put("screenStatus", PlayerState.screenStatus)
+                            .put("screenStatus", faces.screenStatus)
                             .put("sharingRequested", PlayerState.sharingRequested)
                             .put("faceMarkers", faces.showMarkers).put("faceLabels", faces.showLabels)
                             .put("faceCaptureReady", faces.captureReady).put("faceDetectorReady", faces.detectorReady)
@@ -165,6 +165,10 @@ class PlayerService : Service() {
                 post("/playback-errors") {
                     val action = PlaybackErrorAction.valueOf(call.receiveParameters().getAll("action")!!.single())
                     withContext(Dispatchers.Main) { shared.playbackErrors = action }
+                    call.respondText("OK")
+                }
+                post("/stop-sharing") {
+                    withContext(Dispatchers.Main) { faces.stopTracking() }
                     call.respondText("OK")
                 }
                 post("/face-tracking") {
@@ -417,6 +421,9 @@ class PlayerService : Service() {
     }
     override fun onStartCommand(intent: Intent, flags: Int, startId: Int): Int {
         if (intent.hasExtra("projection")) {
+            PlayerState.sharingRequested = false
+            // A remote may switch the last consumer off while Android is asking for consent.
+            if (!intent.getBooleanExtra("manualShare", false) && !faces.needsScan) return START_NOT_STICKY
             startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
             val manager = getSystemService(android.media.projection.MediaProjectionManager::class.java)
@@ -424,9 +431,8 @@ class PlayerService : Service() {
             val projection = manager.getMediaProjection(Activity.RESULT_OK, token)!!
             faces.share { SharedVideo(this, projection, ::stopProjection) }
             PlayerState.sharing = true
-            PlayerState.sharingRequested = false
         }
-        if (intent.action == "stopProjection") stopProjection()
+        if (intent.action == "stopProjection") faces.stopTracking()
         if (intent.action == "faceModelsChanged") faces.modelsChanged()
         if (intent.action == "faceMarkersChanged") faces.markersChanged()
         if (intent.action == "screenTest") faces.screenTest(intent.getBooleanExtra("active", false))

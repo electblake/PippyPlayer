@@ -22,9 +22,15 @@ internal class ProjectionFrames {
     private var current: Lazy<Sample>? = null
     private var consumed = false
 
-    fun beginScan() {
+    // A paused display need not publish another image when a reference or overlay changes.
+    fun requestRescan() {
         consumed = false
+        current?.let { deliver(it) }
     }
+
+    var lastFrameAt: Long? = null
+        private set
+
     var generation = 0L
         private set
 
@@ -32,6 +38,7 @@ internal class ProjectionFrames {
         visible = value
         if (!visible) {
             current = null
+            lastFrameAt = null
             generation++
             val request = pending
             pending = null
@@ -52,8 +59,13 @@ internal class ProjectionFrames {
     fun offer(copy: () -> Sample) {
         if (!visible) return
         val frame = lazy(LazyThreadSafetyMode.NONE, copy)
+        lastFrameAt = SystemClock.elapsedRealtime()
         current = frame
         consumed = false
+        deliver(frame)
+    }
+
+    private fun deliver(frame: Lazy<Sample>) {
         val request = pending ?: return
         pending = null
         if (request.isActive) {
@@ -64,6 +76,7 @@ internal class ProjectionFrames {
 
     fun close() {
         current = null
+        lastFrameAt = null
         pending?.cancel()
         pending = null
     }

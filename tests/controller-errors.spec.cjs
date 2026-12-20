@@ -15,6 +15,10 @@ test('Debug tracks all faces without any players',async({page})=>{
         if(p==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
         if(p==='/session/state')return route.fulfill({json:stateResponse(state)});
         if(p==='/session/diagnostics')return route.fulfill({body:''});
+        if(p==='/session/stop-sharing'){
+            state.screenSharing=state.faceMarkers=state.faceLabels=false;
+            return route.fulfill({body:'OK'});
+        }
         expect(p).toBe('/session/face-tracking');
         const body=new URLSearchParams(r.postData());
         state[body.get('outlines')==='true'?'faceMarkers':'faceLabels']=JSON.parse(body.get('enabled'));
@@ -36,6 +40,9 @@ test('Debug tracks all faces without any players',async({page})=>{
     await debug.locator('#faceMarkers').uncheck();
     await expect.poll(()=>state.faceMarkers).toBe(false);
     expect(state.faceLabels).toBe(true);
+    await debug.locator('#stopSharing').click();
+    await expect(debug.locator('#stopSharing')).toBeHidden();
+    await expect(debug.locator('#faceLabels')).not.toBeChecked();
 });
 
 test('face controls keep independent timing, visibility and saved status',async({page})=>{
@@ -49,15 +56,15 @@ test('face controls keep independent timing, visibility and saved status',async(
         expect(p).toBe('/session/players/1/face');
         const body=new URLSearchParams(r.postData()),field=body.get('field'),value=body.get('value');
         if(field==='capture'||field==='clear')face.saved=field==='capture';
-        else if(field==='start'){face.enabled=true;state.sharingRequested=true;}
         else face[field]=JSON.parse(value);
+        state.sharingRequested=face.enabled&&face.saved&&!state.screenSharing;
         return route.fulfill({body:'OK'});
     });
     await page.goto('http://pippy.test/session');
     const group=page.locator('#player-panel-1 .face-controls');
     await group.locator('summary').click();
     const field=key=>group.locator('[data-face="'+key+'"]');
-    for(const key of ['capture','clear','enabled','delay','start','fadeInTime','fadeOutTime']){
+    for(const key of ['capture','clear','enabled','delay','fadeInTime','fadeOutTime']){
         await expect(field(key)).toBeVisible();
         await expect(field(key)).toBeEnabled();
     }
@@ -86,10 +93,11 @@ test('face controls keep independent timing, visibility and saved status',async(
     await field('capture').click();
     await expect(field('status')).toHaveText('Face saved');
     await expect(group.getByText('Use as main video')).toHaveCount(0);
-    await expect(field('visibility')).toHaveText('TV screen sharing is off');
+    await expect(field('visibility')).toHaveText('Waiting for TV screen sharing approval');
     await field('enabled').uncheck();
     await expect(field('visibility')).toHaveText('Stopped');
-    await field('start').click();
+    await expect(field('start')).toHaveCount(0);
+    await field('enabled').check();
     await expect(field('visibility')).toHaveText('Waiting for TV screen sharing approval');
     await expect(field('enabled')).toBeChecked();
     state.screenSharing=true;
