@@ -30,6 +30,21 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     var positionReleased: Boolean
         get() = preferences.getBoolean("positionReleased", false)
         set(value) { preferences.edit { putBoolean("positionReleased", value) } }
+    var showSpeedOverlay: Boolean
+        get() = preferences.getBoolean("showSpeedOverlay", true)
+        set(value) { preferences.edit { putBoolean("showSpeedOverlay", value) } }
+    var ratingOverlayOpacity: Int
+        get() = preferences.getInt("ratingOverlayOpacity", 100)
+        set(value) { preferences.edit { putInt("ratingOverlayOpacity", value) } }
+    var speedOverlayOpacity: Int
+        get() = preferences.getInt("speedOverlayOpacity", 100)
+        set(value) { preferences.edit { putInt("speedOverlayOpacity", value) } }
+    var ratingOverlayPosition: Int
+        get() = preferences.getInt("ratingOverlayPosition", 9)
+        set(value) { preferences.edit { putInt("ratingOverlayPosition", value) } }
+    var speedOverlayPosition: Int
+        get() = preferences.getInt("speedOverlayPosition", 3)
+        set(value) { preferences.edit { putInt("speedOverlayPosition", value) } }
     var showRatingOverlay: Boolean
         get() = preferences.getBoolean("showRatingOverlay", true)
         set(value) { preferences.edit { putBoolean("showRatingOverlay", value) } }

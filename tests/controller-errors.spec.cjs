@@ -6,7 +6,7 @@ test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
-const player=id=>({face:{saved:false,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showRatingOverlay:true,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,effectiveSpeed:1,faceSpeedEnabled:false,absentSpeed:2,absentDelay:1,secondSpeedEnabled:false,secondSpeed:3,secondDelay:5,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
+const player=id=>({face:{saved:false,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showRatingOverlay:true,showSpeedOverlay:true,speedOverlayOpacity:100,ratingOverlayOpacity:100,speedOverlayPosition:3,ratingOverlayPosition:9,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,effectiveSpeed:1,faceSpeedEnabled:false,absentSpeed:2,absentDelay:1,secondSpeedEnabled:false,secondSpeed:3,secondDelay:5,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
 
 test('manual capture is isolated per player and clearing removes the preview',async({page})=>{
     const players=[player('1'),player('2')];
@@ -312,7 +312,7 @@ test('saved scene filters scroll to the last selection without typing',async({pa
     await page.goto('http://pippy.test/session');
     const search=page.getByLabel('Saved scene filter'),buttons=page.locator('.suggestions button');
     const groups=page.getByRole('tabpanel').locator(':scope > details.card');
-    await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Face Detection','Sizing','Display','Cropping','Flip and Rotate']);
+    await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Face Detection','Sizing','Display','Overlays','Cropping','Flip and Rotate']);
     await expect(groups.nth(1).locator('label').first()).toHaveText('Saved scene filter');
     await expect(groups.nth(1).getByLabel('Orientation')).toBeVisible();
     await search.focus();
@@ -893,7 +893,7 @@ test.describe('mobile remote',()=>{
         await panel.getByRole('button',{name:'Clear playlist cache'}).tap();
         await expect(panel.getByText(/Playlist cache cleared/)).toBeVisible();
         await panel.getByText('Cropping',{exact:true}).tap();
-        await expect(panel.locator('.reset-range svg')).toHaveCount(22);
+        await expect(panel.locator('.reset-range svg')).toHaveCount(23);
         const expected=[];
         for(const [field,label,value] of [['volume','volume',50],['offsetX','horizontal screen offset',0],['offsetY','vertical screen offset',0],['size','size',30],['zoom','zoom',1],['opacity','opacity',100],['edgeSoftness','edge softness',0],['fadeFalloff','fade falloff',50],['cornerRadius','corner radius',0],['cropTop','top crop',0],['cropRight','right crop',0],['cropBottom','bottom crop',0],['cropLeft','left crop',0],['rotation','rotation',0]]){
             await panel.locator('#player-1-'+field).evaluate(input=>input.closest('details').open=true);
@@ -1368,7 +1368,7 @@ test('adding players selects their source, color and shared history by type',asy
     await expect(page.locator('#player-4-url')).toHaveAccessibleName('Stash URL');
     for(const id of [1,2,4]){
         const groups=page.locator('#player-panel-'+id+' > details.card');
-        await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent URLs/,'Position','Face Detection','Sizing','Display','Cropping','Flip and Rotate']);
+        await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent URLs/,'Position','Face Detection','Sizing','Display','Overlays','Cropping','Flip and Rotate']);
         await expect(groups.nth(1).locator('[data-control="url"]')).toHaveCount(1);
         if(id===4)await expect(groups.first().locator('[data-control="sorting"]')).toHaveCount(0);
         else await expect(groups.first().locator('[data-control="sorting"] option[value="RANDOM"]')).toHaveText('Random');
@@ -1511,7 +1511,7 @@ test('playlist tags and rating visibility remain independent across players',asy
     await page.goto('http://pippy.test/session');
     await expect(page.locator('[data-selection-title]')).toHaveText(types.map(()=>'Playlist'));
     await expect(page.locator('[data-control=playlistTag]')).toHaveCount(5);
-    await expect(page.locator('details:has(> summary:text-is("Display")) [data-control=showRatingOverlay]')).toHaveCount(6);
+    await expect(page.locator('details:has(> summary:text-is("Overlays")) [data-control=showRatingOverlay]')).toHaveCount(6);
     const panel=page.getByRole('tabpanel'),tag=panel.getByLabel('Filter by tag'),mode=panel.getByLabel('Tag mode');
     await tag.selectOption('5');
     await mode.selectOption('exclude');
@@ -1521,7 +1521,7 @@ test('playlist tags and rating visibility remain independent across players',asy
     await tag.selectOption('6');
     await expect.poll(()=>players[0].tagId).toBe('6');
     await expect(mode).toHaveValue('exclude');
-    await panel.getByText('Display',{exact:true}).click();
+    await panel.getByText('Overlays',{exact:true}).click();
     await panel.getByRole('switch',{name:'Show rating overlay'}).click();
     await expect.poll(()=>players[0].showRatingOverlay).toBe(false);
     expect(players[1].showRatingOverlay).toBe(true);
@@ -1605,7 +1605,7 @@ for(const kind of ['Tag','Performer']){
         const groups=panel.locator(':scope > details.card');
         const summary=groups.last().locator(':scope > summary');
         const headers=groups.locator(':scope > summary');
-        await expect(headers).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Face Detection','Sizing','Display','Cropping','Flip and Rotate','Saved scene filter']);
+        await expect(headers).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Face Detection','Sizing','Display','Overlays','Cropping','Flip and Rotate','Saved scene filter']);
         const source=groups.nth(1);
         await expect(source.locator('label').first()).toHaveText(kind+' name');
         await expect(source.locator('input:visible,select:visible').evaluateAll(controls=>
@@ -2188,6 +2188,7 @@ for(const width of [360,1100]){
         await expect.poll(()=>values('edgeSoftnessTop')).toEqual([21,21,21]);
         expect(values('fadeFalloffTop')).toEqual([60,61,62]);
         expect(values('edgeSoftnessAdvanced')).toEqual([false,true,false]);
+        await group('Overlays');
         expect((await link('showRatingOverlay').boundingBox()).width).toBe(48);
         await link('showRatingOverlay').click();
         await tab(1);
@@ -2325,4 +2326,55 @@ test('Automatic speed edits do not submit or invalidate the playlist',async({pag
     await panel.getByText('Playlist',{exact:true}).click();
     await panel.getByLabel('Video URL').press('Enter');
     await expect.poll(()=>sources).toEqual(['/session/players/1/source']);
+});
+
+test('Overlays keep independent controls on supported players',async({page})=>{
+    const players=[{...player('1'),type:'STASH_API',opacity:50},player('2')];
+    const histories={DEFAULT:{recentUrls:[],recentUrlNames:{}},STASH_API:{recentUrls:[],recentUrlNames:{}}};
+    await page.route('http://pippy.test/**',route=>{
+        const req=route.request(),url=new URL(req.url());
+        if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(url.pathname.endsWith('/state'))return route.fulfill({json:stateResponse({players,histories})});
+        expect(url.pathname).toBe('/session/players/1/overlays');
+        for(const [key,value] of new URLSearchParams(req.postData()))
+            players[0][key]=key==='showSpeedOverlay'?value==='true':Number(value);
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    const panel=page.getByRole('tabpanel');
+    await panel.getByText('Overlays',{exact:true}).click();
+    const group=panel.locator('[data-group=overlays]');
+    const rating=group.getByRole('slider',{name:'Rating overlay opacity'});
+    const speed=group.getByRole('slider',{name:'Playback speed overlay opacity'});
+    await expect(group.getByRole('switch',{name:'Show playback speed overlay'})).toBeChecked();
+    await expect(rating).toHaveValue('100');
+    await expect(speed).toHaveValue('100');
+    await rating.press('Home');
+    await expect.poll(()=>players[0].ratingOverlayOpacity).toBe(0);
+    await speed.press('ArrowLeft');
+    await expect.poll(()=>players[0].speedOverlayOpacity).toBe(99);
+    const toggle=group.getByRole('switch',{name:'Show playback speed overlay'});
+    await toggle.click();
+    await expect.poll(()=>players[0].showSpeedOverlay).toBe(false);
+    for(const [name,field,initial] of [['Rating','ratingOverlayPosition',9],['Playback speed','speedOverlayPosition',3]]){
+        const grid=group.getByRole('group',{name:name+' overlay position'});
+        await expect(grid.locator('[aria-pressed=true]')).toHaveText(String(initial));
+        for(let n=1;n<=9;n++){
+            await grid.getByRole('button',{name:String(n),exact:true}).click();
+            await expect.poll(()=>players[0][field]).toBe(n);
+            await expect(grid.locator('[aria-pressed=true]')).toHaveText(String(n));
+        }
+    }
+    expect(players[0].opacity).toBe(50);
+    expect(players[0].showRatingOverlay).toBe(true);
+    await page.reload();
+    await expect(toggle).not.toBeChecked();
+    await expect(speed).toHaveValue('99');
+    await group.getByRole('button',{name:'Reset playback speed overlay opacity'}).click();
+    await expect.poll(()=>players[0].speedOverlayOpacity).toBe(100);
+    await page.getByRole('tab',{name:'Player 2'}).click();
+    await expect(group.getByRole('switch')).toHaveCount(1);
+    await expect(toggle).toBeChecked();
+    await expect(rating).toHaveCount(0);
+    await expect(group.locator('.overlay-grid [aria-pressed=true]')).toHaveText('3');
 });

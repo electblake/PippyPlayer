@@ -106,6 +106,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .loop-playlist input:checked{background:var(--accent);border-color:var(--accent)}
 .loop-playlist input:checked:before{background:white;transform:translateX(18px)}
 .range{margin-top:16px}
+.overlay-grid{display:grid;grid-template-columns:repeat(3,48px);gap:6px;direction:ltr;margin:10px auto 0;width:max-content}
+.overlay-grid button{padding:0;border-radius:12px}
+.overlay-grid button[aria-pressed=false]{background:color-mix(in srgb,var(--accent) 14%,var(--surface));color:var(--on-surface)}
+[data-overlay]+[data-overlay]{margin-top:20px}
 .timeline>.row{margin-top:0}
 .range label{display:flex;justify-content:space-between}
 .range output{font-variant-numeric:tabular-nums;color:var(--primary)}
@@ -301,7 +305,6 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <div class="range"><label for="size">Size <output id="sizeValue">30%</output></label><div class="slider"><input type="range" id="size" name="size" min="15" max="90" value="30"><span></span></div></div>
 <div class="range"><label for="zoom">Zoom <output id="zoomValue">1.0×</output></label><div class="slider"><input type="range" id="zoom" name="zoom" min="1" max="3" step="0.1" value="1"><span></span></div></div></details>
 <details name="controls" data-group="display" class="card control-group"><summary>Display</summary>
-<label class="loop-playlist">Show rating overlay<input type="checkbox" role="switch" id="showRatingOverlay"></label>
 <div class="range"><label for="opacity">Opacity <output id="opacityValue">100%</output></label><div class="slider"><input type="range" id="opacity" name="opacity" min="0" max="100" value="100"><span></span></div></div>
 <div class="range"><label for="edgeSoftness">Edge softness <output id="edgeSoftnessValue">0%</output></label><div class="slider"><input type="range" id="edgeSoftness" name="edgeSoftness" min="0" max="100" value="0"><span></span></div></div>
 <div class="edge-options">
@@ -314,6 +317,18 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <label class="loop-playlist">Per edge<input type="checkbox" role="switch" id="fadeFalloffAdvanced" aria-label="Per-edge fade falloff" data-edges="fadeFalloff"></label>
 </div>
 <div class="range"><label for="cornerRadius">Corner radius <output id="cornerRadiusValue">0%</output></label><div class="slider"><input type="range" id="cornerRadius" name="cornerRadius" min="0" max="100" value="0"><span></span></div></div></details>
+<details name="controls" data-group="overlays" class="card control-group"><summary>Overlays</summary>
+<fieldset data-overlay="rating">
+<label class="loop-playlist">Show rating overlay<input type="checkbox" role="switch" id="showRatingOverlay"></label>
+<div class="range"><label for="ratingOverlayOpacity">Opacity <output id="ratingOverlayOpacityValue">100%</output></label><div class="slider"><input type="range" aria-label="Rating overlay opacity" id="ratingOverlayOpacity" min="0" max="100" value="100"><span></span></div></div>
+<div class="overlay-grid" role="group" aria-label="Rating overlay position" data-position-field="ratingOverlayPosition"></div>
+</fieldset>
+<fieldset data-overlay="speed">
+<label class="loop-playlist">Show playback speed overlay<input type="checkbox" role="switch" id="showSpeedOverlay"></label>
+<div class="range"><label for="speedOverlayOpacity">Opacity <output id="speedOverlayOpacityValue">100%</output></label><div class="slider"><input type="range" aria-label="Playback speed overlay opacity" id="speedOverlayOpacity" min="0" max="100" value="100"><span></span></div></div>
+<div class="overlay-grid" role="group" aria-label="Playback speed overlay position" data-position-field="speedOverlayPosition"></div>
+</fieldset>
+</details>
 <details name="controls" data-group="crop" class="card control-group"><summary>Cropping</summary>
 <div class="range"><label for="cropTop">Top crop <output id="cropTopValue">0%</output></label><div class="slider"><input type="range" id="cropTop" name="cropTop" min="-50" max="0" value="0"><span></span></div></div>
 <div class="range"><label for="cropRight">Right crop <output id="cropRightValue">0%</output></label><div class="slider"><input type="range" id="cropRight" name="cropRight" min="-50" max="0" value="0"><span></span></div></div>
@@ -1034,7 +1049,10 @@ panel.querySelector('[data-control="clearPlaylistCache"]').onclick=async()=>{
     await sharedRequest('/playlist-cache/clear',{method:'POST'});
     status.textContent='Playlist cache cleared.';
 };
-const rangeFields = [...displayFields,'size','zoom','volume','offsetX','offsetY','cropTop','cropRight','cropBottom','cropLeft'];
+const stash=initial.type.startsWith('STASH_');
+if(!stash)panel.querySelector('[data-overlay="rating"]').remove();
+const overlayFields=Array.from(panel.querySelectorAll('[data-overlay] input[type=range]'),input=>input.dataset.control);
+const rangeFields = [...displayFields,...overlayFields,'size','zoom','volume','offsetX','offsetY','cropTop','cropRight','cropBottom','cropLeft'];
 let position = 'BOTTOM_RIGHT';
 let confirmedPosition;
 let positionWrites=0;
@@ -1184,7 +1202,7 @@ const favouriteSources=panel.querySelector('[data-control="favouriteSources"]');
 const favouriteSearch=panel.querySelector('[data-control="favouriteSearch"]');
 const favouriteList=panel.querySelector('[data-control="favouriteUrls"]');
 const playFavourites=panel.querySelector('[data-control="playFavourites"]');
-const stash=initial.type.startsWith('STASH_');
+
 const favouriteButton=panel.querySelector('[data-action="favourite"]');
 const stars=[];
 let ratingKey,sceneId;
@@ -1361,7 +1379,7 @@ async function apply(field,value,action='config'){
     }
     const previous=layoutWrites.get(field);
     // Coalesce unsent drag values without crossing a link change or another player's edit.
-    if(previous?.queued&&previous.panel===panel&&previous.action===action&&displayFields.includes(field)&&action==='config'){
+    if(previous?.queued&&previous.panel===panel&&previous.action===action&&action!=='link'&&(displayFields.includes(field)||overlayFields.includes(field))){
         previous.body.set(field,value);
         return;
     }
@@ -1372,7 +1390,7 @@ async function apply(field,value,action='config'){
         return request(action,body);
     };
     edit.done=previous?previous.done.then(send):send();
-    if(layout)layoutWrites.set(field,edit);
+    if(layout||action==='overlays')layoutWrites.set(field,edit);
     pendingFields.add(field);
     try {await edit.done;}
     finally {
@@ -1426,8 +1444,9 @@ function appendLink(row,id,name){
 }
 for(const id of rangeFields){
     const input=panel.querySelector('[data-control="'+id+'"]');
-    const live=displayFields.includes(id);
-    if(live)input.oninput=()=>{labels();return apply(id,input.value);};
+    const action=overlayFields.includes(id)?'overlays':'config';
+    const live=displayFields.includes(id)||action==='overlays';
+    if(live)input.oninput=()=>{labels();return apply(id,input.value,action);};
     else{
         input.oninput=()=>{pendingFields.add(id);labels();};
         input.onchange=()=>apply(id,input.value);
@@ -1441,7 +1460,7 @@ for(const id of rangeFields){
     reset.onclick=()=>{
         input.value=input.defaultValue;
         labels();
-        return apply(id,input.value);
+        return apply(id,input.value,action);
     };
     const row=input.closest('.range');
     row.append(reset);
@@ -1532,8 +1551,24 @@ for(const button of speeds)button.onclick=async()=>{
 const frameDrops=panel.querySelector('.frame-drops span');
 const copyMessage=panel.querySelector('.copy-message');
 copyMessage.onclick=()=>copyText(frameDrops.textContent,copyMessage);
-const ratingOverlay=panel.querySelector('[data-control="showRatingOverlay"]');
-if(!stash)ratingOverlay.parentElement.remove();
+const speedOverlay=panel.querySelector('[data-control="showSpeedOverlay"]');
+speedOverlay.onchange=()=>apply('showSpeedOverlay',speedOverlay.checked,'overlays');
+const overlayGrids=panel.querySelectorAll('.overlay-grid');
+function selectOverlaySlot(grid,slot){
+    for(const button of grid.children)button.setAttribute('aria-pressed',String(Number(button.value)===slot));
+}
+for(const grid of overlayGrids){
+    for(let slot=1;slot<=9;slot++){
+        const button=document.createElement('button');
+        button.type='button';
+        button.value=button.textContent=String(slot);
+        button.onclick=()=>{
+            selectOverlaySlot(grid,slot);
+            return apply(grid.dataset.positionField,slot,'overlays');
+        };
+        grid.append(button);
+    }
+}
 for(const id of linkedSwitches){
     const input=panel.querySelector('[data-control="'+id+'"]');
     if(!input)continue;
@@ -1557,7 +1592,7 @@ else playlistTag.onchange=tagMode.onchange=async()=>{
     finally{pendingFields.delete('playlistTag');}
     refresh(await readState());
 };
-const displaySwitches=panel.querySelectorAll('.linked-switch input,[data-edges]');
+const displaySwitches=panel.querySelectorAll('.linked-switch input,[data-edges],[data-control="showSpeedOverlay"]');
 for(const input of panel.querySelectorAll('[data-edges]'))input.onchange=()=>apply(input.dataset.control,input.checked);
 const face=Object.fromEntries([...panel.querySelectorAll('[data-face]')].map(el=>[el.dataset.face,el]));
 let faceState,faceErrorField;
@@ -1680,6 +1715,10 @@ favouriteButton.setAttribute('aria-label',favouriteButton.title);
 }
 if(sorting.isConnected&&!pendingFields.has('sorting'))sorting.value=s.sorting;
 if(frameDrops.textContent!==s.frameDrops)frameDrops.textContent=s.frameDrops;
+for(const grid of overlayGrids){
+    const field=grid.dataset.positionField;
+    if(!layoutWrites.has(field))selectOverlaySlot(grid,s[field]);
+}
 for(const input of displaySwitches){
     if(!pendingFields.has(input.dataset.control)&&!layoutWrites.has(input.dataset.control))input.checked=s[input.dataset.control];
 }

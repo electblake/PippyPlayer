@@ -2,6 +2,7 @@ package app.pippyplayer.tv
 
 import android.app.Application
 import android.content.Context
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -26,6 +27,44 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerRuntimeTest {
+    @Test fun overlaysKeepSeparateAppearanceAcrossRestartAndLeaveTheWindowAlone() {
+        val shared = PlaybackSettings(context)
+        val runtime = PlayerRuntime(context, "1", shared, resources)
+        val position = runtime.position
+        fun slot(view: View) = (view.layoutParams as FrameLayout.LayoutParams).gravity
+        assertEquals(Gravity.BOTTOM or Gravity.END, slot(runtime.stars))
+        assertEquals(Gravity.TOP or Gravity.END, slot(runtime.speedLabel))
+        assertTrue(runtime.settings.showSpeedOverlay)
+        runtime.configure(null, null, null, null, opacity = 50)
+        for (index in 1..9) {
+            runtime.configureOverlays(index, 50, 10 - index, 0, true)
+            val x = listOf(Gravity.START, Gravity.CENTER_HORIZONTAL, Gravity.END)
+            val y = listOf(Gravity.TOP, Gravity.CENTER_VERTICAL, Gravity.BOTTOM)
+            assertEquals(x[(index-1)%3] or y[(index-1)/3], slot(runtime.stars))
+            assertEquals(x[(9-index)%3] or y[(9-index)/3], slot(runtime.speedLabel))
+        }
+        assertEquals(position, runtime.position)
+        assertEquals(0.5f, runtime.layout.alpha)
+        assertEquals(0.34f, runtime.stars.alpha)
+        assertEquals(0f, runtime.speedLabel.alpha)
+        runtime.player.setPlaybackSpeed(2.5f)
+        runtime.configureOverlays(5, null, 7, 100, false)
+        assertEquals(View.GONE, runtime.speedLabel.visibility)
+        runtime.configureOverlays(null, null, null, null, true)
+        assertEquals(View.VISIBLE, runtime.speedLabel.visibility)
+        assertEquals(2.5f, runtime.player.playbackParameters.speed)
+        runtime.configureOverlays(null, null, null, null, false)
+        runtime.release()
+        val restored = PlayerRuntime(context, "1", shared, resources)
+        assertFalse(restored.settings.showSpeedOverlay)
+        assertTrue(restored.settings.showRatingOverlay)
+        assertEquals(Gravity.CENTER, slot(restored.stars))
+        assertEquals(Gravity.BOTTOM or Gravity.START, slot(restored.speedLabel))
+        assertEquals(0.34f, restored.stars.alpha)
+        assertEquals(0.68f, restored.speedLabel.alpha)
+        restored.release()
+    }
+
     @Test fun faceSpeedPreferencesAreLocalAndSeparateFromManualSpeed() {
         val shared = PlaybackSettings(context)
         val runtime = PlayerRuntime(context, "1", shared, resources)
@@ -638,7 +677,7 @@ class PlayerRuntimeTest {
                 val y = (screen.height() - h) * (i / 5) / 2 + crop.top + WindowGeometry.percentPixels(-4, screen.height())
                 for (direction in listOf(View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL)) {
                     with(runtime.layout) {
-                        android.view.Gravity.apply(gravity, width, height, screen, this.x, this.y, bounds, direction)
+                        Gravity.apply(gravity, width, height, screen, this.x, this.y, bounds, direction)
                     }
                     assertEquals(anchor.name, android.graphics.Rect(x, y, x + crop.width(), y + crop.height()), bounds)
                 }

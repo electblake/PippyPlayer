@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-20
+
+### Added
+
+- Added an Overlays group with separate visibility switches, opacity sliders and numbered 3×3 position grids for ratings and automatic playback speed.
+- Saved each overlay’s appearance per player and kept its position relative to the visible window after cropping or resizing.
+
+### Changed
+
+- Moved Show rating overlay from Display to Overlays and preserved its saved state and links across players.
+
 ## [0.57.0] - 2026-12-20
 
 ### Added

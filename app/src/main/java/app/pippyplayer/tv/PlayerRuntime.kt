@@ -67,7 +67,6 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
     private fun overlayLabel() = TextView(this).apply {
         setTextColor(android.graphics.Color.WHITE)
-        alpha = 0.68f
         textSize = 16f
         setSingleLine()
         setShadowLayer(3f, 0f, 1f, android.graphics.Color.BLACK)
@@ -385,8 +384,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             }
         }.apply {
             addView(picture, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-            addView(stars, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END))
-            addView(speedLabel, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+            addView(stars, FrameLayout.LayoutParams(-2, -2))
+            addView(speedLabel, FrameLayout.LayoutParams(-2, -2))
+            layoutOverlay(stars, settings.ratingOverlayPosition, settings.ratingOverlayOpacity)
+            layoutOverlay(speedLabel, settings.speedOverlayPosition, settings.speedOverlayOpacity)
             addView(debugView, FrameLayout.LayoutParams(-1, -2))
             addView(loadingView, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             visibility = View.GONE
@@ -498,6 +499,39 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         updateRatingVisibility()
     }
 
+    private fun layoutOverlay(label: TextView, position: Int, opacity: Int) {
+        val slot = position - 1
+        val horizontal = intArrayOf(Gravity.START, Gravity.CENTER_HORIZONTAL, Gravity.END)[slot % 3]
+        val vertical = intArrayOf(Gravity.TOP, Gravity.CENTER_VERTICAL, Gravity.BOTTOM)[slot / 3]
+        val params = label.layoutParams as FrameLayout.LayoutParams
+        if (params.gravity != (vertical or horizontal)) {
+            params.gravity = vertical or horizontal
+            label.layoutParams = params
+        }
+        // The slider scales the original label treatment within the window's opacity.
+        label.alpha = 0.68f * opacity / 100f
+    }
+
+    fun configureOverlays(ratingPosition: Int?, ratingOpacity: Int?, speedPosition: Int?, speedOpacity: Int?, showSpeed: Boolean?) {
+        if (ratingPosition != null) settings.ratingOverlayPosition = ratingPosition
+        if (ratingOpacity != null) settings.ratingOverlayOpacity = ratingOpacity
+        if (speedPosition != null) settings.speedOverlayPosition = speedPosition
+        if (speedOpacity != null) settings.speedOverlayOpacity = speedOpacity
+        if (ratingPosition != null || ratingOpacity != null)
+            layoutOverlay(stars, settings.ratingOverlayPosition, settings.ratingOverlayOpacity)
+        if (speedPosition != null || speedOpacity != null)
+            layoutOverlay(speedLabel, settings.speedOverlayPosition, settings.speedOverlayOpacity)
+        if (showSpeed != null) {
+            settings.showSpeedOverlay = showSpeed
+            updateSpeedLabel(player.playbackParameters.speed)
+        }
+    }
+
+    private fun updateSpeedLabel(speed: Float) {
+        speedLabel.isVisible = speed != manualSpeed && settings.showSpeedOverlay
+        if (speedLabel.isVisible) speedLabel.text = java.text.DecimalFormat("0.##×").format(speed)
+    }
+
     private fun updateRatingVisibility() {
         stars.visibility = if (settings.showRatingOverlay && stars.text.isNotEmpty()) View.VISIBLE else View.GONE
     }
@@ -562,6 +596,11 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("zoom", zoom).put("volume", volume)
             .put("playlistLimit", settings.playlistLimit).put("skipStars", settings.skipStars)
             .put("showRatingOverlay", settings.showRatingOverlay)
+            .put("showSpeedOverlay", settings.showSpeedOverlay)
+            .put("ratingOverlayOpacity", settings.ratingOverlayOpacity)
+            .put("speedOverlayOpacity", settings.speedOverlayOpacity)
+            .put("ratingOverlayPosition", settings.ratingOverlayPosition)
+            .put("speedOverlayPosition", settings.speedOverlayPosition)
             .put("playlistTags", playlistTags).put("tagId", queue.tagId).put("excludeTag", queue.excludeTag)
             .put("allSkipped", queue.allSkipped)
             .put("queueLength", queue.count)
@@ -733,8 +772,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             FaceSpeed.Stage.FIRST -> settings.absentSpeed
             FaceSpeed.Stage.SECOND -> settings.secondSpeed
         }
-        speedLabel.isVisible = speed != manualSpeed
-        if (speedLabel.isVisible) speedLabel.text = java.text.DecimalFormat("0.##×").format(speed)
+        updateSpeedLabel(speed)
         player.setPlaybackSpeed(speed)
         incoming?.player?.setPlaybackSpeed(speed)
         updateCrossfadeClock()

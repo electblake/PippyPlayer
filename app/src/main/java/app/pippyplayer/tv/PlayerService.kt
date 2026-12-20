@@ -299,6 +299,16 @@ class PlayerService : Service() {
                         }
                         call.respondText("OK")
                     }
+                    post("/overlays") {
+                        val fields = call.receiveParameters()
+                        withContext(Dispatchers.Main) {
+                            players.getValue(call.parameters["playerId"]!!).configureOverlays(
+                                fields["ratingOverlayPosition"]?.toInt(), fields["ratingOverlayOpacity"]?.toInt(),
+                                fields["speedOverlayPosition"]?.toInt(), fields["speedOverlayOpacity"]?.toInt(),
+                                fields["showSpeedOverlay"]?.toBooleanStrict())
+                        }
+                        call.respondText("OK")
+                    }
                     post("/rating-overlay") {
                         val enabled = call.receiveParameters().getAll("enabled")!!.single().toBooleanStrict()
                         withContext(Dispatchers.Main) {

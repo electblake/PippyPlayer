@@ -56,19 +56,21 @@ Select **Archive** to stop a player and remove its tab while keeping its name, s
 
 Opening a top-level group closes the previous one, including **Debug**. Nested groups keep their state. On a touch screen, drag the handle to adjust a slider or tap the track to jump to a value.
 
-In **Playback**, turn on **Change speed when no face is visible** to use a different speed during stretches without faces. Choose a speed and a delay in seconds for each player. The defaults are 2× and one second. Turn on **Second speed change** to switch again after an additional delay. It defaults to 3× five seconds after the first change. Any face cancels the wait. Two consecutive detections restore the speed selected above Volume, including changes you make during automatic playback. The rate appears at the top right of the video only while automatic playback changes the selected speed. Automatic speeds range from 0.5× to 6×.
+In **Playback**, turn on **Change speed when no face is visible** to use a different speed during stretches without faces. Choose a speed and a delay in seconds for each player. The defaults are 2× and one second. Turn on **Second speed change** to switch again after an additional delay. It defaults to 3× five seconds after the first change. Any face cancels the wait. Two consecutive detections restore the speed selected above Volume, including changes you make during automatic playback. The speed overlay appears only while automatic playback changes the selected speed. Automatic speeds range from 0.5× to 6×.
 
 Only the playing video is checked. This works without a saved face or screen sharing and leaves visibility unchanged.
 
 **Playback** includes volume. **Sizing** contains size and zoom.
 
-Tap the link icon beside a setting in **Position**, **Sizing**, **Display**, **Cropping** or **Flip and Rotate** to copy its value to all players that support it. While linked, changing or resetting it on any player updates every player. New players inherit linked values. Tap the icon again to edit independently and keep the current values.
+Tap the link icon beside a setting in **Position**, **Sizing**, **Display**, **Overlays**, **Cropping** or **Flip and Rotate** to copy its value to all players that support it. While linked, changing or resetting it on any player updates every player. New players inherit linked values. Tap the icon again to edit independently and keep the current values.
 
 In **Position**, use **−5%**, **−1%**, **+1%** or **+5%** to adjust an offset in percentage points. Each player keeps its own grid position.
 
 **Display** changes each player as you drag. **Opacity** ranges from invisible (0%) to opaque (100%, the default). Audio and remote controls stay active at 0%. **Edge softness** fades all four edges inward from the cropped window. At 0% the edges are sharp. At 100% the fade reaches halfway across the shorter side. **Fade falloff** changes the transition within that width. The default of 50% gives a linear fade. **Corner radius** rounds the window up to half its shorter side. At 100%, a square becomes a circle. Combine it with soft edges for a spotlight. Each slider has its own reset.
 
 Open **Advanced** under **Edge softness** or **Fade falloff** to edit each edge. Turn on **Per edge** to apply those values. Turn it off to use the shared slider. Each player remembers its own settings. Opening or closing **Advanced** leaves them unchanged. Each edge has its own link. Linking an edge leaves **Per edge** unchanged on every player.
+
+In **Overlays**, use each switch to show or hide the rating or playback speed. Rating controls appear on players that support ratings. Each overlay has its own opacity slider and numbered grid inside the visible video window. Positions run from 1 (top left) to 9 (bottom right). Ratings start at 9 and speed at 3 (top right). The player’s Display opacity still applies to both.
 
 Link **Show rating overlay** to show or hide stars together. Each player displays its own video’s rating.
 
