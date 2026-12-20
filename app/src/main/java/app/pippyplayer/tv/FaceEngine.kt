@@ -31,7 +31,9 @@ internal class FaceRun(private val context: Context, private val playerId: Strin
     suspend fun traceWorker(method: String, operation: String) {
         stage = operation
         currentCoroutineContext().job.invokeOnCompletion { cause ->
-            if (cause != null) {
+            if (cause is kotlinx.coroutines.CancellationException) {
+                log("$method stage=$stage cancelled")
+            } else if (cause != null) {
                 log("$method stage=$stage ${cause.stackTraceToString()}")
                 DiagnosticLog.flush()
             }
@@ -61,6 +63,19 @@ internal class Embedding(val method: String, values: FloatArray) {
 
     fun distance(other: Embedding) = 1.0 - similarity(other)
     fun euclidean(other: Embedding) = sqrt(2.0 * distance(other))
+
+    fun serialize(): String {
+        val bytes = ByteBuffer.allocate(unit.size * 4)
+        unit.forEach { bytes.putFloat(it) }
+        return method + ":" + android.util.Base64.encodeToString(bytes.array(), android.util.Base64.NO_WRAP)
+    }
+
+    companion object {
+        fun deserialize(value: String): Embedding {
+            val data = ByteBuffer.wrap(android.util.Base64.decode(value.substringAfter(':'), android.util.Base64.NO_WRAP))
+            return Embedding(value.substringBefore(':'), FloatArray(data.remaining() / 4) { data.float })
+        }
+    }
 }
 
 internal class FaceRegion(val bounds: Rect, val points: FloatArray, val confidence: Float? = null)
@@ -77,12 +92,12 @@ internal class BundledDetector : LandmarkDetector {
         .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL).build())
 
     override fun detect(bitmap: Bitmap): List<FaceRegion> =
-        Tasks.await(detector.process(InputImage.fromBitmap(bitmap, 0))).sortedBy { it.boundingBox.left }.map { face ->
+        Tasks.await(detector.process(InputImage.fromBitmap(bitmap, 0))).sortedBy { it.boundingBox.left }.mapNotNull { face ->
             val types = intArrayOf(FaceLandmark.LEFT_EYE, FaceLandmark.RIGHT_EYE, FaceLandmark.NOSE_BASE,
                 FaceLandmark.MOUTH_LEFT, FaceLandmark.MOUTH_RIGHT)
             val points = FloatArray(10)
             types.forEachIndexed { i, type ->
-                val position = face.getLandmark(type)!!.position
+                val position = face.getLandmark(type)?.position ?: return@mapNotNull null
                 points[2 * i] = position.x
                 points[2 * i + 1] = position.y
             }

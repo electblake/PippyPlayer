@@ -22,6 +22,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import android.view.View
+import androidx.core.view.isVisible
 import android.view.WindowManager
 import org.json.JSONObject
 import kotlinx.coroutines.CompletableDeferred
@@ -73,6 +74,11 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     lateinit var videoSurface: View
     lateinit var window: PlayerWindow
     private var globallyHidden = false
+    val face = PlayerFace(this)
+    var frameGeneration = 0L
+        private set
+    var frameReady = false
+        private set
     lateinit var manager: WindowManager
     lateinit var layout: WindowManager.LayoutParams
     var aspect = 16f / 9f
@@ -89,6 +95,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     var decoderName: String? = null
     var lastResume = "No resume requested"
     private var frameDrops = ""
+    val droppedFrames get() = player.videoDecoderCounters?.droppedBufferCount
     private var sampledDrops = 0
     private var sampledDecoder: androidx.media3.exoplayer.DecoderCounters? = null
     private var previousProgress: PlaybackSample? = null
@@ -215,6 +222,9 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         player.addListener(loadingListener)
         player.addListener(PlayerVisibilityListener(window))
         player.addListener(object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                frameReady = true
+            }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id STATE $playbackState playing=${player.isPlaying} item=${queue.index}")
                 scheduleProgress()
@@ -230,6 +240,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id LOADING value=$isLoading bufferedMs=${player.totalBufferedDuration} sharedSampleBytes=${playbackResources.loadControl.allocatedBytes}")
             }
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                frameGeneration++
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id DISCONTINUITY reason=$reason from=${oldPosition.mediaItem?.mediaId}@${oldPosition.positionMs} to=${newPosition.mediaItem?.mediaId}@${newPosition.positionMs}")
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -376,6 +387,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("cropTop", settings.cropTop).put("cropRight", settings.cropRight)
             .put("cropBottom", settings.cropBottom).put("cropLeft", settings.cropLeft)
             .put("visible", window.visibility == View.VISIBLE)
+            .put("face", face.snapshot(window.isVisible && layout.alpha > 0f))
             .put("loopPlaylist", settings.loopPlaylist)
             .put("repeatOne", player.repeatMode == Player.REPEAT_MODE_ONE)
             .put("playbackState", playbackState())
@@ -447,9 +459,17 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
     fun setGlobalHidden(hidden: Boolean) {
         globallyHidden = hidden
-        val alpha = if (hidden) 0f else settings.opacity / 100f
+        val alpha = if (hidden) 0f else settings.opacity / 100f * face.opacity
         if (layout.alpha == alpha) return
         layout.alpha = alpha
+        manager.updateViewLayout(window, layout)
+    }
+
+    fun applyFaceOpacity() = setGlobalHidden(globallyHidden)
+
+    fun excludeFromProjection(exclude: Boolean) {
+        val flag = WindowManager.LayoutParams.FLAG_SECURE
+        layout.flags = if (exclude) layout.flags or flag else layout.flags and flag.inv()
         manager.updateViewLayout(window, layout)
     }
 
@@ -518,6 +538,8 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         settings.repeatOne = player.repeatMode == Player.REPEAT_MODE_ONE
     }
     fun stop() {
+        frameReady = false
+        frameGeneration++
         cancelErrorAction()
         DiagnosticLog.write(this, "player=$id STOP")
         sourceRequest.cancel()
@@ -610,6 +632,8 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     fun loadQueue() {
+        frameReady = false
+        frameGeneration++
         cancelErrorAction()
         if (queue.count == 0) {
             clearRating()
@@ -797,6 +821,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         "suppression=${player.playbackSuppressionReason}  rendered=${player.videoDecoderCounters?.renderedOutputBufferCount}"
 
     fun release() {
+        face.disable()
         DiagnosticLog.write(this, "player=$id RELEASE begin")
         sourceRequest.cancel()
         clearRating()

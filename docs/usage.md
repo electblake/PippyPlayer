@@ -20,6 +20,17 @@ Select **Test remote**, return to the main player and press Pause or Play/Pause 
 
 Sync requires the TV to deliver the key and the main player to report a paused media session within two seconds. On Android 13 or later, PippyPlayer checks the session Android targets for media keys. Earlier versions use the highest-priority active session. Hidden videos pause too. Use **Pause all** on the web remote to resume the videos that were playing. Turning off sync leaves the Android permissions in place until you revoke them in the same settings screens.
 
+### Face visibility
+
+1. On the TV, open **Facial Recognition** to choose a detector and recognizer. Both built-in models work offline. Use **Run test** to check the selected pair.
+2. In the remote, play a video on the overlay player. Under **Facial recognition**, select **Capture face**. The leftmost face with usable landmarks becomes the reference. A frame without a face leaves the previous reference intact.
+3. On a different player, turn on **Use as main video**. Matching reads that player's decoded video directly, before overlays are composited. The main video selection is shared by all automatic overlays.
+4. On the overlay, enable **Auto show/hide by face**. The overlay starts hidden and appears on the first match. **Hide delay** starts on the first missed match and resets when the face returns. Fade times are in seconds. **Hide all** takes precedence. Playback continues while automatically hidden.
+
+For external video, start the service and select **Share main video** on the TV. Choose **Share one app** in Android's consent dialog and select the video app. Availability depends on the TV and the video app. Protected content cannot be captured. Full-display sharing can include other apps and system overlays and is unsuitable for isolating one video. Use **Stop sharing** to end the session. Changing the main video resets automatic visibility.
+
+References stay in the player's private settings on the TV. Switching recognition methods does not convert existing references. **Replace face** uses the newly selected method. **Clear face** removes the reference and restores manual control. Session controls reset when the service stops. Saved references, delays and fades persist. The remote and diagnostic logs receive no face images or embeddings.
+
 ### Remote behavior
 
 If the TV becomes unreachable, the remote checks for a connection automatically. It refreshes player controls from the TV when the connection returns. Failed commands are never replayed. Reloading the page restores the selected player, open group and scroll position when available.

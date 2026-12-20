@@ -6,7 +6,55 @@ test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
-const player=id=>({type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showRatingOverlay:true,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
+const player=id=>({face:{saved:false,enabled:false,visible:false,capturing:false,message:'',delay:3,fadeIn:false,fadeOut:false,fadeInTime:1,fadeOutTime:1},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showRatingOverlay:true,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
+
+test('face controls keep independent timing, visibility and saved status',async({page})=>{
+    const players=[player('1'),player('2')];
+    const state={players,faceSource:'2',faceCaptureReady:true,faceDetectorReady:true,recentUrls:[],recentUrlNames:{}};
+    players[0].queueLength=1;
+    const face=players[0].face;
+    await page.route('http://pippy.test/**',route=>{
+        const r=route.request(),p=new URL(r.url()).pathname;
+        if(p==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(p==='/session/state')return route.fulfill({json:stateResponse(state)});
+        expect(p).toBe('/session/players/1/face');
+        const body=new URLSearchParams(r.postData()),field=body.get('field'),value=body.get('value');
+        if(field==='capture'||field==='clear')face.saved=field==='capture';
+        else face[field]=JSON.parse(value);
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    const group=page.locator('#player-panel-1 .face-controls');
+    await group.locator('summary').click();
+    const field=key=>group.locator('[data-face="'+key+'"]');
+    await expect(field('enabled')).toBeHidden();
+    await field('capture').click();
+    await expect(field('status')).toHaveText('Face saved');
+    await field('enabled').check();
+    await expect(field('visibility')).toHaveText('Hidden');
+    face.visible=true;
+    await expect(field('visibility')).toHaveText('Visible');
+    await expect(field('delay')).toHaveValue('3');
+    await field('delay').fill('0');
+    await field('delay').blur();
+    await expect.poll(()=>face.delay).toBe(0);
+    for(const key of ['fadeIn','fadeOut']){
+        await expect(field(key+'Time')).toBeHidden();
+        await field(key).check();
+        await expect(field(key+'Time')).toBeVisible();
+        await expect(field(key+'Time')).toHaveValue('1');
+    }
+    await field('fadeInTime').fill('1.5');
+    await field('fadeInTime').blur();
+    await expect.poll(()=>face.fadeInTime).toBe(1.5);
+    await field('fadeIn').uncheck();
+    await expect(field('fadeInTime')).toBeHidden();
+    await expect(field('fadeOutTime')).toBeVisible();
+    expect(players[1].face.saved).toBe(false);
+    await field('clear').click();
+    await expect(field('enabled')).toBeHidden();
+    await expect(field('capture')).toHaveText('Capture face');
+});
 
 test('Path browses folders by remote, restores focus and replays recents without browsing',async({page})=>{
     const type='STASH_PATH',source='7?sortby=date&sortdir=desc',name='/Videos/A & B';
@@ -275,7 +323,7 @@ test('saved scene filters scroll to the last selection without typing',async({pa
     await page.goto('http://pippy.test/session');
     const search=page.getByLabel('Saved scene filter'),buttons=page.locator('.suggestions button');
     const groups=page.getByRole('tabpanel').locator(':scope > details.card');
-    await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Sizing','Display','Cropping','Flip and Rotate']);
+    await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Sizing','Display','Cropping','Flip and Rotate','Facial recognition']);
     await expect(groups.nth(1).locator('label').first()).toHaveText('Saved scene filter');
     await expect(groups.nth(1).getByLabel('Orientation')).toBeVisible();
     await search.focus();
@@ -1289,7 +1337,7 @@ test('adding players selects their source, color and shared history by type',asy
     await expect(page.locator('#player-4-url')).toHaveAccessibleName('Stash URL');
     for(const id of [1,2,4]){
         const groups=page.locator('#player-panel-'+id+' > details.card');
-        await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent URLs/,'Position','Sizing','Display','Cropping','Flip and Rotate']);
+        await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent URLs/,'Position','Sizing','Display','Cropping','Flip and Rotate','Facial recognition']);
         await expect(groups.nth(1).locator('[data-control="url"]')).toHaveCount(1);
         if(id===4)await expect(groups.first().locator('[data-control="sorting"]')).toHaveCount(0);
         else await expect(groups.first().locator('[data-control="sorting"] option[value="RANDOM"]')).toHaveText('Random');
@@ -1496,7 +1544,7 @@ for(const kind of ['Tag','Performer']){
         const groups=panel.locator(':scope > details.card');
         const summary=groups.last().locator(':scope > summary');
         const headers=groups.locator(':scope > summary');
-        await expect(headers).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Sizing','Display','Cropping','Flip and Rotate','Saved scene filter']);
+        await expect(headers).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Sizing','Display','Cropping','Flip and Rotate','Facial recognition','Saved scene filter']);
         const source=groups.nth(1);
         await expect(source.locator('label').first()).toHaveText(kind+' name');
         await expect(source.locator('input:visible,select:visible').evaluateAll(controls=>

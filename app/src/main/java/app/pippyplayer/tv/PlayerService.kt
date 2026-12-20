@@ -31,6 +31,8 @@ class PlayerService : Service() {
     private lateinit var playbackResources: PlaybackResources
     private var stateRevision = 0L
     private val players = linkedMapOf<String, PlayerRuntime>()
+    private val faces by lazy { FaceMonitor(this, players) }
+    private lateinit var notification: Notification
     private var pausedAll = false
     private var hiddenAll = false
 
@@ -43,6 +45,7 @@ class PlayerService : Service() {
     private fun addPlayer(id: String): PlayerRuntime = PlayerRuntime(this, id, shared, playbackResources).also {
         it.setGlobalPause(pausedAll)
         it.setGlobalHidden(hiddenAll)
+        if (PlayerState.sharing) it.excludeFromProjection(true)
         players[id] = it
     }
     private fun logStash(event: String) = DiagnosticLog.write(this, "REMOTE Stash $event")
@@ -77,6 +80,8 @@ class PlayerService : Service() {
                     val state = withContext(Dispatchers.Main) {
                         JSONObject().put("revision", ++stateRevision).put("players", JSONArray(players.values.map { it.snapshot() }))
                             .put("pausedAll", pausedAll).put("hiddenAll", hiddenAll)
+                            .put("faceSource", faces.source)
+                            .put("faceCaptureReady", faces.captureReady).put("faceDetectorReady", faces.detectorReady)
                             .put("archivedPlayers", JSONArray(shared.archivedPlayers.map {
                                 JSONObject().put("id", it.id).put("name", it.name)
                             }))
@@ -163,6 +168,15 @@ class PlayerService : Service() {
                     call.respondText("OK")
                 }
                 route("/players/{playerId}") {
+                    post("/face") {
+                        val fields = call.receiveParameters()
+                        withContext(Dispatchers.Main) {
+                            val player = players.getValue(call.parameters["playerId"]!!)
+                            faces.configure(player, fields.getAll("field")!!.single(), fields.getAll("value")!!.single())
+                            if (PlayerState.sharing && faces.source != "screen") stopProjection()
+                        }
+                        call.respondText("OK")
+                    }
                     post("/recent-url-delete") {
                         val url = call.receiveParameters().getAll("url")!!.single()
                         withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).history.removeRecentUrl(url) }
@@ -178,6 +192,7 @@ class PlayerService : Service() {
                     post("/archive") {
                         val id = call.parameters["playerId"]!!
                         withContext(Dispatchers.Main) {
+                            faces.removed(players.getValue(id))
                             players.remove(id)!!.release()
                             shared.archivePlayer(id)
                         }
@@ -201,6 +216,7 @@ class PlayerService : Service() {
                     delete {
                         val id = call.parameters["playerId"]!!
                         withContext(Dispatchers.Main) {
+                            faces.removed(players.getValue(id))
                             players.getValue(id).release()
                             players.remove(id)
                             shared.removePlayer(id)
@@ -359,9 +375,10 @@ class PlayerService : Service() {
         val notifications = getSystemService(NotificationManager::class.java)
         notifications.createNotificationChannel(NotificationChannel("playback", "PippyPlayer", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        startForeground(1, Notification.Builder(this, "playback").setContentTitle("PippyPlayer")
+        notification = Notification.Builder(this, "playback").setContentTitle("PippyPlayer")
             .setContentText("Local controller is running").setSmallIcon(R.drawable.icon)
-            .setContentIntent(open).setOngoing(true).build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            .setContentIntent(open).setOngoing(true).build()
+        startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         shared.playerIds.forEach { addPlayer(it) }
         server.start(wait = false)
         PlayerState.controllerPort = runBlocking { server.engine.resolvedConnectors().single().port }
@@ -374,6 +391,16 @@ class PlayerService : Service() {
         players.values.forEach { it.setDebugEnabled(enabled) }
     }
     override fun onStartCommand(intent: Intent, flags: Int, startId: Int): Int {
+        if (intent.hasExtra("projection")) {
+            startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            val manager = getSystemService(android.media.projection.MediaProjectionManager::class.java)
+            val token = intent.getParcelableExtra<Intent>("projection")!!
+            val projection = manager.getMediaProjection(Activity.RESULT_OK, token)!!
+            faces.share { SharedVideo(this, projection, ::stopProjection) }
+            PlayerState.sharing = true
+        }
+        if (intent.action == "stopProjection") stopProjection()
         if (intent.hasExtra("debugEnabled")) setDebugEnabled(intent.getBooleanExtra("debugEnabled", false))
         return START_NOT_STICKY
     }
@@ -381,7 +408,14 @@ class PlayerService : Service() {
         super.onConfigurationChanged(newConfig)
         players.values.forEach(PlayerRuntime::updateWindow)
     }
+    private fun stopProjection() {
+        faces.stopSharing()
+        PlayerState.sharing = false
+        startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+    }
     override fun onDestroy() {
+        faces.close()
+        PlayerState.sharing = false
         DiagnosticLog.write(this, "SERVICE STOP begin")
         PauseSync.pauseAll = null
         server.stop(0, 0)

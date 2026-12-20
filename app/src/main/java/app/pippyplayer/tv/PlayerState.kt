@@ -16,6 +16,7 @@ enum class Position(relativeGravity: Int) {
     val gravity = Gravity.getAbsoluteGravity(relativeGravity, View.LAYOUT_DIRECTION_LTR)
 }
 object PlayerState {
+    var sharing by mutableStateOf(false)
     var running by mutableStateOf(false)
     var debugEnabled by mutableStateOf(false)
     var controllerPort by mutableStateOf(0)

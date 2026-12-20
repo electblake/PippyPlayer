@@ -13,9 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added face test timings and run IDs to the TV and web remote diagnostic logs.
 - Added optional YuNet, RetinaFace and BlazeFace detectors and a second MobileFaceNet recognizer on Android TV.
 - Added model downloads, offline testing and separate match thresholds for each recognizer.
+- Added per-player face capture, replacement and clearing in the web remote.
+- Added automatic overlay visibility with a hide delay, independent fades and live matching diagnostics.
+- Added a main video selector for PippyPlayer streams and Android screen sharing for external video.
 
 ### Fixed
 
+- Prevented a previous video’s last frame from triggering a match during source changes.
 - Allowed the TV menu to open without an active IPv4 connection.
 
 ## [0.44.0] - 2026-12-19

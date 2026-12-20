@@ -25,6 +25,11 @@ import java.net.Inet4Address
 import java.io.File
 
 class MainActivity : ComponentActivity() {
+    private val shareVideo = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == RESULT_OK) {
+            startForegroundService(Intent(this, PlayerService::class.java).putExtra("projection", it.data!!))
+        } else FaceRun(this).log("Projection unavailable result=${it.resultCode}")
+    }
     private var allowed by mutableStateOf(false)
     private var controllerOrigin by mutableStateOf<String?>(null)
     override fun onResume() {
@@ -51,6 +56,8 @@ class MainActivity : ComponentActivity() {
                 start.isEnabled = allowed && !PlayerState.running
                 stop.isEnabled = PlayerState.running
                 debug.isEnabled = PlayerState.running
+                share.isEnabled = PlayerState.running
+                share.text = if (PlayerState.sharing) "Stop sharing" else "Share main video"
                 debug.text = if (PlayerState.debugEnabled) "Debug info: On" else "Debug info: Off"
                 val connected = PlayerState.running && controllerOrigin != null
                 remoteTitle.text = if (connected) "Remote control" else "Remote offline"
@@ -71,6 +78,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private lateinit var permission: Button
+    private lateinit var share: Button
     private lateinit var start: Button
     private lateinit var stop: Button
     private lateinit var debug: Button
@@ -121,6 +129,11 @@ class MainActivity : ComponentActivity() {
         action("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
         action("Pause sync") { startActivity(Intent(this, PauseSyncActivity::class.java)) }
         action(getString(R.string.face_title)) { startActivity(Intent(this, FaceActivity::class.java)) }
+        share = action("Share main video") {
+            if (PlayerState.sharing) startService(Intent(this, PlayerService::class.java).setAction("stopProjection"))
+            else shareVideo.launch(getSystemService(android.media.projection.MediaProjectionManager::class.java)
+                .createScreenCaptureIntent())
+        }
         action("Diagnostic log") { startActivity(Intent(this, DiagnosticActivity::class.java)) }
         remoteTitle = label(remote, "", 20f).apply {
             setTextColor(getColor(R.color.brand_blue))

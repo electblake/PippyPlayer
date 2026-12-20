@@ -72,6 +72,10 @@ button{box-sizing:border-box;--_size:48px;min-width:0;background:var(--accent);c
 button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,textarea:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .player-navigation>button,#copyLogs{background:linear-gradient(125deg,var(--brand-blue),var(--brand-purple))}
 .control-group[open]>summary{color:var(--primary)}
+.face-controls output{display:block;margin-block:8px;font-size:14px}
+.face-controls output:empty{display:none}
+.face-controls input[type=number]{width:6rem;padding:10px;color:var(--on-surface);background:var(--surface);border:1px solid var(--outline);font-size:16px}
+.face-controls .row button{padding-inline:8px}
 .primary,.stash-browse{width:100%;margin-top:8px;font-size:16px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .grid button{font-size:22px;border-radius:14px}
@@ -95,8 +99,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .frame-drops{font-size:13px;line-height:1.4;white-space:pre-line;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .playback.seek-times{grid-template-columns:repeat(4,minmax(0,1fr))}
 .loop-playlist{display:flex;align-items:center;justify-content:space-between;min-height:48px;cursor:pointer}
-.loop-playlist input{appearance:none;width:46px;height:28px;border-radius:16px;background:var(--surface-variant);border:2px solid var(--outline);cursor:pointer}
-.loop-playlist input:before{content:"";display:block;width:18px;height:18px;margin:3px;border-radius:50%;background:var(--outline)}
+.loop-playlist input[type=checkbox]{appearance:none;width:46px;height:28px;border-radius:16px;background:var(--surface-variant);border:2px solid var(--outline);cursor:pointer}
+.loop-playlist input[type=checkbox]:before{content:"";display:block;width:18px;height:18px;margin:3px;border-radius:50%;background:var(--outline)}
 .loop-playlist input:checked{background:var(--accent);border-color:var(--accent)}
 .loop-playlist input:checked:before{background:white;transform:translateX(18px)}
 .range{margin-top:16px}
@@ -272,6 +276,20 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <label class="loop-playlist">Flip horizontally<input type="checkbox" role="switch" id="flipHorizontal"></label>
 <label class="loop-playlist">Flip vertically<input type="checkbox" role="switch" id="flipVertical"></label>
 <div class="range"><label for="rotation">Rotation <output id="rotationValue">0°</output></label><div class="slider"><input type="range" id="rotation" name="rotation" min="-360" max="360" value="0"><span></span></div></div></details>
+<details class="card control-group face-controls"><summary>Facial recognition</summary>
+<label class="loop-playlist">Use as main video<input type="checkbox" role="switch" data-face="main"></label>
+<div class="row"><button type="button" data-face="capture">Capture face</button><button type="button" data-face="clear">Clear face</button></div>
+<output data-face="status" aria-live="polite"></output>
+<div data-face="options">
+<label class="loop-playlist">Auto show/hide by face<input type="checkbox" role="switch" data-face="enabled"></label>
+<output data-face="visibility"></output>
+<label class="loop-playlist">Hide delay (s)<input type="number" min="0" step="0.1" inputmode="decimal" data-face="delay"></label>
+<label class="loop-playlist">Fade in<input type="checkbox" role="switch" data-face="fadeIn"></label>
+<label class="loop-playlist">Fade-in duration (s)<input type="number" min="0.1" step="0.1" inputmode="decimal" data-face="fadeInTime"></label>
+<label class="loop-playlist">Fade out<input type="checkbox" role="switch" data-face="fadeOut"></label>
+<label class="loop-playlist">Fade-out duration (s)<input type="number" min="0.1" step="0.1" inputmode="decimal" data-face="fadeOutTime"></label>
+</div>
+</details>
 </form></template>
 <details id="developerTools" class="card control-group"><summary>Debug</summary>
 <label for="playbackErrors">Playback errors</label>
@@ -1311,6 +1329,43 @@ else playlistTag.onchange=tagMode.onchange=async()=>{
 };
 const flips=panel.querySelectorAll('[data-control="flipHorizontal"],[data-control="flipVertical"]');
 for(const input of flips)input.onchange=()=>apply(input.dataset.control,input.checked);
+const face=Object.fromEntries([...panel.querySelectorAll('[data-face]')].map(el=>[el.dataset.face,el]));
+const faceWrites=new Set();
+async function writeFace(field,value){
+    faceWrites.add(field);
+    await request('face',new URLSearchParams({field,value}));
+    faceWrites.delete(field);
+    refresh(await readState());
+}
+for(const [key,el] of Object.entries(face)){
+    if(el.tagName==='BUTTON')el.onclick=()=>writeFace(key,true);
+    if(el.tagName==='INPUT')el.onchange=()=>{
+        if(el.type==='number'&&(!el.value||!el.reportValidity()))return;
+        writeFace(key,el.type==='checkbox'?el.checked:el.value);
+    };
+}
+function showFace(s){
+    const f=s.face;
+    const main=s.faceSource===s.id;
+    if(!faceWrites.has('main'))face.main.checked=main;
+    face.capture.disabled=f.capturing||!s.queueLength||!s.faceCaptureReady;
+    face.capture.textContent=f.capturing?'Capturing…':f.saved?'Replace face':'Capture face';
+    face.clear.hidden=!f.saved;
+    face.clear.disabled=f.capturing;
+    face.status.textContent=!s.faceCaptureReady?'Model installation required on TV':f.message||(f.saved?'Face saved':'');
+    face.options.hidden=!f.saved||main;
+    face.enabled.disabled=!s.faceSource||(!s.faceDetectorReady&&!f.enabled);
+    face.visibility.textContent=!s.faceSource?'No main video selected':f.enabled?
+        (f.present===null?'Waiting for video':f.visible?'Visible':'Hidden'):'';
+    for(const key of ['enabled','fadeIn','fadeOut']){
+        if(!faceWrites.has(key))face[key].checked=f[key];
+    }
+    for(const key of ['delay','fadeInTime','fadeOutTime']){
+        if(document.activeElement!==face[key]&&!faceWrites.has(key))face[key].value=f[key];
+    }
+    face.fadeInTime.parentElement.hidden=!face.fadeIn.checked;
+    face.fadeOutTime.parentElement.hidden=!face.fadeOut.checked;
+}
 const loopPlaylist=panel.querySelector('[data-control="loopPlaylist"]');
 loopPlaylist.onchange=async()=>{
     loopPlaylist.disabled=true;
@@ -1339,6 +1394,7 @@ else sorting.onchange=async()=>{
 };
 function start(){const s=initial;for(const id of ['url',...rangeFields])panel.querySelector('[data-control="'+id+'"]').value=s[id];selectPosition(s.position);labels();showStatus(s);}
 function showStatus(s){
+showFace(s);
 confirmedPosition=s.positionReleased?null:s.position;
 if(button.textContent!==s.name){
     button.textContent=s.name;
@@ -1469,7 +1525,8 @@ function refresh(s){
     if(!ids.includes(activePlayerId))activePlayerId=ids[Math.max(0,Math.min(previousIndex,ids.length-1))];
     document.querySelector('#noPlayers').hidden=ids.length>0;
     for(const player of s.players){
-        const state={...player,...s.histories[player.type],favourites:s.favourites};
+        const state={...player,...s.histories[player.type],favourites:s.favourites,faceSource:s.faceSource,
+            faceCaptureReady:s.faceCaptureReady,faceDetectorReady:s.faceDetectorReady};
         if(!controllers.has(player.id))mountPlayer(state);
         controllers.get(player.id).showStatus(state);
     }

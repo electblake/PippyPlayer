@@ -20,6 +20,29 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class FaceEngineTest {
+    @Test fun matchingChecksEveryFaceOncePerEncoderAcrossPlayers() {
+        val a = Embedding("rgb", floatArrayOf(1f, 0f))
+        val b = Embedding("rgb", floatArrayOf(0f, 1f))
+        val c = Embedding("rgb", floatArrayOf(-1f, 0f))
+        val refs = mapOf("a" to FaceReference(Recognition.BUILTIN, a),
+            "b" to FaceReference(Recognition.BUILTIN, b), "c" to FaceReference(Recognition.BUILTIN, c))
+        var calls = 0
+        val encoder = object : FaceEncoder {
+            override fun encode(aligned: android.graphics.Bitmap) = listOf(a, b)[calls++]
+            override fun close() = Unit
+        }
+        val points = floatArrayOf(38f,52f,74f,52f,56f,72f,42f,92f,71f,92f)
+        val regions = listOf(FaceRegion(Rect(0,0,112,112),points),FaceRegion(Rect(112,0,224,112),points))
+        val frame = androidx.core.graphics.createBitmap(224,112)
+        val engines = mapOf(Recognition.BUILTIN to encoder)
+        val distances = compareFaces(frame, regions, refs, engines)
+        assertEquals(2, calls)
+        assertEquals(0.0, distances.getValue("a")!!, .001)
+        assertEquals(0.0, distances.getValue("b")!!, .001)
+        assertTrue(distances.getValue("c")!! > .55)
+        assertTrue(compareFaces(frame, emptyList(), refs, engines).values.all { it == null })
+        assertEquals(2, calls)
+    }
     private val reference = Embedding("a", floatArrayOf(2f, 0f))
 
     @Test fun tvRestoresSelectionsAndBlocksTestUntilWeightsAreInstalled() {
