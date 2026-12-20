@@ -47,6 +47,10 @@ internal object DiagnosticLog {
     }
 
     // A requested report waits behind pending writes to preserve event order.
+    fun flush() {
+        writer.submit {}.get()
+    }
+
     fun read(context: Context): String = writer.submit<String> {
         context.filesDir.listFiles()!!.filter { it.name == CURRENT || it.name == PREVIOUS }
             .sortedBy { if (it.name == PREVIOUS) 0 else 1 }.joinToString("") { redact(it.readText()) }

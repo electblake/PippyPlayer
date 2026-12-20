@@ -46,11 +46,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     packaging {
+        // Compress the native inference libraries for the universal TV APK.
+        jniLibs.useLegacyPackaging = true
         resources.excludes += setOf("META-INF/INDEX.LIST", "META-INF/DEPENDENCIES")
     }
 }
 
 dependencies {
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+    implementation("com.google.mediapipe:tasks-vision:0.10.32")
     implementation("com.google.mlkit:face-detection:16.1.7")
     implementation("com.google.ai.edge.litert:litert:1.4.2")
     val media3Version = "1.11.1"

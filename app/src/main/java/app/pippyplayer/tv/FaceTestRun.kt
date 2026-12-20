@@ -36,7 +36,9 @@ internal class FaceTestRun(
 
     fun execute(): TestResult {
         val reference = run.stage("reference photo") { photo("reference") }
-        val face = run.stage("reference detection") { detector.detect(reference) }.single()
+        val detected = run.stage("reference detection") { detector.detect(reference) }
+        run.log("Reference count=${detected.size} expected=1")
+        val face = detected.single()
         val identity = vector(reference, face)
         return TestResult(reference, listOf(
             scene(identity, "Positive", listOf("left", "match", "right")),

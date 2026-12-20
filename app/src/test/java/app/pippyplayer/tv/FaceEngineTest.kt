@@ -1,6 +1,13 @@
 package app.pippyplayer.tv
 
 import android.graphics.Rect
+import android.widget.Button
+import android.widget.SeekBar
+import androidx.core.view.descendants
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.InterruptedIOException
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,6 +21,53 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = android.app.Application::class)
 class FaceEngineTest {
     private val reference = Embedding("a", floatArrayOf(2f, 0f))
+
+    @Test fun tvRestoresSelectionsAndBlocksTestUntilWeightsAreInstalled() {
+        val app = RuntimeEnvironment.getApplication()
+        val prefs = app.getSharedPreferences("face", 0)
+        prefs.edit().putString("detector", "INT8").putString("encoder", "MOBILE")
+            .putInt("mobile192Distance", 42).putInt("cosineDistance", 76).apply()
+        val controller = Robolectric.buildActivity(FaceActivity::class.java).setup()
+        val content = controller.get().findViewById<android.view.ViewGroup>(android.R.id.content)
+        val buttons = content.descendants.filterIsInstance<Button>().toList()
+        assertTrue(buttons.any { it.text == "YuNet INT8" })
+        assertTrue(buttons.any { it.text == "MobileFaceNet 192" })
+        assertFalse(buttons.single { it.text == "Run test" }.isEnabled)
+        assertEquals(42, content.descendants.filterIsInstance<SeekBar>().single().progress)
+        controller.close()
+    }
+
+    @Test fun interruptedAndTruncatedTransfersCannotPublishWeights() {
+        val app = RuntimeEnvironment.getApplication()
+        val model = FaceModel.YUNET
+        val run = FaceRun(app)
+        val interruption = InterruptedIOException("interrupted transfer")
+        val thrown = assertThrows(InterruptedIOException::class.java) {
+            runBlocking {
+                withContext(Dispatchers.IO) {
+                    run.traceWorker(model.title, "Download")
+                    model.receive(app, run, ByteArray(32768).inputStream()) { throw interruption }
+                }
+            }
+        }
+        assertSame(interruption, thrown)
+        val report = DiagnosticLog.tail(app)
+        assertTrue(report.contains("run=${run.id}"))
+        assertTrue(report.contains("YuNet FP32 stage=Download java.io.InterruptedIOException: interrupted transfer"))
+        assertFalse(model.file(app).exists())
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { model.receive(app, run, ByteArray(42).inputStream()) {} }
+        }
+        assertFalse(model.file(app).exists())
+        assertTrue(DiagnosticLog.tail(app).contains("verified=false"))
+    }
+
+    @Test fun overlappingDetectionsRetainStrongestAndReturnInSourceOrder() {
+        fun region(x: Int, score: Float) = FaceRegion(Rect(x, 0, x+60, 60), FloatArray(10), score)
+        val left = region(10, .8f)
+        val right = region(100, .95f)
+        assertEquals(listOf(left, right), suppressOverlaps(listOf(right, region(14, .7f), left)))
+    }
 
     @Test fun offlineLauncherCanResume() {
         val app = RuntimeEnvironment.getApplication()

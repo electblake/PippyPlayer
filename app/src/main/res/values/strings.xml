@@ -28,4 +28,7 @@
     <string name="face_run">Run test</string>
     <string name="face_summary">%1$s  %2$s  %3$d ms</string>
     <string name="face_title">Facial Recognition</string>
+    <string name="face_download">Download %1$s</string>
+    <string name="face_installed">%1$s\nInstalled  %2$s</string>
+    <string name="face_progress">Downloading %1$d%%</string>
 </resources>

@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Added an offline **Facial Recognition** test on Android TV with a configurable match threshold, highlighted matches and per-face distances.
 - Added face test timings and run IDs to the TV and web remote diagnostic logs.
+- Added optional YuNet, RetinaFace and BlazeFace detectors and a second MobileFaceNet recognizer on Android TV.
+- Added model downloads, offline testing and separate match thresholds for each recognizer.
 
 ### Fixed
 

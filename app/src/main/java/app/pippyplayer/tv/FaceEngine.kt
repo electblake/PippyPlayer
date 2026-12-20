@@ -19,16 +19,30 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 import kotlin.math.sqrt
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 
 internal class FaceRun(private val context: Context, private val playerId: String? = null) {
     val id = UUID.randomUUID().toString().take(8)
     private val start = SystemClock.elapsedRealtime()
     val elapsed get() = SystemClock.elapsedRealtime() - start
+    private lateinit var stage: String
+    // Observe the worker before its failure reaches the activity's uncaught exception handler.
+    suspend fun traceWorker(method: String, operation: String) {
+        stage = operation
+        currentCoroutineContext().job.invokeOnCompletion { cause ->
+            if (cause != null) {
+                log("$method stage=$stage ${cause.stackTraceToString()}")
+                DiagnosticLog.flush()
+            }
+        }
+    }
     fun log(message: String) {
         val player = if (playerId == null) "" else " player=$playerId"
         DiagnosticLog.write(context, "Facial Recognition run=$id$player +${elapsed}ms $message")
     }
     fun <T> stage(name: String, operation: () -> T): T {
+        stage = name
         log("$name started")
         val before = elapsed
         return operation().also { log("$name completed in ${elapsed - before}ms") }
@@ -49,15 +63,15 @@ internal class Embedding(val method: String, values: FloatArray) {
     fun euclidean(other: Embedding) = sqrt(2.0 * distance(other))
 }
 
-internal class FaceRegion(val bounds: Rect, val points: FloatArray)
-internal fun interface LandmarkDetector {
+internal class FaceRegion(val bounds: Rect, val points: FloatArray, val confidence: Float? = null)
+internal interface LandmarkDetector : AutoCloseable {
     fun detect(bitmap: Bitmap): List<FaceRegion>
 }
-internal fun interface FaceEncoder {
+internal interface FaceEncoder : AutoCloseable {
     fun encode(aligned: Bitmap): Embedding
 }
 
-internal class BundledDetector : LandmarkDetector, AutoCloseable {
+internal class BundledDetector : LandmarkDetector {
     private val detector = FaceDetection.getClient(FaceDetectorOptions.Builder()
         .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
         .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL).build())
@@ -111,7 +125,7 @@ internal fun alignedFace(bitmap: Bitmap, region: FaceRegion) = createBitmap(112,
     Canvas(it).drawBitmap(bitmap, alignment(region.points), Paint(Paint.FILTER_BITMAP_FLAG))
 }
 
-internal class MobileFaceNet(context: Context, run: FaceRun) : FaceEncoder, AutoCloseable {
+internal class MobileFaceNet(context: Context, run: FaceRun) : FaceEncoder {
     private val interpreter: Interpreter
 
     init {

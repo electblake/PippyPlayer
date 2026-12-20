@@ -1,7 +1,10 @@
 package app.pippyplayer.tv
 
+import android.app.AlertDialog
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.text.format.Formatter
+import android.view.View
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -21,7 +24,7 @@ class FaceActivity : ComponentActivity() {
     private fun LinearLayout.label(value: String, size: Float = 16f) = TextView(context).apply {
         text = value
         textSize = size
-        setPadding(0, dp(6), 0, dp(4))
+        setPadding(0, dp(3), 0, dp(2))
         this@label.addView(this)
     }
 
@@ -38,27 +41,22 @@ class FaceActivity : ComponentActivity() {
         val prefs = getSharedPreferences("face", MODE_PRIVATE)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(16), dp(24), dp(16))
+            setPadding(dp(24), dp(10), dp(24), dp(10))
             brandTitle(getString(R.string.face_title))
         }
         val methods = LinearLayout(this)
         content.addView(methods)
-        fun method(title: String, details: String) {
-            methods.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                label(title, 21f).setTextColor(getColor(R.color.brand_blue))
-                label(details)
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-        }
-        method("Face detection", "Built-in ML Kit 16.1.7\nLandmarks")
-        method("Face recognition", "Built-in MobileFaceNet 0.70.0\nface_recognizer.tflite  3,988,392 bytes")
+        var detection = Detection.valueOf(prefs.getString("detector", Detection.BUILTIN.name)!!)
+        var recognition = Recognition.valueOf(prefs.getString("encoder", Recognition.BUILTIN.name)!!)
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val distance = content.label("")
+        val slider = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        content.addView(slider)
+        val distance = slider.label("")
         val threshold = SeekBar(this).apply {
             min = 1
             max = 200
             keyProgressIncrement = 1
-            progress = prefs.getInt("cosineDistance", 55)
+            progress = prefs.getInt(recognition.thresholdKey, recognition.limit)
             contentDescription = "Maximum cosine distance"
             fun update(value: Int) { distance.text = getString(R.string.face_distance, value / 100.0) }
             update(progress)
@@ -67,32 +65,107 @@ class FaceActivity : ComponentActivity() {
                     update(value)
                     if (user) {
                         results.removeAllViews()
-                        prefs.edit { putInt("cosineDistance", value) }
+                        prefs.edit { putInt(recognition.thresholdKey, value) }
                     }
                 }
                 override fun onStartTrackingTouch(bar: SeekBar) = Unit
                 override fun onStopTrackingTouch(bar: SeekBar) = Unit
             })
         }
-        content.addView(threshold, -1, dp(48))
+        slider.addView(threshold, LinearLayout.LayoutParams(0, dp(48), 1f))
         val test = Button(this).apply { setText(R.string.face_run) }
         content.addView(test, -1, -2)
         content.addView(results)
         val scroll = ScrollView(this).apply { addView(content) }
         setContentView(scroll)
-        test.requestFocus()
+        val controls = mutableListOf<Button>()
+        fun ready() = listOfNotNull(detection.asset, recognition.asset).all { it.file(this).isFile }
+        fun busy(active: Boolean) {
+            controls.forEach { it.isEnabled = !active }
+            threshold.isEnabled = !active
+            test.isEnabled = !active && ready()
+        }
+        fun method(title: String, options: List<String>, initial: Int, bundled: String,
+                   asset: () -> FaceModel?, select: (Int) -> Unit) {
+            val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            methods.addView(panel, LinearLayout.LayoutParams(0, -2, 1f))
+            panel.label(title, 21f).setTextColor(getColor(R.color.brand_blue))
+            val selector = Button(this)
+            panel.addView(selector, -1, -2)
+            val details = panel.label("", 14f)
+            val install = Button(this)
+            panel.addView(install, -1, -2)
+            controls.addAll(listOf(selector, install))
+            var index = initial
+            fun refresh() {
+                val model = asset()
+                selector.text = options[index]
+                val present = model != null && model.file(this).isFile
+                details.text = when {
+                    model == null -> bundled
+                    present -> getString(R.string.face_installed, model.filename,
+                        Formatter.formatFileSize(this, model.file(this).length()))
+                    else -> model.filename
+                }
+                install.visibility = if (model != null && !present) View.VISIBLE else View.GONE
+                if (model != null) install.text = getString(R.string.face_download,
+                    Formatter.formatFileSize(this, model.bytes.toLong()))
+                busy(false)
+            }
+            selector.setOnClickListener {
+                AlertDialog.Builder(this).setSingleChoiceItems(options.toTypedArray(), index) { dialog, choice ->
+                    index = choice
+                    select(choice)
+                    results.removeAllViews()
+                    FaceRun(applicationContext).log("Selected detector=$detection recognizer=$recognition")
+                    refresh()
+                    dialog.dismiss()
+                }.show()
+            }
+            install.setOnClickListener {
+                val model = asset()!!
+                val run = FaceRun(applicationContext)
+                busy(true)
+                install.text = getString(R.string.face_progress, 0)
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        run.traceWorker(model.title, "Download")
+                        model.install(applicationContext, run) { percent ->
+                            install.post { install.text = getString(R.string.face_progress, percent) }
+                        }
+                    }
+                    refresh()
+                    selector.requestFocus()
+                }
+            }
+            refresh()
+        }
+        method("Face detection", Detection.entries.map { it.title }, detection.ordinal,
+            "Version 16.1.7", { detection.asset }) {
+            detection = Detection.entries[it]
+            prefs.edit { putString("detector", detection.name) }
+        }
+        method("Face recognition", Recognition.entries.map { it.title }, recognition.ordinal,
+            "face_recognizer.tflite\nVersion 0.70.0  ${Formatter.formatFileSize(this, 3988392)}", { recognition.asset }) {
+            recognition = Recognition.entries[it]
+            prefs.edit { putString("encoder", recognition.name) }
+            threshold.progress = prefs.getInt(recognition.thresholdKey, recognition.limit)
+        }
+        controls.first().requestFocus()
         test.setOnClickListener {
             results.removeAllViews()
             val run = FaceRun(applicationContext)
             val limit = threshold.progress / 100.0
             val status = results.label("Running  ${run.id}")
-            test.isEnabled = false
-            threshold.isEnabled = false
+            busy(true)
+            val selectedDetector = detection
+            val selectedEncoder = recognition
             lifecycleScope.launch {
                 val result = withContext(Dispatchers.Default) {
-                    run.log("ML Kit 16.1.7 bundled, MobileFaceNet built-in, threshold=$limit")
-                    run.stage("ML Kit initialization") { BundledDetector() }.use { detector ->
-                        run.stage("LiteRT initialization") { MobileFaceNet(applicationContext, run) }.use { encoder ->
+                    run.traceWorker("${selectedDetector.title} / ${selectedEncoder.title}", "Self-test")
+                    run.log("Detector=${selectedDetector.title} recognizer=${selectedEncoder.title} threshold=$limit")
+                    run.stage("Detector initialization") { selectedDetector.open(applicationContext, run) }.use { detector ->
+                        run.stage("Encoder initialization") { selectedEncoder.open(applicationContext, run) }.use { encoder ->
                             FaceTestRun(applicationContext, run, detector, encoder, limit).execute()
                         }
                     }
@@ -111,12 +184,9 @@ class FaceActivity : ComponentActivity() {
                 }
                 results.addView(photos)
                 results.addView(captions)
-                threshold.isEnabled = true
-                test.isEnabled = true
+                busy(false)
                 test.requestFocus()
                 scroll.post { scroll.scrollTo(0, content.height - scroll.height) }
-            }.invokeOnCompletion { failure ->
-                if (failure != null) run.log(failure.stackTraceToString())
             }
         }
     }
