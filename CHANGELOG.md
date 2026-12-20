@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-19
+
 ### Added
 
 - Added **Start auto-hide** and live face matching status to the remote. Screen sharing requires approval on the TV.
