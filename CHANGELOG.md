@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-20
+
+### Added
+
+- Added an optional playback speed for stretches without faces. Each player saves its own speed and delay, initially 2× after one second.
+- Showed the current speed in Playback and restored the selected speed after two consecutive face detections. Detection uses only the playing video and needs no saved face or screen sharing.
+
 ## [0.55.0] - 2026-12-20
 
 ### Added

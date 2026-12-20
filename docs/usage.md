@@ -56,6 +56,10 @@ Select **Archive** to stop a player and remove its tab while keeping its name, s
 
 Opening a top-level group closes the previous one, including **Debug**. Nested groups keep their state. On a touch screen, drag the handle to adjust a slider or tap the track to jump to a value.
 
+In **Playback**, turn on **Change speed when no face is visible** to use a different speed during stretches without faces. Choose a speed and a delay in seconds for each player. The defaults are 2× and one second. Any face cancels the wait. Two consecutive detections restore the speed selected above Volume, including changes you make during automatic playback. **Current speed** shows the rate in use.
+
+Only the playing video is checked. This works without a saved face or screen sharing and leaves visibility unchanged.
+
 **Playback** includes volume. **Sizing** contains size and zoom.
 
 Tap the link icon beside a setting in **Position**, **Sizing**, **Display**, **Cropping** or **Flip and Rotate** to copy its value to all players that support it. While linked, changing or resetting it on any player updates every player. New players inherit linked values. Tap the icon again to edit independently and keep the current values.

@@ -364,6 +364,14 @@ class PlayerService : Service() {
                         withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).jump(offset) }
                         call.respondText("OK")
                     }
+                    post("/face-speed") {
+                        val params = call.receiveParameters()
+                        withContext(Dispatchers.Main) {
+                            players.getValue(call.parameters["playerId"]!!).configureFaceSpeed(
+                                params["enabled"]!!.toBooleanStrict(), params["speed"]!!.toFloat(), params["delay"]!!.toInt())
+                        }
+                        call.respondText("OK")
+                    }
                     post("/speed") {
                         val speed = call.receiveParameters().getAll("speed")!!.single().toFloat()
                         withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).setSpeed(speed) }

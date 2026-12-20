@@ -6,7 +6,7 @@ test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
-const player=id=>({face:{saved:false,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showRatingOverlay:true,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
+const player=id=>({face:{saved:false,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showRatingOverlay:true,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,effectiveSpeed:1,faceSpeedEnabled:false,absentSpeed:2,absentDelay:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
 
 test('manual capture is isolated per player and clearing removes the preview',async({page})=>{
     const players=[player('1'),player('2')];
@@ -1541,7 +1541,7 @@ test('playback keeps the timeline, buttons and volume together with diagnostics 
     await page.goto('http://pippy.test/session');
     const groups=page.locator('details:has(> .timeline)');
     await expect(groups).toHaveCount(types.length);
-    await expect(groups.locator(':scope > .playback.speed + .range:has([data-control=volume]) + .frame-drops:last-child')).toHaveCount(types.length);
+    await expect(groups.locator(':scope > .playback.speed + .range:has([data-control=volume]) + .face-speed + .frame-drops:last-child')).toHaveCount(types.length);
     await expect(groups.locator('[data-control=loopPlaylist],[data-control=showRatingOverlay]')).toHaveCount(0);
     await expect(page.locator('details:has(> [data-selection-title]) [data-control=loopPlaylist]')).toHaveCount(types.length);
     await expect(groups.locator('.timeline .slider + .row > [data-control=elapsed] + [data-control=duration]')).toHaveCount(types.length);
@@ -2227,4 +2227,42 @@ test('Crossfade belongs to each Playlist and preserves loop and opacity across r
     await expect(panel.getByRole('switch',{name:'Loop Playlist'})).not.toBeChecked();
     await expect(panel.locator('[data-control=opacity]')).toHaveValue('50');
     expect(writes).toEqual(['/session/players/1/crossfade']);
+});
+
+test('Face speed preserves manual selection and independent player preferences',async({page})=>{
+    const players=[{...player('1'),speed:1.25,effectiveSpeed:1.25},player('2')];
+    await page.route('http://pippy.test/**',route=>{
+        const req=route.request(),url=new URL(req.url());
+        if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(url.pathname.endsWith('/state'))return route.fulfill({json:stateResponse({players,recentUrls:[],recentUrlNames:{}})});
+        expect(url.pathname).toBe('/session/players/1/face-speed');
+        const form=new URLSearchParams(req.postData()),p=players[0];
+        p.faceSpeedEnabled=form.get('enabled')==='true';
+        p.absentDelay=Number(form.get('delay'));
+        p.absentSpeed=Number(form.get('speed'));
+        p.effectiveSpeed=p.faceSpeedEnabled?p.absentSpeed:p.speed;
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    const panel=page.getByRole('tabpanel'),open=()=>panel.getByText('Playback',{exact:true}).click();
+    await open();
+    const toggle=panel.getByRole('switch',{name:'Change speed when no face is visible'});
+    const delay=panel.getByLabel(/Delay before speeding/),rate=panel.getByLabel('Speed without faces');
+    await expect(toggle).not.toBeChecked();
+    await expect(delay).toHaveValue('1');
+    await expect(rate).toHaveValue('2');
+    await toggle.click();
+    await expect(panel.locator('.face-speed output')).toHaveText('2×');
+    await expect(panel.locator('[data-speed="1.25"]')).toHaveAttribute('aria-pressed','true');
+    await rate.selectOption('1.5');
+    await expect(panel.locator('.face-speed output')).toHaveText('1.5×');
+    await delay.fill('3');
+    await delay.blur();
+    await expect.poll(()=>players[0].absentDelay).toBe(3);
+    await page.reload();
+    await expect(delay).toHaveValue('3');
+    await expect(rate).toHaveValue('1.5');
+    await page.getByRole('tab',{name:'Player 2',exact:true}).click();
+    await expect(delay).toHaveValue('1');
+    await expect(rate).toHaveValue('2');
 });

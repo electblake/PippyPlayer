@@ -26,6 +26,24 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerRuntimeTest {
+    @Test fun faceSpeedPreferencesAreLocalAndSeparateFromManualSpeed() {
+        val shared = PlaybackSettings(context)
+        val runtime = PlayerRuntime(context, "1", shared, resources)
+        val other = shared.player(shared.addPlayer())
+        runtime.setSpeed(1.25f)
+        runtime.configureFaceSpeed(true, 1.5f, 3)
+        val saved = PlaybackSettings(context).player("1")
+        assertTrue(saved.faceSpeedEnabled)
+        assertEquals(1.5f, saved.absentSpeed)
+        assertEquals(3, saved.absentDelay)
+        assertFalse(other.faceSpeedEnabled)
+        assertEquals(2f, other.absentSpeed)
+        assertEquals(1, other.absentDelay)
+        assertEquals(1.25, runtime.snapshot().getDouble("speed"), 0.0)
+        assertEquals(1.25, runtime.snapshot().getDouble("effectiveSpeed"), 0.0)
+        runtime.release()
+    }
+
     @Test fun crossfadeOwnsOnlyTheEligibleSuccessorAndRespectsManualNavigation() {
         val shared = PlaybackSettings(context)
         val runtime = PlayerRuntime(context, "1", shared, resources)

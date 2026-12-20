@@ -74,6 +74,15 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     var skipStars: Int
         get() = preferences.getInt("skipStars", 1)
         set(value) { preferences.edit { putInt("skipStars", value) } }
+    var faceSpeedEnabled: Boolean
+        get() = preferences.getBoolean("faceSpeedEnabled", false)
+        set(value) { preferences.edit { putBoolean("faceSpeedEnabled", value) } }
+    var absentSpeed: Float
+        get() = preferences.getFloat("absentSpeed", 2f)
+        set(value) { preferences.edit { putFloat("absentSpeed", value) } }
+    var absentDelay: Int
+        get() = preferences.getInt("absentDelay", 1)
+        set(value) { preferences.edit { putInt("absentDelay", value) } }
     var crossfade: Boolean
         get() = preferences.getBoolean("crossfade", false)
         set(value) { preferences.edit { putBoolean("crossfade", value) } }

@@ -181,7 +181,7 @@ body.dark :is(.player-heading button:not([data-delete-player]),.reset-range){bac
 }
 .playlist-actions{display:flex;gap:8px;margin-top:10px}
 .playlist-actions button{padding:0 12px}
-[data-control="playlistLimit"]{width:100%;font-size:16px;padding:12px;border:1px solid var(--outline);background:var(--surface);color:var(--on-surface);margin:4px 0 8px}
+[data-control="absentDelay"],[data-control="playlistLimit"]{width:100%;font-size:16px;padding:12px;border:1px solid var(--outline);background:var(--surface);color:var(--on-surface);margin:4px 0 8px}
 #developerTools>section+section{margin-top:24px}
 #logFilters{display:flex;flex-wrap:wrap;gap:0 16px;margin:8px 0}
 #logFilters label{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
@@ -262,6 +262,14 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <button type="button" data-speed="2" aria-pressed="false">2×</button>
 </div>
 <div class="range"><label for="volume">Volume <output id="volumeValue">50%</output></label><div class="slider"><input type="range" id="volume" name="volume" min="0" max="100" value="50"><span></span></div></div>
+<fieldset class="face-speed">
+<label class="loop-playlist">Change speed when no face is visible<input type="checkbox" role="switch" id="faceSpeedEnabled"></label>
+<label for="absentSpeed">Speed without faces</label><select id="absentSpeed"></select>
+<label for="absentDelay">Delay before speeding up (seconds)</label>
+<input type="number" id="absentDelay" min="0" step="1" required inputmode="numeric">
+<small>Any face cancels the wait. Two consecutive detections restore your speed.</small>
+<div class="loop-playlist">Current speed<output id="effectiveSpeed"></output></div>
+</fieldset>
 <p class="frame-drops" data-row="frameDrops"><span></span><button type="button" class="copy-message" aria-label="Copy message" title="Copy message"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg></button></p>
 </details>
 <details name="controls" data-group="playlist" class="card control-group"><summary data-selection-title>Playlist</summary><label data-source-label for="url">Video URL</label><input id="url" name="url" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" required>
@@ -1489,6 +1497,18 @@ panel.querySelectorAll('[data-action]').forEach(b=>b.onclick=async()=>{
 const seeks=panel.querySelectorAll('.seek-times button');
 const jumps=panel.querySelectorAll('[data-jump]');
 const speeds=panel.querySelectorAll('[data-speed]');
+const faceSpeedEnabled=panel.querySelector('[data-control="faceSpeedEnabled"]');
+const absentSpeed=panel.querySelector('[data-control="absentSpeed"]');
+const absentDelay=panel.querySelector('[data-control="absentDelay"]');
+const effectiveSpeed=panel.querySelector('[data-control="effectiveSpeed"]');
+for(const button of speeds)absentSpeed.add(new Option(button.textContent,button.dataset.speed));
+panel.querySelector('.face-speed').onchange=async()=>{
+    if(!absentDelay.reportValidity())return;
+    pendingFields.add('faceSpeed');
+    await request('face-speed',new URLSearchParams({enabled:faceSpeedEnabled.checked,speed:absentSpeed.value,delay:absentDelay.valueAsNumber}));
+    pendingFields.delete('faceSpeed');
+    refresh(await readState());
+};
 for(const button of jumps)button.onclick=async()=>{
     await request('jump',new URLSearchParams({offset:button.dataset.jump}));
     refresh(await readState());
@@ -1653,6 +1673,12 @@ for(const input of displaySwitches){
 }
 if(!loopPlaylist.disabled)loopPlaylist.checked=s.loopPlaylist;
 if(!pendingFields.has('crossfade'))crossfade.checked=s.crossfade;
+effectiveSpeed.textContent=s.effectiveSpeed+'×';
+if(!pendingFields.has('faceSpeed')){
+    faceSpeedEnabled.checked=s.faceSpeedEnabled;
+    absentSpeed.value=s.absentSpeed;
+    if(document.activeElement!==absentDelay)absentDelay.value=s.absentDelay;
+}
 
 if((replaySelection||urlOrder)&&!pendingFields.has('playlistTag')){
     tagFilter.hidden=!s.playlistTags.length;

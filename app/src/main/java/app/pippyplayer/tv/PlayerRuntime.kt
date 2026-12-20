@@ -76,6 +76,8 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     lateinit var picture: PlayerWindow
     private var globallyHidden = false
     val face = PlayerFace(this)
+    private var manualSpeed = 1f
+    private val faceSpeed = FaceSpeedMonitor(this, ::applySpeed)
     var frameGeneration = 0L
         private set
     var frameReady = false
@@ -279,6 +281,9 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         player.removeListener(next)
         player.removeAnalyticsListener(next)
         outgoing.release()
+        faceSpeed.stop()
+        applySpeed()
+        faceSpeed.playing()
         decoderName = next.decoder
         picture.removeView(previous)
         attachPlayer()
@@ -402,6 +407,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
                 if (settings.crossfade && player.isPlaying) updateCrossfadeClock()
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                faceSpeed.playing()
                 updateCrossfadeClock()
             }
             override fun onRenderedFirstFrame() {
@@ -425,6 +431,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             }
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                 frameGeneration++
+                faceSpeed.reset()
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id DISCONTINUITY reason=$reason from=${oldPosition.mediaItem?.mediaId}@${oldPosition.positionMs} to=${newPosition.mediaItem?.mediaId}@${newPosition.positionMs}")
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -558,7 +565,11 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("favourite", queue.count > 0 && shared.favourites.any { it.uri == queue.current.uri })
             .put("preparedItems", player.mediaItemCount)
             .put("sampleBytes", playbackResources.loadControl.allocatedBytes)
-            .put("speed", player.playbackParameters.speed)
+            .put("speed", manualSpeed)
+            .put("effectiveSpeed", player.playbackParameters.speed)
+            .put("faceSpeedEnabled", settings.faceSpeedEnabled)
+            .put("absentSpeed", settings.absentSpeed)
+            .put("absentDelay", settings.absentDelay)
             .put("queueIndex", queue.index)
             .put("sorting", queue.sorting.name)
             .put("sourceRequestId", sourceRequest.requestId).put("sourceRevision", sourceRequest.revision).put("sourceLoading", sourceRequest.loading)
@@ -597,6 +608,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
     suspend fun loadSource(url: String, requestId: String, favouriteUri: String? = null, selectionName: String? = null) {
         cancelErrorAction()
+        faceSpeed.reset()
         val trace = SourceTrace(this, id, requestId, type)
         trace.record("begin")
         playWhenLoaded = true
@@ -687,6 +699,21 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         }
     }
     fun setSpeed(speed: Float) {
+        manualSpeed = speed
+        applySpeed()
+    }
+
+    fun configureFaceSpeed(enabled: Boolean, speed: Float, delay: Int) {
+        settings.faceSpeedEnabled = enabled
+        settings.absentSpeed = speed
+        if (settings.absentDelay != delay) faceSpeed.reset()
+        settings.absentDelay = delay
+        faceSpeed.playing()
+        applySpeed()
+    }
+
+    private fun applySpeed() {
+        val speed = if (faceSpeed.active) settings.absentSpeed else manualSpeed
         player.setPlaybackSpeed(speed)
         incoming?.player?.setPlaybackSpeed(speed)
         updateCrossfadeClock()
@@ -854,6 +881,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     fun loadQueue() {
+        faceSpeed.reset()
         cancelFade()
         frameReady = false
         frameGeneration++
@@ -1062,6 +1090,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         "suppression=${player.playbackSuppressionReason}  rendered=${player.videoDecoderCounters?.renderedOutputBufferCount}"
 
     fun release() {
+        faceSpeed.stop()
         cancelFade()
         DiagnosticLog.write(this, "player=$id RELEASE begin")
         sourceRequest.cancel()

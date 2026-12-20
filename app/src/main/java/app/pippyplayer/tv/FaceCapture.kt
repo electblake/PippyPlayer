@@ -13,12 +13,12 @@ import kotlinx.coroutines.*
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
-private data class Sample(val bitmap: Bitmap, val timestamp: Long)
+internal data class Sample(val bitmap: Bitmap, val timestamp: Long)
 
-private suspend fun PlayerRuntime.frame(): Sample? {
+internal suspend fun PlayerRuntime.frame(maxSide: Int = 960): Sample? {
     val view = videoSurface
     if (!frameReady || sourceRequest.loading || view.width == 0 || view.height == 0 || queue.count == 0) return null
-    val scale = minOf(1f, 960f / maxOf(view.width, view.height))
+    val scale = minOf(1f, maxSide.toFloat() / maxOf(view.width, view.height))
     val width = (view.width * scale).roundToInt()
     val height = (view.height * scale).roundToInt()
     val time = SystemClock.elapsedRealtime()
