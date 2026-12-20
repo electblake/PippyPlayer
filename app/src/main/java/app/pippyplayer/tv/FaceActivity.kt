@@ -1,6 +1,7 @@
 package app.pippyplayer.tv
 
 import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.text.format.Formatter
@@ -19,6 +20,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class FaceActivity : ComponentActivity() {
+    private fun modelsChanged() {
+        if (PlayerState.sharing) startService(Intent(this, PlayerService::class.java).setAction("faceModelsChanged"))
+    }
+
     private fun dp(size: Int) = (size * resources.displayMetrics.density).toInt()
 
     private fun LinearLayout.label(value: String, size: Float = 16f) = TextView(context).apply {
@@ -135,6 +140,7 @@ class FaceActivity : ComponentActivity() {
                         }
                     }
                     refresh()
+                    modelsChanged()
                     selector.requestFocus()
                 }
             }
@@ -144,6 +150,7 @@ class FaceActivity : ComponentActivity() {
             "Version 16.1.7", { detection.asset }) {
             detection = Detection.entries[it]
             prefs.edit { putString("detector", detection.name) }
+            modelsChanged()
         }
         method("Face recognition", Recognition.entries.map { it.title }, recognition.ordinal,
             "face_recognizer.tflite\nVersion 0.70.0  ${Formatter.formatFileSize(this, 3988392)}", { recognition.asset }) {

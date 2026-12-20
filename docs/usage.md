@@ -25,11 +25,11 @@ Sync requires the TV to deliver the key and the main player to report a paused m
 1. On the TV, open **Facial Recognition** to choose a detector and recognizer. Both built-in models work offline. Use **Run test** to check the selected pair.
 2. In the remote, play a video on the overlay player. Under **Facial recognition**, select **Capture face**. The leftmost face with usable landmarks becomes the reference. A frame without a face leaves the previous reference intact.
 3. Select **Share TV screen** on the TV and approve Android’s screen-sharing prompt. Matching watches the TV display across apps. PippyPlayer protects its overlay windows from capture.
-4. On the overlay, enable **Auto show/hide by face**. The overlay starts hidden and appears on the first match. **Hide delay** starts on the first missed match and resets when the face returns. Fade times are in seconds. **Hide all** takes precedence. Playback continues while automatically hidden.
+4. On the overlay, enable **Auto show/hide by face**. You can turn this on and edit the delay and fades before setup. The overlay stays under manual control until a face, detector and shared screen are available. It then starts hidden and appears on the first match. **Hide delay** starts on the first missed match and resets when the face returns. Fade times are in seconds. **Hide all** takes precedence. Playback continues while automatically hidden.
 
 Use **Stop sharing** to end the session and return to manual visibility. Other apps and system UI can appear in screen captures. Protected content is unavailable. A PiP can obscure the part of the screen it covers.
 
-References stay in the player's private settings on the TV. Switching recognition methods does not convert existing references. Select **Capture face** again to replace the reference using the selected method. Turn off **Auto show/hide by face** to stop responding to matches and keep the reference. **Clear face** removes the reference and restores manual control. Session controls reset when the service stops. Saved references, delays and fades persist. The remote and diagnostic logs receive no face images or embeddings.
+References stay in the player's private settings on the TV. Switching recognition methods does not convert existing references. Select **Capture face** again to replace the reference using the selected method. Turn off **Auto show/hide by face** to stop responding to matches and keep the reference. **Clear face** removes the reference and restores manual control. Stopping screen sharing pauses matching. The switch, saved references, delays and fades persist. Clearing the face turns the switch off. The remote and diagnostic logs receive no face images or embeddings.
 
 ### Remote behavior
 

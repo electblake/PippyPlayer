@@ -94,7 +94,7 @@ internal class FaceMonitor(
             } else if (reference != null) {
                 face.save(reference)
                 run.log("Saved ${reference.vector.method}")
-                stopIfIdle()
+                updateMonitoring()
             } else if (sample != null) face.message = "No face detected"
             face.capturing = false
         }
@@ -104,6 +104,7 @@ internal class FaceMonitor(
         reset()
         players.values.forEach { it.excludeFromProjection(true) }
         projection = create()
+        updateMonitoring()
     }
 
     fun stopSharing() {
@@ -140,12 +141,22 @@ internal class FaceMonitor(
         when (key) {
             "capture" -> if (captureReady) capture(player)
             "clear" -> if (!face.capturing) face.save(null)
-            "enabled" -> if (!value.toBooleanStrict()) face.disable()
-                else if (face.reference != null && detectorReady && projection != null && !face.enabled) {
-                    face.enable(session)
-                    if (scan == null) scan = scope.launch { monitor(session, projection!!.frames) }
-                }
             else -> face.configure(key, value)
+        }
+        if (key == "enabled" || key == "clear") updateMonitoring()
+    }
+
+    fun updateMonitoring() {
+        val shared = projection ?: return
+        val ready = detectorReady
+        for (player in players.values) {
+            val face = player.face
+            if (ready && face.automatic && face.reference != null) {
+                if (!face.enabled) face.enable(session)
+            } else face.disable()
+        }
+        if (scan == null && players.values.any { it.face.enabled }) {
+            scan = scope.launch { monitor(session, shared.frames) }
         }
         stopIfIdle()
     }

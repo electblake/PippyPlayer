@@ -47,6 +47,7 @@ class PlayerService : Service() {
         it.setGlobalHidden(hiddenAll)
         if (PlayerState.sharing) it.excludeFromProjection(true)
         players[id] = it
+        if (PlayerState.sharing) faces.updateMonitoring()
     }
     private fun logStash(event: String) = DiagnosticLog.write(this, "REMOTE Stash $event")
     private fun logRequest(call: ApplicationCall, outcome: String) {
@@ -400,6 +401,7 @@ class PlayerService : Service() {
             PlayerState.sharing = true
         }
         if (intent.action == "stopProjection") stopProjection()
+        if (intent.action == "faceModelsChanged") faces.updateMonitoring()
         if (intent.hasExtra("debugEnabled")) setDebugEnabled(intent.getBooleanExtra("debugEnabled", false))
         return START_NOT_STICKY
     }

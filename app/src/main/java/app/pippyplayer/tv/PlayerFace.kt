@@ -15,6 +15,7 @@ internal class PlayerFace(private val player: PlayerRuntime) {
         FaceReference(Recognition.valueOf(prefs.getString("faceEncoder", null)!!), Embedding.deserialize(it))
     }
         private set
+    val automatic get() = prefs.getBoolean("faceAutomatic", false)
     var enabled = false
         private set
     var opacity = 1f
@@ -33,7 +34,10 @@ internal class PlayerFace(private val player: PlayerRuntime) {
     }
 
     fun save(value: FaceReference?) {
-        if (value == null) disable()
+        if (value == null) {
+            disable()
+            prefs.edit { remove("faceAutomatic") }
+        }
         reference = value
         if (enabled) resetMatch()
         prefs.edit {
@@ -44,7 +48,7 @@ internal class PlayerFace(private val player: PlayerRuntime) {
     }
 
     fun snapshot(visible: Boolean) = JSONObject()
-        .put("saved", reference != null).put("enabled", enabled).put("visible", visible)
+        .put("saved", reference != null).put("enabled", automatic).put("visible", visible)
         .put("capturing", capturing).put("message", message)
         .put("present", present ?: JSONObject.NULL)
         .put("delay", prefs.getFloat("faceDelay", 3f).toString().toDouble())
@@ -56,6 +60,7 @@ internal class PlayerFace(private val player: PlayerRuntime) {
     fun configure(field: String, value: String) {
         prefs.edit {
             when (field) {
+                "enabled" -> putBoolean("faceAutomatic", value.toBooleanStrict())
                 "delay" -> putFloat("faceDelay", value.toFloat())
                 "fadeIn", "fadeOut" -> putBoolean(field, value.toBooleanStrict())
                 "fadeInTime", "fadeOutTime" -> putFloat(field, value.toFloat())

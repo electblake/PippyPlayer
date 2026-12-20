@@ -278,16 +278,15 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <div class="range"><label for="rotation">Rotation <output id="rotationValue">0°</output></label><div class="slider"><input type="range" id="rotation" name="rotation" min="-360" max="360" value="0"><span></span></div></div></details>
 <details class="card control-group face-controls"><summary>Facial recognition</summary>
 <div class="row"><button type="button" data-face="capture">Capture face</button><button type="button" data-face="clear">Clear face</button></div>
+<output data-face="error" role="alert" style="color:var(--error)"></output>
 <output data-face="status" aria-live="polite"></output>
 <label class="loop-playlist">Auto show/hide by face<input type="checkbox" role="switch" data-face="enabled"></label>
 <output data-face="visibility"></output>
-<div data-face="options">
 <label class="loop-playlist">Hide delay (s)<input type="number" min="0" step="0.1" inputmode="decimal" data-face="delay"></label>
 <label class="loop-playlist">Fade in<input type="checkbox" role="switch" data-face="fadeIn"></label>
 <label class="loop-playlist">Fade-in duration (s)<input type="number" min="0.1" step="0.1" inputmode="decimal" data-face="fadeInTime"></label>
 <label class="loop-playlist">Fade out<input type="checkbox" role="switch" data-face="fadeOut"></label>
 <label class="loop-playlist">Fade-out duration (s)<input type="number" min="0.1" step="0.1" inputmode="decimal" data-face="fadeOutTime"></label>
-</div>
 </details>
 </form></template>
 <details id="developerTools" class="card control-group"><summary>Debug</summary>
@@ -1330,7 +1329,27 @@ const flips=panel.querySelectorAll('[data-control="flipHorizontal"],[data-contro
 for(const input of flips)input.onchange=()=>apply(input.dataset.control,input.checked);
 const face=Object.fromEntries([...panel.querySelectorAll('[data-face]')].map(el=>[el.dataset.face,el]));
 const faceWrites=new Set();
+let faceState,faceErrorField;
+function faceSetupError(field,s){
+    const f=s.face;
+    if((field==='capture'||field==='clear')&&f.capturing)return 'Capture in progress.';
+    if(field==='clear'&&!f.saved)return 'No face saved.';
+    if(field==='capture'){
+        if(!s.queueLength)return 'Play a video to capture a face.';
+        if(!s.faceCaptureReady)return 'Install the selected models on the TV.';
+    }
+    if(field==='enabled'){
+        if(!f.saved)return 'Capture a face first.';
+        if(!s.screenSharing)return 'Select “Share TV screen” on the TV.';
+        if(!s.faceDetectorReady)return 'Install the selected detector on the TV.';
+    }
+    return '';
+}
 async function writeFace(field,value){
+    faceErrorField=field==='capture'||field==='clear'?field:null;
+    face.error.textContent=faceSetupError(faceErrorField,faceState);
+    if(face.error.textContent)return;
+    faceErrorField=null;
     faceWrites.add(field);
     await request('face',new URLSearchParams({field,value}));
     faceWrites.delete(field);
@@ -1345,22 +1364,21 @@ for(const [key,el] of Object.entries(face)){
 }
 function showFace(s){
     const f=s.face;
-    face.capture.disabled=f.capturing||!s.queueLength||!s.faceCaptureReady;
+    faceState=s;
+    if(faceErrorField){
+        face.error.textContent=faceSetupError(faceErrorField,s);
+        if(!face.error.textContent)faceErrorField=null;
+    }
     face.capture.textContent=f.capturing?'Capturing…':'Capture face';
-    face.clear.disabled=!f.saved||f.capturing;
-    face.status.textContent=!s.faceCaptureReady?'Model installation required on TV':f.message||(f.saved?'Face saved':'');
-    face.options.hidden=!f.saved;
-    face.enabled.disabled=!f.enabled&&(!f.saved||!s.screenSharing||!s.faceDetectorReady);
-    face.visibility.textContent=f.saved&&!s.screenSharing?'TV screen sharing is off':f.enabled?
-        (f.present===null?'Waiting for video':f.visible?'Visible':'Hidden'):'';
+    face.status.textContent=f.message||(f.saved?'Face saved':'');
+    face.visibility.textContent=f.enabled?
+        faceSetupError('enabled',s)||(f.present===null?'Waiting for video':f.visible?'Visible':'Hidden'):'';
     for(const key of ['enabled','fadeIn','fadeOut']){
         if(!faceWrites.has(key))face[key].checked=f[key];
     }
     for(const key of ['delay','fadeInTime','fadeOutTime']){
         if(document.activeElement!==face[key]&&!faceWrites.has(key))face[key].value=f[key];
     }
-    face.fadeInTime.parentElement.hidden=!face.fadeIn.checked;
-    face.fadeOutTime.parentElement.hidden=!face.fadeOut.checked;
 }
 const loopPlaylist=panel.querySelector('[data-control="loopPlaylist"]');
 loopPlaylist.onchange=async()=>{

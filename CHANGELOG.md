@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.45.1] - 2026-12-19
+
+### Fixed
+
+- Kept all facial recognition controls visible and editable before face capture, including both fade durations.
+- Saved **Auto show/hide by face** per player even when setup is incomplete. Matching starts when a face, detector and shared TV screen are available.
+- Added inline messages for missing setup steps.
+
 ## [0.45.0] - 2026-12-19
 
 ### Added

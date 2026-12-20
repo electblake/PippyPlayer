@@ -11,7 +11,6 @@ const player=id=>({face:{saved:false,enabled:false,visible:false,capturing:false
 test('face controls keep independent timing, visibility and saved status',async({page})=>{
     const players=[player('1'),player('2')];
     const state={players,screenSharing:false,faceCaptureReady:true,faceDetectorReady:true,recentUrls:[],recentUrlNames:{}};
-    players[0].queueLength=1;
     const face=players[0].face;
     await page.route('http://pippy.test/**',route=>{
         const r=route.request(),p=new URL(r.url()).pathname;
@@ -27,27 +26,46 @@ test('face controls keep independent timing, visibility and saved status',async(
     const group=page.locator('#player-panel-1 .face-controls');
     await group.locator('summary').click();
     const field=key=>group.locator('[data-face="'+key+'"]');
-    await expect(field('enabled')).toBeVisible();
-    await expect(field('enabled')).toBeDisabled();
-    await expect(field('clear')).toBeVisible();
-    await expect(field('clear')).toBeDisabled();
+    for(const key of ['capture','clear','enabled','delay','fadeIn','fadeOut','fadeInTime','fadeOutTime']){
+        await expect(field(key)).toBeVisible();
+        await expect(field(key)).toBeEnabled();
+    }
+    await field('delay').fill('2');
+    await field('delay').blur();
+    await expect.poll(()=>face.delay).toBe(2);
+    await field('clear').click();
+    await expect(field('error')).toHaveText('No face saved.');
+    await field('enabled').click();
+    await expect.poll(()=>face.enabled).toBe(true);
+    await expect(field('visibility')).toHaveText('Capture a face first.');
+    await page.reload();
+    await expect(field('enabled')).toBeChecked();
+    await field('enabled').uncheck();
+    await expect.poll(()=>face.enabled).toBe(false);
+    await field('enabled').check();
+    await expect.poll(()=>face.enabled).toBe(true);
+    await field('capture').click();
+    await expect(field('error')).toHaveText('Play a video to capture a face.');
+    players[0].queueLength=1;
+    state.faceCaptureReady=false;
+    await expect(field('error')).toHaveText('Install the selected models on the TV.');
+    state.faceCaptureReady=true;
+    await expect(field('error')).toBeEmpty();
     await field('capture').click();
     await expect(field('status')).toHaveText('Face saved');
     await expect(group.getByText('Use as main video')).toHaveCount(0);
-    await expect(field('enabled')).toBeDisabled();
-    await expect(field('visibility')).toHaveText('TV screen sharing is off');
+    await expect(field('visibility')).toHaveText('Select “Share TV screen” on the TV.');
+    await expect(field('enabled')).toBeChecked();
     state.screenSharing=true;
-    await expect(field('enabled')).toBeEnabled();
-    await field('enabled').check();
     await expect(field('visibility')).toHaveText('Hidden');
     face.visible=true;
     await expect(field('visibility')).toHaveText('Visible');
-    await expect(field('delay')).toHaveValue('3');
+    await expect(field('delay')).toHaveValue('2');
     await field('delay').fill('0');
     await field('delay').blur();
     await expect.poll(()=>face.delay).toBe(0);
     for(const key of ['fadeIn','fadeOut']){
-        await expect(field(key+'Time')).toBeHidden();
+        await expect(field(key+'Time')).toBeVisible();
         await field(key).check();
         await expect(field(key+'Time')).toBeVisible();
         await expect(field(key+'Time')).toHaveValue('1');
@@ -56,7 +74,7 @@ test('face controls keep independent timing, visibility and saved status',async(
     await field('fadeInTime').blur();
     await expect.poll(()=>face.fadeInTime).toBe(1.5);
     await field('fadeIn').uncheck();
-    await expect(field('fadeInTime')).toBeHidden();
+    await expect(field('fadeInTime')).toBeVisible();
     await expect(field('fadeOutTime')).toBeVisible();
     expect(players[1].face.saved).toBe(false);
     await expect(field('capture')).toHaveText('Capture face');
@@ -66,8 +84,10 @@ test('face controls keep independent timing, visibility and saved status',async(
     await expect.poll(()=>face.enabled).toBe(false);
     await expect(field('status')).toHaveText('Face saved');
     await field('clear').click();
-    await expect(field('enabled')).toBeDisabled();
-    await expect(field('clear')).toBeDisabled();
+    await expect(field('status')).toBeEmpty();
+    await expect(field('enabled')).toBeEnabled();
+    await expect(field('clear')).toBeEnabled();
+    await expect(field('fadeInTime')).toHaveValue('1.5');
     await expect(field('capture')).toHaveText('Capture face');
 });
 
@@ -1832,7 +1852,7 @@ test('two outages reconnect once, keep local logs and never replay a command',as
         await expect(error).toBeVisible();
         await expect(error).toHaveText('Can’t connect to PippyPlayer on the TV.');
         await expect.poll(()=>checks,{timeout:7500}).toBeGreaterThan(before+1);
-        await expect(panel.locator('[role=alert]')).toBeHidden();
+        await expect(panel.locator('[role=alert]:visible')).toHaveCount(0);
         if(size===43){
             await page.getByText('Debug',{exact:true}).click();
             await expect(page.locator('#diagnosticLogs')).toHaveValue(/POST \/players\/2\/loop-playlist TypeError: Failed to fetch/);
