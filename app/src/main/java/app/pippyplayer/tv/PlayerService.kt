@@ -393,7 +393,7 @@ class PlayerService : Service() {
                         val params = call.receiveParameters()
                         withContext(Dispatchers.Main) {
                             players.getValue(call.parameters["playerId"]!!).configureFaceSpeed(
-                                params["enabled"]!!.toBooleanStrict(), params["speed"]!!.toFloat(), params["delay"]!!.toInt())
+                                params["enabled"]!!.toBooleanStrict(), params["speed"]!!.toFloat(), (params["delay"]!!.toDouble() * 1000).toLong())
                         }
                         call.respondText("OK")
                     }
@@ -401,7 +401,7 @@ class PlayerService : Service() {
                         val params = call.receiveParameters()
                         withContext(Dispatchers.Main) {
                             players.getValue(call.parameters["playerId"]!!).configureSecondSpeed(
-                                params["enabled"]!!.toBooleanStrict(), params["speed"]!!.toFloat(), params["delay"]!!.toInt())
+                                params["enabled"]!!.toBooleanStrict(), params["speed"]!!.toFloat(), (params["delay"]!!.toDouble() * 1000).toLong())
                         }
                         call.respondText("OK")
                     }

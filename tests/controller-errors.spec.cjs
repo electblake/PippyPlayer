@@ -1298,6 +1298,27 @@ test('favourites are shared, searchable, playable and removable across players',
     await expect(page.locator('#player-1-favouriteCount')).toHaveText('(0)');
     await expect(page.locator('#player-panel-1 [data-action="favourite"]')).toBeEnabled();
 });
+test('Playback centers the counter between unequal times at phone width',async({page})=>{
+    await page.setViewportSize({width:320,height:760});
+    const current={...player('1'),elapsed:42000,duration:360000000,queueLength:123456,queueIndex:99998};
+    await page.route('http://pippy.test/session',route=>route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')}));
+    await page.route('http://pippy.test/session/state',route=>route.fulfill({json:stateResponse({players:[current],recentUrls:[],recentUrlNames:{}})}));
+    await page.goto('http://pippy.test/session');
+    const row=page.locator('.timeline .row'),counter=row.locator('[data-control=nowPlaying]');
+    await expect(counter).toHaveText('99999 / 123456');
+    const bounds=await row.boundingBox(),mid=await counter.boundingBox();
+    expect(Math.abs(mid.x+mid.width/2-bounds.x-bounds.width/2)).toBeLessThan(1);
+    expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+    current.queueIndex=99999;
+    await expect(counter).toHaveText('100000 / 123456');
+    current.queueLength=1;
+    await expect(counter).toBeHidden();
+    await expect(row.locator('[data-control=duration]')).toHaveText('100:00:00');
+    for(const step of await page.locator('.delay-step').all()){
+        expect(await step.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+    }
+});
+
 test('remote jumps and scrubs without polling interrupting a drag',async({page})=>{
     const current={...player('1'),seekable:true,elapsed:60000,duration:3600000,queueLength:101,queueIndex:50};
     const actions=[];
@@ -1565,11 +1586,11 @@ test('playback keeps the timeline, buttons and volume together with diagnostics 
     await page.goto('http://pippy.test/session');
     const groups=page.locator('details:has(> .timeline)');
     await expect(groups).toHaveCount(types.length);
-    await expect(groups.locator(':scope > .face-speed + .second-speed + .playback.speed + .range:has([data-control=volume]) + .frame-drops:last-child')).toHaveCount(types.length);
+    await expect(groups.locator(':scope > .face-speed + .second-speed + select[data-control=playbackSpeed] + .range:has([data-control=volume]) + .frame-drops:last-child')).toHaveCount(types.length);
     await expect(groups.locator('.face-speed small,.face-speed output')).toHaveCount(0);
     await expect(groups.locator('[data-control=loopPlaylist],[data-control=showRatingOverlay]')).toHaveCount(0);
     await expect(page.locator('details:has(> [data-selection-title]) [data-control=loopPlaylist]')).toHaveCount(types.length);
-    await expect(groups.locator('.timeline .slider + .row > [data-control=elapsed] + [data-control=duration]')).toHaveCount(types.length);
+    await expect(groups.locator('.timeline .slider + .row > [data-control=elapsed] + [data-control=nowPlaying] + [data-control=duration]')).toHaveCount(types.length);
     await expect(groups.locator(':scope > .frame-drops:last-child')).toHaveCount(types.length);
 });
 
@@ -1637,7 +1658,7 @@ for(const kind of ['Tag','Performer']){
         await expect(playback.locator('summary')).toHaveText('Playback');
         await expect(playback.locator('[data-action^="skip-"]')).toHaveText(['−30s','−5s','+5s','+30s']);
         await expect(playback.locator('[data-jump]:disabled')).toHaveCount(6);
-        await expect(playback.locator('[data-speed]')).toHaveText(['0.5×','1×','1.25×','1.5×','2×']);
+        await expect(playback.locator('[data-control=playbackSpeed] option')).toHaveText(['0.5×','1×','1.25×','1.5×','2×','2.5×','3×','4×','6×']);
         await page.getByText('Playback',{exact:true}).filter({visible:true}).click();
         await expect(playback.getByLabel('Playback position')).toBeVisible();
         await expect(playback.getByRole('button',{name:'Previous video'})).toBeVisible();
@@ -2307,7 +2328,9 @@ test('Face speed preserves manual selection and independent player preferences',
     await expect(rate).toHaveValue('2');
     await toggle.click();
     await expect.poll(()=>players[0].faceSpeedEnabled).toBe(true);
-    await expect(panel.locator('[data-speed="1.25"]')).toHaveAttribute('aria-pressed','true');
+    const speed=panel.getByRole('combobox',{name:'Playback speed',exact:true});
+    await expect(speed).toHaveValue('2');
+    expect(players[0].speed).toBe(1.25);
     await expect(rate.locator('option')).toHaveText(['0.5×','1×','1.25×','1.5×','2×','2.5×','3×','4×','6×']);
     for(const value of ['2.5','3','4','6']){
         await rate.selectOption(value);
@@ -2330,15 +2353,40 @@ test('Face speed preserves manual selection and independent player preferences',
     await extra.fill('8');
     await extra.blur();
     await expect.poll(()=>players[0].secondDelay).toBe(8);
+    for(const [input,key,target] of [[delay,'absentDelay',0.5],[extra,'secondDelay',1.5]]){
+        await input.fill('1');
+        await input.blur();
+        const buttons=input.locator('..').getByRole('button');
+        await expect(buttons).toHaveText(['−','+']);
+        await buttons.first().click();
+        await expect(input).toHaveValue('0.5');
+        await buttons.first().click();
+        await buttons.first().click();
+        await expect(input).toHaveValue('0');
+        await buttons.last().click();
+        await expect(input).toHaveValue('0.5');
+        await buttons.last().click();
+        await expect(input).toHaveValue('1');
+        await expect(input).not.toBeFocused();
+        await input.fill(String(target));
+        await input.blur();
+        await expect.poll(()=>players[0][key]).toBe(target);
+    }
+    players[0].effectiveSpeed=6;
+    await expect(speed).toHaveValue('6');
     await page.reload();
-    await expect(delay).toHaveValue('3');
+    await expect(speed).toHaveValue('6');
+    await expect(delay).toHaveValue('0.5');
     await expect(second).toBeChecked();
-    await expect(extra).toHaveValue('8');
+    await expect(extra).toHaveValue('1.5');
     await expect(nextRate).toHaveValue('6');
     await expect(rate).toHaveValue('1.5');
+    players[0].effectiveSpeed=players[0].speed;
+    await expect(speed).toHaveValue('1.25');
     await rate.selectOption('1.25');
     await expect.poll(()=>players[0].absentSpeed).toBe(1.25);
     await page.getByRole('tab',{name:'Player 2',exact:true}).click();
+    await expect(speed).toHaveValue('1');
     await expect(delay).toHaveValue('1');
     await expect(rate).toHaveValue('2');
 });

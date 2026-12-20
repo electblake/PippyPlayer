@@ -7,7 +7,7 @@ The remote's **Recent URLs** picker remembers sources played on this TV. Open it
 3. Select **Allow display over other apps**, grant access, and return.
 4. Select **Start PippyPlayer**. Scan its QR code on a phone on the same LAN.
 5. Enter a direct stream URL and select **Play**. Press Home on the TV.
-6. Choose a position from the 5×3 grid (1 at the top left, 8 in the center, 15 at the bottom right). Adjust window size (15–90%), video zoom (1–3x), and independent volume (0–100%). Pause, resume, and stop video are also available. Drag the timeline or seek backward or forward by 5 or 30 seconds within the current video. Use **Previous** and **Next** for one item or jump 5, 10 or 50 items in either direction. Each player has its own speed controls from 0.5× to 2×.
+6. Choose a position from the 5×3 grid (1 at the top left, 8 in the center, 15 at the bottom right). Adjust window size (15–90%), video zoom (1–3x), and independent volume (0–100%). Pause, resume, and stop video are also available. Drag the timeline or seek backward or forward by 5 or 30 seconds within the current video. Use **Previous** and **Next** for one item or jump 5, 10 or 50 items in either direction. The playback speed menu above Volume shows the current rate and lets you select 0.5× to 6×.
 7. Return to the TV app and select **Stop PippyPlayer** to stop the server and remove all player overlays.
 
 **Pause all** and **Hide all** are at the start of the scrolling player row. Hide all keeps playback and audio running. Press either button again to release it. Players you paused or hid individually keep those settings.
@@ -58,7 +58,7 @@ Select **Archive** to stop a player and remove its tab while keeping its name, s
 
 Opening a top-level group closes the previous one, including **Debug**. Nested groups keep their state. On a touch screen, drag the handle to adjust a slider or tap the track to jump to a value.
 
-In **Playback**, turn on **Change speed when no face is visible** to use a different speed during stretches without faces. Choose a speed and a delay in seconds for each player. The defaults are 2× and one second. Turn on **Second speed change** to switch again after an additional delay. It defaults to 3× five seconds after the first change. Any face cancels the wait. Two consecutive detections restore the speed selected above Volume, including changes you make during automatic playback. The speed overlay appears only while automatic playback changes the selected speed. Automatic speeds range from 0.5× to 6×.
+In **Playback**, turn on **Change speed when no face is visible** to use a different speed during stretches without faces. Choose a speed and enter a delay in half-second steps. Use − and + to adjust either delay. The defaults are 2× and one second. Turn on **Second speed change** to switch again after an additional delay. It defaults to 3× five seconds after the first change. Any face cancels the wait. Two consecutive detections restore the speed selected above Volume, including changes you make during automatic playback. The speed overlay appears only while automatic playback changes the selected speed. Automatic speeds range from 0.5× to 6×.
 
 Only the playing video is checked. This works without a saved face or screen sharing and leaves visibility unchanged.
 

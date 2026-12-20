@@ -93,7 +93,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .rating button{font-size:24px;padding:0}
 .playback [data-action=favourite]{font-size:24px}
 [data-control="nowPlaying"]{text-align:center;font-variant-numeric:tabular-nums}
-.playback svg{width:24px;height:24px;fill:currentColor}.playback .seek{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.playback .seek text{fill:currentColor;stroke:none;font:700 10px system-ui,sans-serif}.speed{grid-template-columns:repeat(5,minmax(0,1fr))}.speed button,.jump button{font-size:14px}.timeline{font-variant-numeric:tabular-nums}
+.playback svg{width:24px;height:24px;fill:currentColor}.playback .seek{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.playback .seek text{fill:currentColor;stroke:none;font:700 10px system-ui,sans-serif}.jump button{font-size:14px}.timeline{font-variant-numeric:tabular-nums}
 .frame-drops{display:flex;align-items:center;gap:8px;text-align:left}
 .frame-drops:has(span:empty){display:none}
 .frame-drops span{flex:1;min-width:0}
@@ -110,7 +110,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .overlay-grid button{padding:0;border-radius:12px}
 .overlay-grid button[aria-pressed=false]{background:color-mix(in srgb,var(--accent) 14%,var(--surface));color:var(--on-surface)}
 [data-overlay]+[data-overlay]{margin-top:20px}
-.timeline>.row{margin-top:0}
+.timeline>.row{display:grid;grid-template-columns:1fr auto 1fr;margin-top:0;font-size:clamp(12px,3.8vw,16px);white-space:nowrap}
+.timeline [data-control="duration"]{grid-column:3;text-align:right}
+.timeline [data-control="nowPlaying"]:empty{display:none}
+.delay-step{display:grid;grid-template-columns:minmax(0,1fr) 48px 48px;align-items:center;gap:8px}
+.delay-step button{padding:0;font-size:22px}
+.delay-step input{min-width:0}
+[data-control="playbackSpeed"]{margin-top:12px}
 .range label{display:flex;justify-content:space-between}
 .range output{font-variant-numeric:tabular-nums;color:var(--primary)}
 .slider{touch-action:pan-y;margin:0 6px;--_thumb:44px;--_track:12px;color:color-mix(in srgb,var(--accent) 80%,var(--on-surface))}
@@ -237,7 +243,7 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <details name="controls" data-group="playback" class="card control-group"><summary>Playback</summary>
 <div class="range timeline">
 <div class="slider"><input type="range" id="scrubber" aria-label="Playback position" min="0" step="1" value="0" disabled><span></span></div>
-<div class="row"><span id="elapsed"></span><span id="duration"></span></div>
+<div class="row"><span id="elapsed"></span><span id="nowPlaying" aria-live="polite"></span><span id="duration"></span></div>
 </div>
 <div class="playback" role="group" aria-label="Playback controls"><button type="button" data-action="play" aria-label="Resume playback" title="Resume playback"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class=""><path d="m7 4 14 8-14 8z"/></svg></button><button type="button" data-action="pause" aria-label="Pause playback" title="Pause playback"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class=""><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button><button type="button" data-action="stop" aria-label="Stop playback" title="Stop playback"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class=""><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button><button type="button" data-action="toggle-repeat" aria-label="Repeat current video" title="Repeat current video" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="seek"><path d="m17 2 4 4-4 4M3 11V8a2 2 0 0 1 2-2h16M7 22l-4-4 4-4m14-1v3a2 2 0 0 1-2 2H3"/><text x="12" y="15.5" text-anchor="middle">1</text></svg></button><button type="button" data-action="toggle-visibility" aria-label="Show player and resume" title="Show player and resume" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="seek"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path id="eyeSlash" d="m3 3 18 18"/></svg></button><button type="button" data-action="favourite" aria-label="Add current video to favourites" title="Add current video to favourites" aria-pressed="false" disabled>☆</button>
 </div>
@@ -247,7 +253,7 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <button type="button" data-action="skip-forward-5" disabled>+5s</button>
 <button type="button" data-action="skip-forward-30" disabled>+30s</button>
 </div>
-<p id="nowPlaying" aria-live="polite"></p><div class="row"><button type="button" data-action="previous" aria-label="Previous video" disabled>Previous</button><button type="button" data-action="next" aria-label="Next video" disabled>Next</button></div>
+<div class="row"><button type="button" data-action="previous" aria-label="Previous video" disabled>Previous</button><button type="button" data-action="next" aria-label="Next video" disabled>Next</button></div>
 <div class="playback jump" role="group" aria-label="Playlist jumps">
 <button type="button" data-jump="-50" aria-label="Back 50 videos" disabled>−50</button>
 <button type="button" data-jump="-10" aria-label="Back 10 videos" disabled>−10</button>
@@ -262,21 +268,23 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <label class="loop-playlist">Change speed when no face is visible<input type="checkbox" role="switch" id="faceSpeedEnabled"></label>
 <label for="absentSpeed">Speed without faces</label><select id="absentSpeed"></select>
 <label for="absentDelay">Delay before speed change (seconds)</label>
-<input type="number" id="absentDelay" form="" min="0" step="1" required inputmode="numeric">
+<div class="delay-step">
+<input type="number" id="absentDelay" form="" min="0" step="0.5" required inputmode="decimal">
+<button type="button" aria-label="Decrease delay before speed change">−</button>
+<button type="button" aria-label="Increase delay before speed change">+</button>
+</div>
 </fieldset>
 <fieldset class="second-speed">
 <label class="loop-playlist">Second speed change<input type="checkbox" role="switch" id="secondSpeedEnabled"></label>
 <label for="secondSpeed">Second speed</label><select id="secondSpeed"></select>
 <label for="secondDelay">Additional delay (seconds)</label>
-<input type="number" id="secondDelay" form="" min="0" step="1" required inputmode="numeric">
-</fieldset>
-<div class="playback speed" role="group" aria-label="Playback speed">
-<button type="button" data-speed="0.5" aria-pressed="false">0.5×</button>
-<button type="button" data-speed="1" aria-pressed="false">1×</button>
-<button type="button" data-speed="1.25" aria-pressed="false">1.25×</button>
-<button type="button" data-speed="1.5" aria-pressed="false">1.5×</button>
-<button type="button" data-speed="2" aria-pressed="false">2×</button>
+<div class="delay-step">
+<input type="number" id="secondDelay" form="" min="0" step="0.5" required inputmode="decimal">
+<button type="button" aria-label="Decrease additional delay">−</button>
+<button type="button" aria-label="Increase additional delay">+</button>
 </div>
+</fieldset>
+<select id="playbackSpeed" aria-label="Playback speed" data-row="speed"></select>
 <div class="range"><label for="volume">Volume <output id="volumeValue">50%</output></label><div class="slider"><input type="range" id="volume" name="volume" min="0" max="100" value="50"><span></span></div></div>
 <p class="frame-drops" data-row="frameDrops"><span></span><button type="button" class="copy-message" aria-label="Copy message" title="Copy message"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg></button></p>
 </details>
@@ -495,7 +503,7 @@ document.addEventListener('click',event=>{
 // Match the first visible row by its enclosing groups and control, independent of player layout.
 function visibleRows(group){
     const rows=new Map();
-    for(const row of group.querySelectorAll('summary,.range,.row,.playback,.rating,fieldset,label:not(.range label),[data-row],input[data-control]:not(.range input),[data-control="nowPlaying"]')){
+    for(const row of group.querySelectorAll('summary,.range,.row,.playback,.rating,fieldset,label:not(.range label),[data-row],input[data-control]:not(.range input)')){
         if(!row.getClientRects().length)continue;
         const field=row.matches('[data-control],[data-action]')?row:row.querySelector('[data-control],[data-action]');
         const key=row.matches('summary')?'heading':row.dataset.row||row.getAttribute('aria-label')||field?.dataset.control||field?.dataset.action;
@@ -1217,7 +1225,7 @@ if(stash){
     row.className='rating';
     row.setAttribute('role','group');
     row.setAttribute('aria-label','Scene rating');
-    panel.querySelector('[data-control=nowPlaying]').before(row);
+    panel.querySelector('.seek-times').after(row);
     for(let value=1;value<=5;value++){
         const star=document.createElement('button');
         star.type='button';
@@ -1514,19 +1522,39 @@ panel.querySelectorAll('[data-action]').forEach(b=>b.onclick=async()=>{
 });
 const seeks=panel.querySelectorAll('.seek-times button');
 const jumps=panel.querySelectorAll('[data-jump]');
-const speeds=panel.querySelectorAll('[data-speed]');
-function automaticSpeed(action){
-    const group=panel.querySelector('.'+action);
-    const toggle=group.querySelector('[role="switch"]'),rate=group.querySelector('select'),delay=group.querySelector('[type="number"]');
-    for(const button of speeds)rate.add(new Option(button.textContent,button.dataset.speed));
-    for(const value of [2.5,3,4,6])rate.add(new Option(value+'×',value));
-    group.onchange=async()=>{
-        if(!delay.reportValidity())return;
+const playbackSpeed=panel.querySelector('[data-control=playbackSpeed]');
+for(const select of [playbackSpeed,...panel.querySelectorAll('.face-speed select,.second-speed select')]){
+    for(const value of [0.5,1,1.25,1.5,2,2.5,3,4,6])select.add(new Option(value+'×',value));
+}
+function speedWriter(action){
+    let writing=false,queued;
+    return async fields=>{
+        queued=new URLSearchParams(fields);
+        if(writing)return;
+        writing=true;
         pendingFields.add(action);
-        await request(action,new URLSearchParams({enabled:toggle.checked,speed:rate.value,delay:delay.valueAsNumber}));
+        while(queued){
+            const body=queued;
+            queued=null;
+            await request(action,body);
+        }
+        writing=false;
         pendingFields.delete(action);
         refresh(await readState());
     };
+}
+const saveSpeed=speedWriter('speed');
+playbackSpeed.onchange=()=>saveSpeed({speed:playbackSpeed.value});
+function automaticSpeed(action){
+    const group=panel.querySelector('.'+action);
+    const toggle=group.querySelector('[role="switch"]'),rate=group.querySelector('select'),delay=group.querySelector('[type="number"]');
+    const save=speedWriter(action);
+    group.onchange=()=>{
+        if(delay.reportValidity())save({enabled:toggle.checked,speed:rate.value,delay:delay.valueAsNumber});
+    };
+    const [minus,plus]=group.querySelectorAll('.delay-step button');
+    minus.onclick=()=>{delay.stepDown();group.onchange();};
+    plus.onclick=()=>{delay.stepUp();group.onchange();};
     return state=>{
         if(pendingFields.has(action))return;
         toggle.checked=state[toggle.dataset.control];
@@ -1537,10 +1565,6 @@ function automaticSpeed(action){
 const firstSpeed=automaticSpeed('face-speed'),secondSpeed=automaticSpeed('second-speed');
 for(const button of jumps)button.onclick=async()=>{
     await request(navigation('jump'),new URLSearchParams({offset:button.dataset.jump}));
-    refresh(await readState());
-};
-for(const button of speeds)button.onclick=async()=>{
-    await request('speed',new URLSearchParams({speed:button.dataset.speed}));
     refresh(await readState());
 };
 const frameDrops=panel.querySelector('.frame-drops span');
@@ -1772,7 +1796,7 @@ for(const button of jumps){
     const target=s.queueIndex+Number(button.dataset.jump);
     button.disabled=target<0||target>=s.queueLength;
 }
-for(const button of speeds)button.setAttribute('aria-pressed',String(Number(button.dataset.speed)===s.speed));
+if(!pendingFields.has('speed'))playbackSpeed.value=s.effectiveSpeed;
 if(!dragging&&!seeking){
     scrubber.disabled=!s.seekable;
     duration.textContent=s.duration>0?timestamp(s.duration):'--:--';

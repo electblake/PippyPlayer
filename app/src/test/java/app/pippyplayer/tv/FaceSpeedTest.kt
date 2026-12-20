@@ -26,6 +26,17 @@ class FaceSpeedTest {
         assertFalse(state.active)
     }
 
+    @Test fun halfSecondsUseExactBoundariesFromEachDecision() {
+        state.sample(false, 0, 500, 1500)
+        state.sample(false, 499, 500, 1500)
+        assertEquals(FaceSpeed.Stage.MANUAL, state.stage)
+        state.sample(false, 500, 500, 1500, detectedAt = 540)
+        state.sample(false, 2039, 500, 1500)
+        assertEquals(FaceSpeed.Stage.FIRST, state.stage)
+        state.sample(false, 2040, 500, 1500)
+        assertEquals(FaceSpeed.Stage.SECOND, state.stage)
+    }
+
     @Test fun additionalDelayStartsOnFirstChangeAndBothStagesRestore() {
         fun sample(time: Long, face: Boolean? = false) = state.sample(face, time, 1000, 5000)
         sample(0)

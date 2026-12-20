@@ -617,10 +617,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("effectiveSpeed", player.playbackParameters.speed)
             .put("faceSpeedEnabled", settings.faceSpeedEnabled)
             .put("absentSpeed", settings.absentSpeed)
-            .put("absentDelay", settings.absentDelay)
+            .put("absentDelay", settings.absentDelayMs / 1000.0)
             .put("secondSpeedEnabled", settings.secondSpeedEnabled)
             .put("secondSpeed", settings.secondSpeed)
-            .put("secondDelay", settings.secondDelay)
+            .put("secondDelay", settings.secondDelayMs / 1000.0)
             .put("frameGeneration", frameGeneration)
             .put("queueIndex", queue.index)
             .put("sorting", queue.sorting.name)
@@ -765,20 +765,20 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         applySpeed()
     }
 
-    fun configureFaceSpeed(enabled: Boolean, speed: Float, delay: Int) {
+    fun configureFaceSpeed(enabled: Boolean, speed: Float, delayMs: Long) {
         settings.faceSpeedEnabled = enabled
         settings.absentSpeed = speed
-        if (settings.absentDelay != delay) faceSpeed.reset()
-        settings.absentDelay = delay
+        if (settings.absentDelayMs != delayMs) faceSpeed.reset()
+        settings.absentDelayMs = delayMs
         faceSpeed.playing()
         applySpeed()
     }
 
-    fun configureSecondSpeed(enabled: Boolean, speed: Float, delay: Int) {
-        if (enabled != settings.secondSpeedEnabled || delay != settings.secondDelay) faceSpeed.resetSecond()
+    fun configureSecondSpeed(enabled: Boolean, speed: Float, delayMs: Long) {
+        if (enabled != settings.secondSpeedEnabled || delayMs != settings.secondDelayMs) faceSpeed.resetSecond()
         settings.secondSpeedEnabled = enabled
         settings.secondSpeed = speed
-        settings.secondDelay = delay
+        settings.secondDelayMs = delayMs
         applySpeed()
     }
 

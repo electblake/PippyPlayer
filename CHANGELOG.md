@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-20
+
+### Added
+
+- Added − and + buttons to adjust both automatic speed delays in half-second steps. Preserved saved delays.
+
+### Changed
+
+- Replaced the playback speed buttons with a menu above Volume. It shows the current speed from 0.5× to 6× and remembers the manual choice during automatic changes.
+- Centered the playlist counter between elapsed time and duration below the scrubber.
+
 ## [0.60.0] - 2026-12-20
 
 ### Added

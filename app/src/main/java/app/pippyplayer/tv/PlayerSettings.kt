@@ -95,18 +95,26 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     var absentSpeed: Float
         get() = preferences.getFloat("absentSpeed", 2f)
         set(value) { preferences.edit { putFloat("absentSpeed", value) } }
-    var absentDelay: Int
-        get() = preferences.getInt("absentDelay", 1)
-        set(value) { preferences.edit { putInt("absentDelay", value) } }
+    init {
+        for (key in listOf("absentDelay", "secondDelay")) {
+            if (preferences.contains(key)) preferences.edit {
+                putLong("${key}Ms", preferences.getInt(key, 0) * 1000L)
+                remove(key)
+            }
+        }
+    }
+    var absentDelayMs: Long
+        get() = preferences.getLong("absentDelayMs", 1000L)
+        set(value) { preferences.edit { putLong("absentDelayMs", value) } }
     var secondSpeedEnabled: Boolean
         get() = preferences.getBoolean("secondSpeedEnabled", false)
         set(value) { preferences.edit { putBoolean("secondSpeedEnabled", value) } }
     var secondSpeed: Float
         get() = preferences.getFloat("secondSpeed", 3f)
         set(value) { preferences.edit { putFloat("secondSpeed", value) } }
-    var secondDelay: Int
-        get() = preferences.getInt("secondDelay", 5)
-        set(value) { preferences.edit { putInt("secondDelay", value) } }
+    var secondDelayMs: Long
+        get() = preferences.getLong("secondDelayMs", 5000L)
+        set(value) { preferences.edit { putLong("secondDelayMs", value) } }
     var crossfade: Boolean
         get() = preferences.getBoolean("crossfade", false)
         set(value) { preferences.edit { putBoolean("crossfade", value) } }

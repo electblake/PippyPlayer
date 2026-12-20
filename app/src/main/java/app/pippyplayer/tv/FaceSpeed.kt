@@ -119,8 +119,8 @@ internal class FaceSpeedMonitor(private val runtime: PlayerRuntime, private val 
         if (version != revision || !runtime.player.isPlaying || runtime.sourceRequest.loading) return
         val previous = stage
         val settings = runtime.settings
-        val additional = if (settings.secondSpeedEnabled) settings.secondDelay * 1000L else null
-        evidence.sample(face, start, settings.absentDelay * 1000L, additional, SystemClock.elapsedRealtime())
+        val additional = if (settings.secondSpeedEnabled) settings.secondDelayMs else null
+        evidence.sample(face, start, settings.absentDelayMs, additional, SystemClock.elapsedRealtime())
         if (previous != stage) apply()
         if (PlayerState.debugEnabled) {
             android.util.Log.d("FaceSpeed", "id=${runtime.id} pos=${runtime.player.currentPosition} face=$face " +
