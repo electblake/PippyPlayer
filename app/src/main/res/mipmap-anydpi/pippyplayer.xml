@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background>
+        <shape android:shape="rectangle">
+            <gradient android:angle="315" android:startColor="#536BC7" android:endColor="@color/brand_purple" />
+        </shape>
+    </background>
+    <foreground>
+        <inset android:drawable="@drawable/pippyplayer_launcher"
+            android:insetLeft="21%" android:insetRight="25%"
+            android:insetTop="23%" android:insetBottom="23%" />
+    </foreground>
+    <monochrome android:drawable="@drawable/pippyplayer_monochrome" />
+</adaptive-icon>

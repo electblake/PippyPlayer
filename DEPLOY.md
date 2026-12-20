@@ -148,3 +148,9 @@ These URLs require a published latest release containing those assets. Before sh
 5. Open PippyPlayer, select **Allow display over other apps**, grant PippyPlayer overlay access, return, and select **Start PippyPlayer**.
 
 For subsequent releases, keep the same application ID and release key, increment `versionCode`, and publish the new APK/checksum under the same asset names in the new latest release. From version 0.5.0, users open **App updates**, allow installation from PippyPlayer once, and choose **Download and install update**. The app reads the latest published release from GitHub and downloads its `pippyplayer.apk` asset. Release tags must use `vMAJOR.MINOR.PATCH` and match the APK version name; increment `versionCode` for each release. Android’s installer requires user confirmation and enforces package/signing compatibility. Playback stops when the installer opens. Settings are retained during upgrades. Older versions need one final manual installation to gain the updater.
+
+### Google TV update confirmation
+
+`UpdateActivity` grants read access to the APK through its file provider and opens it with `ACTION_VIEW`. On the Google TV API 36 emulator, Google Package Installer loads the application icon from the APK through `PackageUtil.getAppSnippet` and `ApplicationInfo.loadIcon`. It can substitute the system icon if loading fails. Its `InstallSuccess` activity uses that label and icon with its own layout, message and buttons. PippyPlayer cannot set the success text or colors through this handoff. Open **App updates** to see the version Android reports as installed.
+
+The 0.49.0 to 0.50.0 emulator upgrade showed the purple and blue icon beside **PippyPlayer** on both the update prompt and **App installed.** The previous package also displayed its logo on this emulator. The generic icon reported on another TV was not reproduced here.

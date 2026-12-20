@@ -204,7 +204,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             visibility = View.GONE
         }
         window = PlayerWindow(this@PlayerRuntime).apply {
-            setShape(settings.edgeSoftness, settings.cornerRadius, settings.fadeFalloff)
+            setShape(settings.softnessEdges.effective, settings.cornerRadius, settings.falloffEdges.effective)
             addView(videoSurface, FrameLayout.LayoutParams(-1, -1, Gravity.TOP or Gravity.LEFT))
             addView(stars, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END))
             addView(debugView, FrameLayout.LayoutParams(-1, -2))
@@ -383,6 +383,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("flipHorizontal", settings.flipHorizontal).put("flipVertical", settings.flipVertical)
             .put("rotation", settings.rotation)
             .put("opacity", settings.opacity).put("edgeSoftness", settings.edgeSoftness)
+            .also { settings.softnessEdges.snapshot(it); settings.falloffEdges.snapshot(it) }
             .put("offsetX", settings.offsetX).put("offsetY", settings.offsetY)
             .put("cropTop", settings.cropTop).put("cropRight", settings.cropRight)
             .put("cropBottom", settings.cropBottom).put("cropLeft", settings.cropLeft)
@@ -551,7 +552,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
     // A translucent SurfaceView also blends its black backing layer over the video below.
     private val needsTexture get() = settings.flipHorizontal || settings.flipVertical || settings.rotation % 360 != 0 ||
-        settings.opacity < 100 || settings.edgeSoftness > 0 || settings.cornerRadius > 0
+        settings.opacity < 100 || settings.softnessEdges.effective.active || settings.cornerRadius > 0
 
     private fun createVideoView(): View =
         if (!needsTexture) SurfaceView(this).also { player.setVideoSurfaceView(it) }
@@ -587,7 +588,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             window.removeView(previous)
         }
         updateTransform(videoSurface)
-        window.setShape(settings.edgeSoftness, settings.cornerRadius, settings.fadeFalloff)
+        window.setShape(settings.softnessEdges.effective, settings.cornerRadius, settings.falloffEdges.effective)
         setGlobalHidden(globallyHidden)
     }
 
@@ -596,16 +597,19 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         cropTop: Int? = null, cropRight: Int? = null, cropBottom: Int? = null, cropLeft: Int? = null,
         flipHorizontal: Boolean? = null, flipVertical: Boolean? = null, rotation: Int? = null,
         opacity: Int? = null, edgeSoftness: Int? = null, cornerRadius: Int? = null, fadeFalloff: Int? = null,
+        edgeFields: Map<String, String> = emptyMap(),
     ) {
         if (opacity != null) settings.opacity = opacity
         if (edgeSoftness != null) settings.edgeSoftness = edgeSoftness
         if (cornerRadius != null) settings.cornerRadius = cornerRadius
         if (fadeFalloff != null) settings.fadeFalloff = fadeFalloff
+        val softnessChanged = settings.softnessEdges.update(edgeFields)
+        val falloffChanged = settings.falloffEdges.update(edgeFields)
         if (flipHorizontal != null) settings.flipHorizontal = flipHorizontal
         if (flipVertical != null) settings.flipVertical = flipVertical
         if (rotation != null) settings.rotation = rotation
         if (opacity != null || edgeSoftness != null || cornerRadius != null || fadeFalloff != null ||
-            flipHorizontal != null || flipVertical != null || rotation != null) updateDisplay()
+            softnessChanged || falloffChanged || flipHorizontal != null || flipVertical != null || rotation != null) updateDisplay()
         if (volume != null) {
             this.volume = volume
             settings.volume = volume

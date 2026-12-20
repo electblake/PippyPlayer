@@ -39,6 +39,8 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
         get() = preferences.getInt("rotation", 0)
         set(value) { preferences.edit { putInt("rotation", value) } }
 
+    internal val softnessEdges = EdgeSettings(preferences, "edgeSoftness") { edgeSoftness }
+    internal val falloffEdges = EdgeSettings(preferences, "fadeFalloff") { fadeFalloff }
     var edgeSoftness: Int
         get() = preferences.getInt("edgeSoftness", 0)
         set(value) { preferences.edit { putInt("edgeSoftness", value) } }

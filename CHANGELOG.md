@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-20
+
+### Added
+
+- Added independent **Advanced** switches for **Edge softness** and **Fade falloff** in Display. Each player remembers the width and curve for each edge.
+
+### Changed
+
+- Replaced the white background behind the Google TV launcher logo with a purple and blue gradient. The same adaptive icon appears in the Google TV installer.
+
 ## [0.49.0] - 2026-12-20
 
 ### Changed

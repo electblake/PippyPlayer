@@ -872,7 +872,7 @@ test('recent URLs delete after the pencil, retain focus and stay deleted across 
 test.describe('mobile remote',()=>{
     test.use({isMobile:true,hasTouch:true});
 
-    test('sticky tabs, player actions, cache and thirteen independent resets',async({page})=>{
+    test('sticky tabs, player actions, cache and independent slider resets',async({page})=>{
         const current={...player('1'),rotation:-200,opacity:65,edgeSoftness:34,fadeFalloff:20,cornerRadius:40,volume:71,size:60,zoom:2,offsetX:-27,offsetY:19,cropLeft:-8,cropRight:-9,cropTop:-10,cropBottom:-11};
         const writes=[];
         await page.route('http://pippy.test/**',route=>{
@@ -893,7 +893,7 @@ test.describe('mobile remote',()=>{
         await panel.getByRole('button',{name:'Clear playlist cache'}).tap();
         await expect(panel.getByText(/Playlist cache cleared/)).toBeVisible();
         await panel.getByText('Cropping',{exact:true}).tap();
-        await expect(panel.locator('.reset-range svg')).toHaveCount(14);
+        await expect(panel.locator('.reset-range svg')).toHaveCount(22);
         const expected=[];
         for(const [field,label,value] of [['volume','volume',50],['offsetX','horizontal screen offset',0],['offsetY','vertical screen offset',0],['size','size',30],['zoom','zoom',1],['opacity','opacity',100],['edgeSoftness','edge softness',0],['fadeFalloff','fade falloff',50],['cornerRadius','corner radius',0],['cropTop','top crop',0],['cropRight','right crop',0],['cropBottom','bottom crop',0],['cropLeft','left crop',0],['rotation','rotation',0]]){
             await panel.locator('#player-1-'+field).evaluate(input=>input.closest('details').open=true);
@@ -1393,7 +1393,7 @@ test('Display streams a drag before release and keeps the latest value per playe
         const [[field,value]]=new URLSearchParams(request.postData());
         writes.push([url.pathname,field,value]);
         if(writes.length===1)await first;
-        players[0][field]=field.startsWith('flip')?value==='true':Number(value);
+        players[0][field]=(field.startsWith('flip')||field.endsWith('Advanced'))?value==='true':Number(value);
         return route.fulfill({body:'OK'});
     });
     await page.goto('http://pippy.test/session');
@@ -1411,6 +1411,27 @@ test('Display streams a drag before release and keeps the latest value per playe
     release();
     await expect.poll(()=>players[0].opacity).toBe(0);
     expect(writes).toEqual(['opacity:70','edgeSoftness:50','opacity:0'].map(pair=>['/session/players/1/config',...pair.split(':')]));
+    await page.locator('#player-panel-1').getByText('Display',{exact:true}).click();
+    const softness=page.getByRole('switch',{name:'Advanced edge softness'});
+    const falloff=page.getByRole('switch',{name:'Advanced fade falloff'});
+    const left=page.getByRole('slider',{name:'Left edge softness'});
+    const right=page.getByRole('slider',{name:'Right fade falloff'});
+    await softness.check();
+    await expect(left).toBeVisible();
+    await expect(right).toBeHidden();
+    await drag('edgeSoftnessLeft',80);
+    await falloff.check();
+    await expect(right).toBeVisible();
+    await drag('fadeFalloffRight',25);
+    await expect.poll(()=>players[0]).toMatchObject({edgeSoftnessLeft:80,fadeFalloffRight:25});
+    await softness.uncheck();
+    await expect(left).toBeHidden();
+    await expect(right).toHaveValue('25');
+    await softness.check();
+    await expect(left).toHaveValue('80');
+    await page.getByRole('button',{name:'Reset left edge softness'}).click();
+    await page.getByRole('button',{name:'Reset right fade falloff'}).click();
+    await expect.poll(()=>players[0]).toMatchObject({edgeSoftnessLeft:0,fadeFalloffRight:50,edgeSoftness:50});
     await page.locator('#player-panel-1').getByText('Flip and Rotate',{exact:true}).click();
     await page.getByRole('switch',{name:'Flip horizontally'}).check();
     await page.getByRole('switch',{name:'Flip vertically'}).check();

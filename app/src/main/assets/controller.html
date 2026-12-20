@@ -270,7 +270,11 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <label class="loop-playlist">Show rating overlay<input type="checkbox" role="switch" id="showRatingOverlay"></label>
 <div class="range"><label for="opacity">Opacity <output id="opacityValue">100%</output></label><div class="slider"><input type="range" id="opacity" name="opacity" min="0" max="100" value="100"><span></span></div></div>
 <div class="range"><label for="edgeSoftness">Edge softness <output id="edgeSoftnessValue">0%</output></label><div class="slider"><input type="range" id="edgeSoftness" name="edgeSoftness" min="0" max="100" value="0"><span></span></div></div>
+<label class="loop-playlist">Advanced<input type="checkbox" role="switch" id="edgeSoftnessAdvanced" aria-label="Advanced edge softness" data-edges="edgeSoftness"></label>
+<div hidden></div>
 <div class="range"><label for="fadeFalloff">Fade falloff <output id="fadeFalloffValue">50%</output></label><div class="slider"><input type="range" id="fadeFalloff" name="fadeFalloff" min="0" max="100" value="50"><span></span></div></div>
+<label class="loop-playlist">Advanced<input type="checkbox" role="switch" id="fadeFalloffAdvanced" aria-label="Advanced fade falloff" data-edges="fadeFalloff"></label>
+<div hidden></div>
 <div class="range"><label for="cornerRadius">Corner radius <output id="cornerRadiusValue">0%</output></label><div class="slider"><input type="range" id="cornerRadius" name="cornerRadius" min="0" max="100" value="0"><span></span></div></div></details>
 <details class="card control-group"><summary>Cropping</summary>
 <div class="range"><label for="cropTop">Top crop <output id="cropTopValue">0%</output></label><div class="slider"><input type="range" id="cropTop" name="cropTop" min="-50" max="0" value="0"><span></span></div></div>
@@ -797,6 +801,24 @@ function mountPicker(anchor,label,config,onSelect,onEdit,recents){
     }
     return {select,find,browse,results};
 }
+const edgeFields=[];
+const template=document.querySelector('#playerTemplate').content;
+for(const toggle of template.querySelectorAll('[data-edges]')){
+    const key=toggle.dataset.edges;
+    const shared=template.getElementById(key);
+    const group=toggle.parentElement.nextElementSibling;
+    for(const side of ['Top','Bottom','Left','Right']){
+        const field=key+side;
+        const row=shared.closest('.range').cloneNode(true);
+        const label=row.querySelector('label'),input=row.querySelector('input');
+        label.htmlFor=input.id=input.name=field;
+        label.firstChild.textContent=side+' ';
+        row.querySelector('output').id=field+'Value';
+        input.setAttribute('aria-label',side+' '+shared.closest('.range').querySelector('label').firstChild.textContent.trim().toLowerCase());
+        group.append(row);
+        edgeFields.push(field);
+    }
+}
 function mountPlayer(initial){
     const panel=document.querySelector('#playerTemplate').content.firstElementChild.cloneNode(true);
     panel.id='player-panel-'+initial.id;
@@ -877,7 +899,7 @@ panel.querySelector('[data-control="clearPlaylistCache"]').onclick=async()=>{
     await sharedRequest('/playlist-cache/clear',{method:'POST'});
     status.textContent='Playlist cache cleared.';
 };
-const displayFields=['rotation','opacity','edgeSoftness','fadeFalloff','cornerRadius'];
+const displayFields=['rotation','opacity','edgeSoftness','fadeFalloff','cornerRadius',...edgeFields];
 const rangeFields = [...displayFields,'size','zoom','volume','offsetX','offsetY','cropTop','cropRight','cropBottom','cropLeft'];
 let position = 'BOTTOM_RIGHT';
 let confirmedPosition;
@@ -1243,7 +1265,7 @@ for(const id of rangeFields){
     const reset=document.createElement('button');
     reset.type='button';
     reset.className='reset-range';
-    reset.title='Reset '+input.labels[0].firstChild.textContent.trim().toLowerCase();
+    reset.title='Reset '+(input.ariaLabel||input.labels[0].firstChild.textContent.trim()).toLowerCase();
     reset.setAttribute('aria-label',reset.title);
     reset.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>';
     reset.onclick=()=>{
@@ -1318,8 +1340,8 @@ else playlistTag.onchange=tagMode.onchange=async()=>{
     finally{pendingFields.delete('playlistTag');}
     refresh(await readState());
 };
-const flips=panel.querySelectorAll('[data-control="flipHorizontal"],[data-control="flipVertical"]');
-for(const input of flips)input.onchange=()=>apply(input.dataset.control,input.checked);
+const displaySwitches=panel.querySelectorAll('[data-control="flipHorizontal"],[data-control="flipVertical"],[data-edges]');
+for(const input of displaySwitches)input.onchange=()=>apply(input.dataset.control,input.checked);
 const face=Object.fromEntries([...panel.querySelectorAll('[data-face]')].map(el=>[el.dataset.face,el]));
 let faceState,faceErrorField;
 function faceSetupError(field,s){
@@ -1434,7 +1456,10 @@ favouriteButton.setAttribute('aria-label',favouriteButton.title);
 }
 if(sorting.isConnected&&!pendingFields.has('sorting'))sorting.value=s.sorting;
 if(frameDrops.textContent!==s.frameDrops)frameDrops.textContent=s.frameDrops;
-for(const input of flips)if(!pendingFields.has(input.dataset.control))input.checked=s[input.dataset.control];
+for(const input of displaySwitches){
+    if(!pendingFields.has(input.dataset.control))input.checked=s[input.dataset.control];
+    if(input.dataset.edges)input.parentElement.nextElementSibling.hidden=!input.checked;
+}
 if(!loopPlaylist.disabled)loopPlaylist.checked=s.loopPlaylist;
 if(stash&&!ratingOverlay.disabled)ratingOverlay.checked=s.showRatingOverlay;
 if((replaySelection||urlOrder)&&!pendingFields.has('playlistTag')){

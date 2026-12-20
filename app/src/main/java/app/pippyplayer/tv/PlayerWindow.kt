@@ -20,14 +20,14 @@ import kotlin.math.*
 /** Mask the cropped window, independent of the video scale and position inside it. */
 internal class PlayerWindow(context: Context) : FrameLayout(context) {
     private val mask = Paint().apply { blendMode = BlendMode.DST_IN }
-    var softness = 0
+    var softness = Edges(0)
         private set
     var cornerRadius = 0
         private set
-    var falloff = 50
+    var falloff = Edges(50)
         private set
 
-    fun setShape(edge: Int, radius: Int, curve: Int) {
+    fun setShape(edge: Edges, radius: Int, curve: Edges) {
         if (softness == edge && cornerRadius == radius && falloff == curve) return
         softness = edge
         cornerRadius = radius
@@ -42,57 +42,79 @@ internal class PlayerWindow(context: Context) : FrameLayout(context) {
     }
 
     private fun updateMask() {
-        if (width == 0 || height == 0 || (softness == 0 && cornerRadius == 0)) {
+        if (width == 0 || height == 0 || (!softness.active && cornerRadius == 0)) {
             mask.shader = null
             return
         }
         val limit = min(width, height) / 2f
-        val fade = limit * softness / 100f
         val radius = limit * cornerRadius / 100f
-        val exponent = 2f.pow((falloff - 50) / 25f)
-        fun alpha(t: Float) = (255 * t.pow(exponent)).roundToInt()
+        val top = Ramp(limit, softness.top, falloff.top)
+        val bottom = Ramp(limit, softness.bottom, falloff.bottom)
+        val left = Ramp(limit, softness.left, falloff.left)
+        val right = Ramp(limit, softness.right, falloff.right)
 
-        // Preserve the original product of the two edge ramps for square windows.
         if (radius == 0f) {
-            val steps = if (falloff == 50) 1 else 64
-            val colors = IntArray(2 * (steps + 1)) { i ->
-                Color.argb(alpha(min(i, 2 * steps + 1 - i) / steps.toFloat()), 255, 255, 255)
-            }
-            fun ramp(x: Float, y: Float): Shader {
-                val fraction = fade / (x + y)
-                val stops = FloatArray(colors.size) { i ->
-                    if (i <= steps) fraction * i / steps else 1f - fraction * (colors.lastIndex - i) / steps
-                }
-                return LinearGradient(0f, 0f, x, y, colors, stops, Shader.TileMode.CLAMP)
-            }
-            mask.shader = ComposeShader(ramp(width.toFloat(), 0f), ramp(0f, height.toFloat()), PorterDuff.Mode.DST_IN)
+            mask.shader = ComposeShader(
+                gradient(width.toFloat(), 0f, left, right),
+                gradient(0f, height.toFloat(), top, bottom), PorterDuff.Mode.DST_IN)
             return
         }
 
-        // Mirror one quadrant. Only shape or size changes compute distances, never video frames.
-        val w = (width + 1) / 2
-        val h = (height + 1) / 2
+        // Cache the rounded mask until shape or size changes. Mirror identical sides.
+        val mirrorX = softness.left == softness.right && falloff.left == falloff.right
+        val mirrorY = softness.top == softness.bottom && falloff.top == falloff.bottom
+        val w = if (mirrorX) (width + 1) / 2 else width
+        val h = if (mirrorY) (height + 1) / 2 else height
         val bitmap = createBitmap(w, h, Bitmap.Config.ALPHA_8)
         val pixels = ByteArray(bitmap.byteCount)
-        val curve = ByteArray(1025) { alpha(it / 1024f).toByte() }
         for (y in 0 until h) {
-            val dy = radius - y - 0.5f
+            val vertical = if (y < height / 2f) top else bottom
+            val fromY = min(y, height - 1 - y) + 0.5f
+            val dy = radius - fromY
             val row = y * bitmap.rowBytes
             for (x in 0 until w) {
-                val dx = radius - x - 0.5f
-                val distance = radius - if (dx > 0 && dy > 0) sqrt(dx * dx + dy * dy) else max(dx, dy)
-                pixels[row + x] = when {
-                    fade == 0f -> ((distance + 0.5f).coerceIn(0f, 1f) * 255).roundToInt().toByte()
-                    distance <= 0f -> 0
-                    distance >= fade -> -1
-                    else -> curve[(distance * 1024 / fade).roundToInt()]
-                }
+                val horizontal = if (x < width / 2f) left else right
+                val fromX = min(x, width - 1 - x) + 0.5f
+                val dx = radius - fromX
+                // Shift both ramps inward by the cut made by the rounded outline.
+                val inset = if (dx > 0 && dy > 0) sqrt(dx * dx + dy * dy) - max(dx, dy) else 0f
+                pixels[row + x] = min(horizontal.at(fromX - inset), vertical.at(fromY - inset)).toByte()
             }
         }
         bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(pixels))
         mask.shader = BitmapShader(bitmap, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR).apply {
-            setLocalMatrix(Matrix().apply { setScale(width / (2f * w), height / (2f * h)) })
+            setLocalMatrix(Matrix().apply {
+                setScale(if (mirrorX) width / (2f * w) else 1f, if (mirrorY) height / (2f * h) else 1f)
+            })
         }
+    }
+
+    private class Ramp(limit: Float, softness: Int, falloff: Int) {
+        val width = limit * softness / 100f
+        val steps = if (width == 0f || falloff == 50) 1 else 64
+        private val exponent = 2f.pow((falloff - 50) / 25f)
+        fun alpha(t: Float) = (255 * t.pow(exponent)).roundToInt()
+        private val curve by lazy { IntArray(1025) { alpha(it / 1024f) } }
+        fun at(distance: Float): Int = when {
+            width == 0f -> ((distance + 0.5f).coerceIn(0f, 1f) * 255).roundToInt()
+            distance <= 0f -> 0
+            distance >= width -> 255
+            else -> curve[(distance * 1024 / width).roundToInt()]
+        }
+    }
+
+    private fun gradient(x: Float, y: Float, start: Ramp, end: Ramp): Shader {
+        val colors = IntArray(start.steps + end.steps + 2)
+        val stops = FloatArray(colors.size)
+        for (i in colors.indices) {
+            val first = i <= start.steps
+            val ramp = if (first) start else end
+            val t = (if (first) i else colors.lastIndex - i) / ramp.steps.toFloat()
+            val fraction = ramp.width / (x + y) * t
+            stops[i] = if (first) fraction else 1f - fraction
+            colors[i] = Color.argb(if (ramp.width == 0f) 255 else ramp.alpha(t), 255, 255, 255)
+        }
+        return LinearGradient(0f, 0f, x, y, colors, stops, Shader.TileMode.CLAMP)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
