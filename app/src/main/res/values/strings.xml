@@ -26,10 +26,6 @@
     <string name="connection_failed">Connection test failed</string>
     <string name="face_distance">Recognition threshold (maximum cosine distance)  %1$.2f</string>
     <string name="face_confidence">Minimum face detection confidence  %1$d%%</string>
-    <string name="screen_test">Test shared screen</string>
-    <string name="swap_left">Swap faces • Expect green on left</string>
-    <string name="swap_right">Swap faces • Expect green on right</string>
-    <string name="wait_frame">Waiting for next frame</string>
     <string name="face_run">Test models with photos</string>
     <string name="face_summary">%1$s  %2$s  %3$d ms</string>
     <string name="face_title">Facial Recognition</string>

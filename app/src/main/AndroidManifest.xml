@@ -6,7 +6,6 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <queries>
@@ -34,11 +33,7 @@
         <activity android:name=".CrashActivity" android:exported="false" android:process=":crash" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".PauseSyncActivity" android:exported="false" />
-        <activity android:name=".ScreenTestActivity" android:exported="false" />
         <activity android:name=".FaceActivity" android:exported="false" />
-        <activity android:name=".ShareScreenActivity" android:exported="false"
-            android:launchMode="singleTask" android:taskAffinity="app.pippyplayer.tv.sharing"
-            android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service android:name=".PauseKeyService" android:exported="true" android:label="@string/pause_sync"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
@@ -60,6 +55,6 @@
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
         </provider>
-        <service android:name=".PlayerService" android:exported="false" android:foregroundServiceType="mediaPlayback|mediaProjection" />
+        <service android:name=".PlayerService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>

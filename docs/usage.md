@@ -20,18 +20,15 @@ Select **Test remote**, return to the main player and press Pause or Play/Pause 
 
 Sync requires the TV to deliver the key and the main player to report a paused media session within two seconds. On Android 13 or later, PippyPlayer checks the session Android targets for media keys. Earlier versions use the highest-priority active session. Hidden videos pause too. Use **Pause all** on the web remote to resume the videos that were playing. Turning off sync leaves the Android permissions in place until you revoke them in the same settings screens.
 
-### Face visibility
+### Manual face capture
 
-1. On the TV, open **Facial Recognition** to choose a detector and recognizer. Both built-in models work offline. Use **Run test** to check the selected pair.
-2. In the remote, play a video on the overlay player. Under **Facial recognition**, select **Capture face**. The leftmost face with usable landmarks becomes the reference. A frame without a face leaves the previous reference intact.
-3. Select **Start auto-hide** in the remote and approve Android’s screen-sharing prompt on the TV. You can also use **Share TV screen** on the TV. Matching watches the TV display across apps. PippyPlayer protects its overlay windows from capture.
-4. **Start auto-hide** turns on **Auto show/hide by face** for the selected player. The overlay stays under manual control until a face, detector and shared screen are available. It then starts hidden and appears on the first match. The 10-second hide delay starts on the first missed match and resets when the face returns. Fade-in defaults to 0 seconds and fade-out to 1 second. Set either duration to zero for an instant transition. **Hide all** takes precedence. Playback continues while automatically hidden.
+On the TV, open **Facial Recognition** to select detection and recognition models. The built-in pair works offline. Download optional models on the TV before using them. **Test models with photos** checks the selected models and thresholds against bundled images.
 
-**Face debug info** shows or hides markers and player names on the shared TV screen for all monitored players. On the TV you can switch markers and labels independently. Raising **Minimum face detection confidence** filters out uncertain faces before recognition. Lowering the recognition threshold requires a closer match.
+Play a video in the selected player. In its remote **Facial recognition** group, choose **Capture face**. The leftmost face with usable landmarks becomes the saved reference. A successful recapture replaces the reference and preview together. A frame without a usable face leaves them unchanged. **Clear face** removes both.
 
-Use **Stop sharing** to end the session and return to manual visibility. Other apps and system UI can appear in screen captures. Protected content is unavailable. A PiP can obscure the part of the screen it covers.
+The TV stores each player's embedding and cropped preview in private settings. Anyone with the remote link can see the preview. Embeddings stay on the TV. Saved references without a preview need another capture to show a crop.
 
-The TV saves the reference and a cropped preview in private player settings. Anyone with the remote link can view the crop. Embeddings stay on the TV. References saved before previews were added need a new capture to show a preview. **Capture face** replaces both together on success. Turn off **Auto show/hide by face** to keep the reference and stop responding to matches. **Clear face** deletes the reference and preview and turns the switch off. Stopping screen sharing pauses matching without clearing settings.
+Upgrading to 0.49.0 keeps models, references and previews. TV screen sharing and automatic face-based visibility have been removed. Saved faces no longer affect playback or visibility.
 
 ### Remote behavior
 
@@ -45,7 +42,7 @@ The controller is bundled inside the APK: no hosted website, CDN, companion app,
 
 If the crash report screen appears, select **App updates** to open the updater directly without starting playback. The crash report remains available until you select **Dismiss and reopen**. For installations stuck on 0.7.0, install a newer APK through Downloader over the existing app; the crash-screen update button is available from 0.7.1.
 
-**Loop Playlist** is on by default for each player. The last video leads back to the first video in the current order. Turn it off to stop playback and release the grid position after the last video.
+In **Playlist**, **Loop Playlist** is on by default for each player. The last video leads back to the first video in the current order. Turn it off to stop playback and release the grid position after the last video.
 
 Use the **Repeat current video** button (repeat arrows with a **1**) to toggle looping the current video. Turn it off to resume normal playlist progression. Previous and Next still let you choose another video. Repeat is saved independently for each player.
 

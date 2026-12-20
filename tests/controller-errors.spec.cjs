@@ -6,139 +6,43 @@ test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
-const player=id=>({face:{saved:false,enabled:false,visible:false,capturing:false,message:'',delay:10,fadeInTime:0,fadeOutTime:1},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showRatingOverlay:true,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
+const player=id=>({face:{saved:false,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showRatingOverlay:true,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
 
-test('Debug tracks all faces without any players',async({page})=>{
-    const state={players:[],faceDetectorReady:true,faceMarkers:false,faceLabels:false};
-    await page.route('http://pippy.test/**',route=>{
-        const r=route.request(),p=new URL(r.url()).pathname;
-        if(p==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
-        if(p==='/session/state')return route.fulfill({json:stateResponse(state)});
-        if(p==='/session/diagnostics')return route.fulfill({body:''});
-        if(p==='/session/stop-sharing'){
-            state.screenSharing=state.faceMarkers=state.faceLabels=false;
-            return route.fulfill({body:'OK'});
-        }
-        expect(p).toBe('/session/face-tracking');
-        const body=new URLSearchParams(r.postData());
-        state[body.get('outlines')==='true'?'faceMarkers':'faceLabels']=JSON.parse(body.get('enabled'));
-        state.sharingRequested=!state.screenSharing;
-        return route.fulfill({body:'OK'});
-    });
-    await page.goto('http://pippy.test/session');
-    await page.locator('#noPlayers').waitFor();
-    await page.locator('#developerTools summary').click();
-    const debug=page.locator('#developerTools');
-    await debug.locator('#faceMarkers').check();
-    await expect(debug.locator('#screenStatus')).toContainText('Approve');
-    expect(state.faceMarkers).toBe(true);
-    expect(state.faceLabels).toBe(false);
-    Object.assign(state,{sharingRequested:false,screenSharing:true,screenStatus:'Frame 4 • 2 faces • 0 matched'});
-    await expect(debug.locator('#screenStatus')).toHaveText(state.screenStatus);
-    await debug.locator('#faceLabels').check();
-    await expect.poll(()=>state.faceLabels).toBe(true);
-    await debug.locator('#faceMarkers').uncheck();
-    await expect.poll(()=>state.faceMarkers).toBe(false);
-    expect(state.faceLabels).toBe(true);
-    await debug.locator('#stopSharing').click();
-    await expect(debug.locator('#stopSharing')).toBeHidden();
-    await expect(debug.locator('#faceLabels')).not.toBeChecked();
-});
-
-test('face controls keep independent timing, visibility and saved status',async({page})=>{
+test('manual capture is isolated per player and clearing removes the preview',async({page})=>{
     const players=[player('1'),player('2')];
-    const state={players,screenSharing:false,faceCaptureReady:true,faceDetectorReady:true,recentUrls:[],recentUrlNames:{}};
-    const face=players[0].face;
+    players[0].queueLength=1;
+    const state={players,faceCaptureReady:true,recentUrls:[],recentUrlNames:{}};
+    let captures=0;
     await page.route('http://pippy.test/**',route=>{
         const r=route.request(),p=new URL(r.url()).pathname;
         if(p==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
         if(p==='/session/state')return route.fulfill({json:stateResponse(state)});
+        if(p.startsWith('/session/players/1/face-preview/'))return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/faces/reference.jpg')});
         expect(p).toBe('/session/players/1/face');
-        const body=new URLSearchParams(r.postData()),field=body.get('field'),value=body.get('value');
-        if(field==='capture'||field==='clear')face.saved=field==='capture';
-        else face[field]=JSON.parse(value);
-        state.sharingRequested=face.enabled&&face.saved&&!state.screenSharing;
+        const field=new URLSearchParams(r.postData()).get('field');
+        expect(['capture','clear']).toContain(field);
+        players[0].face.saved=field==='capture';
+        players[0].face.preview=field==='capture'?String(++captures):null;
         return route.fulfill({body:'OK'});
     });
     await page.goto('http://pippy.test/session');
-    const group=page.locator('#player-panel-1 .face-controls');
+    const panel=page.getByRole('tabpanel');
+    const group=panel.locator('.face-controls');
     await group.locator('summary').click();
-    const field=key=>group.locator('[data-face="'+key+'"]');
-    for(const key of ['capture','clear','enabled','delay','fadeInTime','fadeOutTime']){
-        await expect(field(key)).toBeVisible();
-        await expect(field(key)).toBeEnabled();
+    await expect(group.locator('input')).toHaveCount(0);
+    await expect(group.getByRole('button')).toHaveText(['Capture face','Clear face']);
+    for(const version of [1,2]){
+        await group.getByText('Capture face').click();
+        await expect(group.locator('img')).toHaveAttribute('src','/session/players/1/face-preview/'+version);
     }
-    await expect(field('debug')).toHaveCount(0);
-    await field('delay').fill('2');
-    await field('delay').blur();
-    await expect.poll(()=>face.delay).toBe(2);
-    await field('clear').click();
-    await expect(field('error')).toHaveText('No face saved.');
-    await field('enabled').click();
-    await expect.poll(()=>face.enabled).toBe(true);
-    await expect(field('visibility')).toHaveText('Capture a face first.');
-    await page.reload();
-    await expect(field('enabled')).toBeChecked();
-    await field('enabled').uncheck();
-    await expect.poll(()=>face.enabled).toBe(false);
-    await field('enabled').check();
-    await expect.poll(()=>face.enabled).toBe(true);
-    await field('capture').click();
-    await expect(field('error')).toHaveText('Play a video to capture a face.');
-    players[0].queueLength=1;
-    state.faceCaptureReady=false;
-    await expect(field('error')).toHaveText('Install the selected models on the TV.');
-    state.faceCaptureReady=true;
-    await expect(field('error')).toBeEmpty();
-    await field('capture').click();
-    await expect(field('status')).toHaveText('Face saved');
-    await expect(group.getByText('Use as main video')).toHaveCount(0);
-    await expect(field('visibility')).toHaveText('Waiting for TV screen sharing approval');
-    await field('enabled').uncheck();
-    await expect(field('visibility')).toHaveText('Stopped');
-    await expect(field('start')).toHaveCount(0);
-    await field('enabled').check();
-    await expect(field('visibility')).toHaveText('Waiting for TV screen sharing approval');
-    await expect(field('enabled')).toBeChecked();
-    state.screenSharing=true;
-    face.monitoring=true;
-    await expect(field('visibility')).toHaveText('Scanning');
-    face.present=false;
-    await expect(field('visibility')).toHaveText('No match, hidden');
-    face.present=true;
-    face.visible=true;
-    await expect(field('visibility')).toHaveText('Match, visible');
-    await expect(field('enabled')).toBeChecked();
-    await expect(field('delay')).toHaveValue('2');
-    await field('delay').fill('0');
-    await field('delay').blur();
-    await expect.poll(()=>face.delay).toBe(0);
-    for(const key of ['delay','fadeInTime','fadeOutTime']){
-        const row=field(key).locator('xpath=../..');
-        const before=face[key];
-        await row.getByText('+',{exact:true}).click();
-        await expect.poll(()=>face[key]).toBe(before+1);
-        await row.getByText('−',{exact:true}).click();
-        await expect.poll(()=>face[key]).toBe(before);
-    }
-    await field('fadeInTime').fill('1.5');
-    await field('fadeInTime').blur();
-    await expect.poll(()=>face.fadeInTime).toBe(1.5);
-    await expect(field('fadeInTime')).toBeVisible();
-    await expect(field('fadeOutTime')).toBeVisible();
-    expect(players[1].face.saved).toBe(false);
-    await expect(field('capture')).toHaveText('Capture face');
-    await field('capture').click();
-    await expect(field('enabled')).toBeChecked();
-    await field('enabled').uncheck();
-    await expect.poll(()=>face.enabled).toBe(false);
-    await expect(field('status')).toHaveText('Face saved');
-    await field('clear').click();
-    await expect(field('status')).toBeEmpty();
-    await expect(field('enabled')).toBeEnabled();
-    await expect(field('clear')).toBeEnabled();
-    await expect(field('fadeInTime')).toHaveValue('1.5');
-    await expect(field('capture')).toHaveText('Capture face');
+    await page.getByRole('tab',{name:'Player 2'}).click();
+    await group.locator('summary').click();
+    await expect(group.locator('img')).toBeHidden();
+    await group.getByText('Capture face').click();
+    await expect(group.getByRole('alert')).toHaveText('Play a video to capture a face.');
+    await page.getByRole('tab',{name:'Player 1'}).click();
+    await group.getByText('Clear face').click();
+    await expect(group.locator('img')).toBeHidden();
 });
 
 test('Path browses folders by remote, restores focus and replays recents without browsing',async({page})=>{
@@ -1538,7 +1442,7 @@ test('playlist tags and rating visibility remain independent across players',asy
     await page.goto('http://pippy.test/session');
     await expect(page.locator('[data-selection-title]')).toHaveText(types.map(()=>'Playlist'));
     await expect(page.locator('[data-control=playlistTag]')).toHaveCount(5);
-    await expect(page.locator('.loop-playlist + .loop-playlist [data-control=showRatingOverlay]')).toHaveCount(6);
+    await expect(page.locator('details:has(> summary:text-is("Display")) [data-control=showRatingOverlay]')).toHaveCount(6);
     const panel=page.getByRole('tabpanel'),tag=panel.getByLabel('Filter by tag'),mode=panel.getByLabel('Tag mode');
     await tag.selectOption('5');
     await mode.selectOption('exclude');
@@ -1548,7 +1452,7 @@ test('playlist tags and rating visibility remain independent across players',asy
     await tag.selectOption('6');
     await expect.poll(()=>players[0].tagId).toBe('6');
     await expect(mode).toHaveValue('exclude');
-    await panel.getByText('Playback',{exact:true}).click();
+    await panel.getByText('Display',{exact:true}).click();
     await panel.getByRole('switch',{name:'Show rating overlay'}).click();
     await expect.poll(()=>players[0].showRatingOverlay).toBe(false);
     expect(players[1].showRatingOverlay).toBe(true);
@@ -1570,7 +1474,9 @@ test('playback keeps the timeline, buttons and volume together with diagnostics 
     await page.goto('http://pippy.test/session');
     const groups=page.locator('details:has(> .timeline)');
     await expect(groups).toHaveCount(types.length);
-    await expect(groups.locator(':scope > summary + .timeline + .playback + .seek-times + .range [data-control=volume]')).toHaveCount(types.length);
+    await expect(groups.locator(':scope > .playback.speed + .range:has([data-control=volume]) + .frame-drops:last-child')).toHaveCount(types.length);
+    await expect(groups.locator('[data-control=loopPlaylist],[data-control=showRatingOverlay]')).toHaveCount(0);
+    await expect(page.locator('details:has(> [data-selection-title]) [data-control=loopPlaylist]')).toHaveCount(types.length);
     await expect(groups.locator('.timeline .slider + .row > [data-control=elapsed] + [data-control=duration]')).toHaveCount(types.length);
     await expect(groups.locator(':scope > .frame-drops:last-child')).toHaveCount(types.length);
 });
@@ -1709,9 +1615,9 @@ test('archiving the last player and restoring it once retains loop and layout se
         return route.fulfill({body:'OK'});
     });
     await page.goto('http://pippy.test/session');
-    await page.getByText('Playback',{exact:true}).filter({visible:true}).click();
     const loop=page.getByRole('switch',{name:'Loop Playlist'});
     await expect(loop).toBeChecked();
+    await page.getByText('Playback',{exact:true}).filter({visible:true}).click();
     const drops=page.locator('.frame-drops');
     await expect(drops).toBeHidden();
     current.frameDrops='Dropped frames: 7 at 12s (video 2/4)\n3840×2160  test.decoder';
@@ -1722,6 +1628,7 @@ test('archiving the last player and restoring it once retains loop and layout se
     await expect(page.locator('#pasteMessage')).toHaveValue(current.frameDrops);
     current.frameDrops='';
     await expect(drops).toBeHidden();
+    await page.getByText('Playlist',{exact:true}).filter({visible:true}).click();
     await loop.click();
     await expect.poll(()=>current.loopPlaylist).toBe(false);
     await page.getByRole('button',{name:'Archive Living room'}).click();
@@ -1731,7 +1638,6 @@ test('archiving the last player and restoring it once retains loop and layout se
     await page.getByRole('dialog').getByRole('button',{name:'Living room'}).click();
     await expect(page.getByRole('tab')).toHaveCount(1);
     await expect(page.getByRole('tab',{selected:true})).toHaveText('Living room');
-    await page.getByText('Playback',{exact:true}).filter({visible:true}).click();
     await expect(loop).not.toBeChecked();
     await expect(page.locator('#player-1-size')).toHaveValue('61');
     await page.getByRole('button',{name:'Add player'}).click();
@@ -1894,7 +1800,6 @@ test('two outages reconnect once, keep local logs and never replay a command',as
     await page.goto('http://pippy.test/session');
     await page.getByRole('tab',{name:'Player 2'}).click();
     const panel=page.getByRole('tabpanel'),error=page.locator('#controllerError');
-    await panel.getByText('Playback',{exact:true}).click();
     for(const size of [43,62]){
         offline=true;
         const before=checks;
@@ -1906,7 +1811,7 @@ test('two outages reconnect once, keep local logs and never replay a command',as
         if(size===43){
             await page.getByText('Debug',{exact:true}).click();
             await expect(page.locator('#diagnosticLogs')).toHaveValue(/POST \/players\/2\/loop-playlist TypeError: Failed to fetch/);
-            await panel.getByText('Playback',{exact:true}).click();
+            await panel.getByText('Playlist',{exact:true}).click();
             players.push(player('3'));
         }
         second.size=size;

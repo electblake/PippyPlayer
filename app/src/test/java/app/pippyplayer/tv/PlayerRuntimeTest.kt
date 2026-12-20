@@ -26,104 +26,6 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerRuntimeTest {
-    @Test fun screenDiagnosticsMeasureDarkPixelsIndependentlyOfFaceCount() {
-        val image = androidx.core.graphics.createBitmap(16, 10)
-        image.eraseColor(android.graphics.Color.BLACK)
-        assertEquals(100, blackSamplePercent(image))
-        for (y in 0 until 10) for (x in 0 until 8) image.setPixel(x, y, android.graphics.Color.RED)
-        assertEquals(50, blackSamplePercent(image))
-    }
-
-    @Test fun samplingLimitsFastScansAndLeavesTimeAfterSlowInference() {
-        assertEquals(690L, scanDelayMs(310))
-        assertEquals(250L, scanDelayMs(950))
-        assertEquals(250L, scanDelayMs(1700))
-    }
-
-    @Test fun reconfiguredScannerRechecksPausedImageWhileWaitingForAnotherFrame() = runBlocking {
-        val frames = ProjectionFrames()
-        val portrait = Sample(androidx.core.graphics.createBitmap(16, 10), 123L)
-        frames.offer { portrait }
-        assertSame(portrait, frames.latest())
-        val waiting = async(start = CoroutineStart.UNDISPATCHED) { frames.latest() }
-        frames.requestRescan()
-        kotlinx.coroutines.yield()
-        assertTrue(waiting.isCompleted)
-        assertSame(portrait, waiting.await())
-        frames.offer { error("Intermediate video frame copied") }
-        val paused = portrait.copy(timestamp = 456L)
-        frames.offer { paused }
-        assertSame(paused, frames.latest())
-        frames.close()
-    }
-
-    @Test fun automaticSharingNeedsAReferenceAndStopsDemandOnlyAfterLastTarget() {
-        val settings = PlaybackSettings(context)
-        val secondId = settings.addPlayer()
-        val players = settings.playerIds.associateWith { PlayerRuntime(context, it, settings, resources) }
-        val monitor = FaceMonitor(context, players) { error("No projection installed") }
-        val first = players.getValue("1")
-        val second = players.getValue(secondId)
-        val reference = FaceReference(Recognition.BUILTIN, Embedding("test", floatArrayOf(1f, 0f)))
-        monitor.configure(first, "enabled", "true")
-        assertFalse(monitor.needsScan)
-        first.face.save(reference)
-        second.face.save(reference)
-        monitor.configure(second, "enabled", "true")
-        assertTrue(PlayerState.sharingRequested)
-        monitor.setTracking(true, true)
-        monitor.configure(first, "enabled", "false")
-        assertTrue(monitor.needsScan)
-        assertTrue(monitor.showMarkers)
-        monitor.configure(second, "enabled", "false")
-        assertFalse(monitor.showMarkers)
-        assertFalse(monitor.needsScan)
-        monitor.setTracking(false, true)
-        assertTrue(monitor.needsScan)
-        monitor.setTracking(false, false)
-        assertFalse(monitor.needsScan)
-        PlayerState.sharingRequested = false
-        monitor.close()
-        players.values.forEach { it.release() }
-    }
-
-    @Test fun staticScreenSurvivesIdleAndRestartWithoutCountingDuplicates() = runBlocking {
-        val frames = ProjectionFrames()
-        val portrait = Sample(androidx.core.graphics.createBitmap(2, 2), 123L)
-        frames.offer { error("Superseded frame copied") }
-        frames.offer { portrait }
-        frames.requestRescan()
-        assertSame(portrait, frames.latest())
-        val next = async(start = CoroutineStart.UNDISPATCHED) { frames.latest() }
-        assertFalse(next.isCompleted)
-        next.cancel()
-        frames.requestRescan()
-        assertSame(portrait, frames.latest())
-        frames.visibilityChanged(false)
-        frames.visibilityChanged(true)
-        frames.requestRescan()
-        val afterHide = async(start = CoroutineStart.UNDISPATCHED) { frames.latest() }
-        assertFalse(afterHide.isCompleted)
-        frames.close()
-    }
-
-    @Test fun hiddenProjectionReleasesPendingReadWithoutNeedingAnotherFrame() = runBlocking {
-        val frames = ProjectionFrames()
-        val generation = frames.generation
-        val waiting = async(start = CoroutineStart.UNDISPATCHED) { frames.latest() }
-        frames.visibilityChanged(false)
-        assertNull(kotlinx.coroutines.withTimeout(1000) { waiting.await() })
-        assertNotEquals(generation, frames.generation)
-        assertNull(frames.latest())
-        frames.offer { error("Hidden frame copied") }
-        frames.visibilityChanged(true)
-        val resumed = async(start = CoroutineStart.UNDISPATCHED) { frames.latest() }
-        val fresh = Sample(androidx.core.graphics.createBitmap(2, 2), 123L)
-        frames.offer { fresh }
-        assertSame(fresh, resumed.await())
-        frames.close()
-    }
-
     @Test fun replacingVideoInvalidatesSamplesUntilFirstFrame() {
         val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
         val entry = PlaylistEntry("http://media.test/first.mp4", null)
@@ -137,63 +39,11 @@ class PlayerRuntimeTest {
         runtime.release()
     }
 
-    @Test fun automaticVisibilityUsesFirstLossAndPreservesManualOpacity() {
-        val shared = PlaybackSettings(context)
-        val runtime = PlayerRuntime(context, "1", shared, resources)
-        val other = PlayerRuntime(context, shared.addPlayer(PlayerType.DEFAULT), shared, resources)
-        val loop = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
-        fun advance(ms: Long) = loop.idleFor(java.time.Duration.ofMillis(ms))
-        val face = runtime.face
-        val run = FaceRun(context)
-        runtime.settings.opacity = 70
-        face.enable(run)
-        other.face.enable(run)
-        other.face.configure("delay", "0")
-        other.face.configure("fadeOutTime", "0")
-        face.configure("fadeOutTime", "0")
-        assertEquals(0f, runtime.layout.alpha)
-        face.observe(true)
-        other.face.observe(true)
-        assertEquals(.7f, runtime.layout.alpha)
-        face.observe(false)
-        other.face.observe(false)
-        assertEquals(0f, other.layout.alpha)
-        advance(2000)
-        face.observe(true)
-        advance(1200)
-        assertEquals(.7f, runtime.layout.alpha)
-        face.observe(false)
-        advance(2000)
-        face.observe(false)
-        advance(7999)
-        assertEquals(.7f, runtime.layout.alpha)
-        advance(1)
-        assertEquals(0f, runtime.layout.alpha)
-        runtime.setGlobalHidden(true)
-        face.observe(true)
-        assertEquals(0f, runtime.layout.alpha)
-        runtime.setGlobalHidden(false)
-        assertEquals(.7f, runtime.layout.alpha)
-        face.observe(false)
-        face.disable()
-        advance(3500)
-        assertEquals(.7f, runtime.layout.alpha)
-        assertEquals(70, runtime.settings.opacity)
-        runtime.release()
-        other.release()
-    }
-
     @Test fun savedFaceIsPrivatePerPlayerAndSurvivesReopening() {
         val shared = PlaybackSettings(context)
         val first = PlayerRuntime(context, "1", shared, resources)
         val reference = FaceReference(Recognition.MOBILE, Embedding("version/rgb", floatArrayOf(1f,0f)))
         first.face.save(reference)
-        val defaults = first.face.snapshot(false)
-        assertEquals(10.0, defaults.getDouble("delay"), .001)
-        assertEquals(0.0, defaults.getDouble("fadeInTime"), .001)
-        assertEquals(1.0, defaults.getDouble("fadeOutTime"), .001)
-        first.face.configure("fadeInTime", "0.4")
-        first.face.configure("fadeOutTime", "1.7")
         first.release()
         val restored = PlayerRuntime(context, "1", shared, resources)
         val other = PlayerRuntime(context, shared.addPlayer(PlayerType.DEFAULT), shared, resources)
@@ -202,24 +52,14 @@ class PlayerRuntimeTest {
         assertNull(other.face.reference)
         val state = restored.snapshot().getJSONObject("face")
         assertTrue(state.getBoolean("saved"))
-        assertEquals(.4, state.getDouble("fadeInTime"), .001)
-        assertEquals(1.7, state.getDouble("fadeOutTime"), .001)
         assertFalse(state.toString().contains("version/rgb"))
-        restored.face.enable(FaceRun(context))
-        restored.face.observe(true)
         val replacement = FaceReference(Recognition.MOBILE, Embedding("version/rgb", floatArrayOf(0f,1f)))
         restored.face.save(replacement)
-        assertTrue(restored.face.enabled)
-        assertNull(restored.face.present)
-        assertEquals(0f, restored.face.opacity)
-        restored.face.disable()
         assertEquals(replacement, restored.face.reference)
-        restored.face.enable(FaceRun(context))
         restored.face.save(null)
-        assertFalse(restored.face.enabled)
         assertNull(restored.face.reference)
         restored.face.save(reference.copy(preview = "crop"))
-        val previewId = restored.face.snapshot(false).getString("preview")
+        val previewId = restored.face.snapshot().getString("preview")
         assertEquals("crop", restored.face.preview(previewId))
         restored.release()
         shared.removePlayer("1")

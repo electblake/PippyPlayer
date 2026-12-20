@@ -387,7 +387,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("cropTop", settings.cropTop).put("cropRight", settings.cropRight)
             .put("cropBottom", settings.cropBottom).put("cropLeft", settings.cropLeft)
             .put("visible", window.visibility == View.VISIBLE)
-            .put("face", face.snapshot(window.isVisible && layout.alpha > 0f))
+            .put("face", face.snapshot())
             .put("loopPlaylist", settings.loopPlaylist)
             .put("repeatOne", player.repeatMode == Player.REPEAT_MODE_ONE)
             .put("playbackState", playbackState())
@@ -459,17 +459,9 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
     fun setGlobalHidden(hidden: Boolean) {
         globallyHidden = hidden
-        val alpha = if (hidden) 0f else settings.opacity / 100f * face.opacity
+        val alpha = if (hidden) 0f else settings.opacity / 100f
         if (layout.alpha == alpha) return
         layout.alpha = alpha
-        manager.updateViewLayout(window, layout)
-    }
-
-    fun applyFaceOpacity() = setGlobalHidden(globallyHidden)
-
-    fun excludeFromProjection(exclude: Boolean) {
-        val flag = WindowManager.LayoutParams.FLAG_SECURE
-        layout.flags = if (exclude) layout.flags or flag else layout.flags and flag.inv()
         manager.updateViewLayout(window, layout)
     }
 
@@ -821,7 +813,6 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         "suppression=${player.playbackSuppressionReason}  rendered=${player.videoDecoderCounters?.renderedOutputBufferCount}"
 
     fun release() {
-        face.disable()
         DiagnosticLog.write(this, "player=$id RELEASE begin")
         sourceRequest.cancel()
         clearRating()

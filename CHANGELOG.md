@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-20
+
+### Changed
+
+- Moved **Loop Playlist** to Playlist and **Show rating overlay** to Display.
+- Moved Volume below playback speed as the last control before playback messages.
+
+### Removed
+
+- Removed TV screen sharing, live face tracking, the shared screen test, face overlays and automatic player visibility. Upgrades retain manual face capture, saved references, previews, installed models and the photo test.
+
 ## [0.48.0] - 2026-12-20
 
 ### Added

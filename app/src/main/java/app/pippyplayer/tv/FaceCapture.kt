@@ -1,0 +1,94 @@
+package app.pippyplayer.tv
+
+import android.content.Context
+import android.util.Base64
+import java.io.ByteArrayOutputStream
+import android.graphics.Bitmap
+import android.os.SystemClock
+import android.view.PixelCopy
+import android.view.SurfaceView
+import android.view.TextureView
+import androidx.core.graphics.createBitmap
+import kotlinx.coroutines.*
+import kotlin.coroutines.resume
+import kotlin.math.roundToInt
+
+private data class Sample(val bitmap: Bitmap, val timestamp: Long)
+
+private suspend fun PlayerRuntime.frame(): Sample? {
+    val view = videoSurface
+    if (!frameReady || sourceRequest.loading || view.width == 0 || view.height == 0 || queue.count == 0) return null
+    val scale = minOf(1f, 960f / maxOf(view.width, view.height))
+    val width = (view.width * scale).roundToInt()
+    val height = (view.height * scale).roundToInt()
+    val time = SystemClock.elapsedRealtime()
+    if (view is TextureView) return view.getBitmap(width, height)?.let { Sample(it, time) }
+    val surface = (view as SurfaceView).holder.surface
+    if (!surface.isValid) return null
+    val image = createBitmap(width, height)
+    return suspendCancellableCoroutine { continuation ->
+        PixelCopy.request(surface, image, { status ->
+            continuation.resume(if (status == PixelCopy.SUCCESS) Sample(image, time) else null)
+        }, main)
+    }
+}
+
+internal class FaceCapture(
+    private val context: Context,
+    private val players: Map<String, PlayerRuntime>,
+) {
+    private val scope = CoroutineScope(Dispatchers.Main.immediate)
+    private val prefs = context.getSharedPreferences("face", Context.MODE_PRIVATE)
+    private val detector get() = Detection.valueOf(prefs.getString("detector", Detection.BUILTIN.name)!!)
+    private val encoder get() = Recognition.valueOf(prefs.getString("encoder", Recognition.BUILTIN.name)!!)
+    private val detectorReady get() = detector.asset?.file(context)?.isFile != false
+    val captureReady get() = detectorReady && encoder.asset?.file(context)?.isFile != false
+
+    fun capture(player: PlayerRuntime) {
+        val face = player.face
+        if (!captureReady || face.capturing) return
+        face.capturing = true
+        face.message = ""
+        val run = FaceRun(context, player.id)
+        val detection = detector
+        val recognition = encoder
+        scope.launch {
+            run.log("Capture detector=$detection encoder=$recognition")
+            val generation = player.frameGeneration
+            val sample = player.frame()
+            val reference = if (sample == null) {
+                run.log("Capture unavailable")
+                face.message = "Video frame unavailable"
+                null
+            } else withContext(Dispatchers.Default) {
+                run.traceWorker("$detection / $recognition", "Capture")
+                run.log("Frame acquired age=${SystemClock.elapsedRealtime()-sample.timestamp}ms")
+                detection.open(context, run).use { engine ->
+                    val regions = run.stage("Detection") { engine.detect(sample.bitmap) }
+                    run.log("Capture count=${regions.size}")
+                    val first = regions.minWithOrNull(compareBy({ it.bounds.left }, { it.bounds.top }))
+                    first?.let {
+                        val aligned = run.stage("Alignment") { alignedFace(sample.bitmap, it) }
+                        recognition.open(context, run).use { model ->
+                            val jpeg = ByteArrayOutputStream()
+                            aligned.compress(Bitmap.CompressFormat.JPEG, 90, jpeg)
+                            FaceReference(recognition, run.stage("Embedding") { model.encode(aligned) },
+                                Base64.encodeToString(jpeg.toByteArray(), Base64.NO_WRAP))
+                        }
+                    }
+                }
+            }
+            if (players[player.id] !== player) return@launch
+            if (generation != player.frameGeneration || player.sourceRequest.loading) {
+                face.message = "Video changed during capture"
+                run.log("Discarded stale capture")
+            } else if (reference != null) {
+                face.save(reference)
+                run.log("Saved ${reference.vector.method}")
+            } else if (sample != null) face.message = "No face detected"
+            face.capturing = false
+        }
+    }
+
+    fun close() = scope.cancel()
+}

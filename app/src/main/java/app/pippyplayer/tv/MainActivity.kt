@@ -1,8 +1,6 @@
 package app.pippyplayer.tv
 
 import android.content.Intent
-import android.media.projection.MediaProjectionConfig
-import android.media.projection.MediaProjectionManager
 import androidx.core.graphics.createBitmap
 import android.net.ConnectivityManager
 import androidx.core.net.toUri
@@ -25,36 +23,6 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import java.net.Inet4Address
 import java.io.File
-
-class ShareScreenActivity : ComponentActivity() {
-    companion object {
-        fun request(context: android.content.Context, manual: Boolean = false) {
-            if (PlayerState.sharingRequested || PlayerState.sharing) return
-            PlayerState.sharingRequested = true
-            context.startActivity(Intent(context, ShareScreenActivity::class.java).putExtra("manualShare", manual).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-    }
-    private val shareVideo = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
-        if (it.resultCode == RESULT_OK) {
-            startForegroundService(Intent(this, PlayerService::class.java).putExtra("projection", it.data!!)
-                .putExtra("manualShare", intent.getBooleanExtra("manualShare", false)))
-        } else {
-            PlayerState.sharingRequested = false
-            FaceRun(this).log("Projection unavailable result=${it.resultCode}")
-        }
-        finish()
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) {
-            val manager = getSystemService(MediaProjectionManager::class.java)
-            shareVideo.launch(if (android.os.Build.VERSION.SDK_INT >= 34)
-                manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-            else manager.createScreenCaptureIntent())
-        }
-    }
-}
 
 class MainActivity : ComponentActivity() {
     private var allowed by mutableStateOf(false)

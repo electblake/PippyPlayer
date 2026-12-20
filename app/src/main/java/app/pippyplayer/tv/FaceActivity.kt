@@ -1,11 +1,9 @@
 package app.pippyplayer.tv
 
 import android.app.AlertDialog
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
-import android.widget.Switch
 import android.os.Bundle
 import android.text.format.Formatter
 import android.view.View
@@ -17,7 +15,6 @@ import android.widget.SeekBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.content.edit
-import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -26,10 +23,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class FaceActivity : ComponentActivity() {
-    private fun modelsChanged() {
-        if (PlayerState.sharing) startService(Intent(this, PlayerService::class.java).setAction("faceModelsChanged"))
-    }
-
     private fun dp(size: Int) = (size * resources.displayMetrics.density).toInt()
 
     private fun LinearLayout.label(value: String, size: Float = 16f) = TextView(context).apply {
@@ -56,16 +49,6 @@ class FaceActivity : ComponentActivity() {
             setPadding(dp(24), dp(10), dp(24), dp(10))
             brandTitle(getString(R.string.face_title))
         }
-        val actions = LinearLayout(this)
-        content.addView(actions)
-        val share = Button(this)
-        val live = Button(this).apply {
-            setText(R.string.screen_test)
-            setOnClickListener { startActivity(Intent(this@FaceActivity, ScreenTestActivity::class.java)) }
-        }
-        for (button in listOf(share, live)) actions.addView(button, LinearLayout.LayoutParams(0, -2, 1f))
-        val status = content.label("")
-        content.label("Share the TV screen to scan other apps. Protected video, player overlays and this settings screen are excluded. Use the remote to capture a player face and enable automatic matching.", 14f)
         val methods = LinearLayout(this)
         content.addView(methods)
         var detection = Detection.valueOf(prefs.getString("detector", Detection.BUILTIN.name)!!)
@@ -119,34 +102,9 @@ class FaceActivity : ComponentActivity() {
                 confidenceLabel.text = getString(R.string.face_confidence, value)
                 prefs.edit { putInt(detection.confidenceKey, value) }
                 results.removeAllViews()
-                modelsChanged()
             }
             override fun onStartTrackingTouch(bar: SeekBar) = Unit
             override fun onStopTrackingTouch(bar: SeekBar) = Unit
-        })
-        val overlays = LinearLayout(this)
-        val switches = mutableMapOf<String, Switch>()
-        for ((key, title) in listOf("markers" to "Show tracking outlines", "labels" to "Show identity labels")) {
-            overlays.addView(Switch(this).apply {
-                text = title
-                switches[key] = this
-                isChecked = prefs.getBoolean(key, false)
-                setPadding(dp(12), 0, dp(12), 0)
-                setOnCheckedChangeListener { _, checked ->
-                    if (prefs.getBoolean(key, false) == checked) return@setOnCheckedChangeListener
-                    prefs.edit { putBoolean(key, checked) }
-                    if (PlayerState.sharing) startService(Intent(this@FaceActivity, PlayerService::class.java)
-                        .setAction("faceMarkersChanged"))
-                }
-            }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        }
-        content.addView(overlays)
-        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { store, key ->
-            switches[key]?.isChecked = store.getBoolean(key, false)
-        }
-        lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
-            override fun onCreate(owner: androidx.lifecycle.LifecycleOwner) = prefs.registerOnSharedPreferenceChangeListener(listener)
-            override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) = prefs.unregisterOnSharedPreferenceChangeListener(listener)
         })
         val test = Button(this).apply { setText(R.string.face_run) }
         content.addView(test, -1, -2)
@@ -176,38 +134,7 @@ class FaceActivity : ComponentActivity() {
         setContentView(scroll)
         val controls = mutableListOf<Button>()
         fun ready() = listOfNotNull(detection.asset, recognition.asset).all { it.file(this).isFile }
-        var working = false
-        fun updateLive() {
-            live.isEnabled = PlayerState.sharing && ready() && !working
-        }
-        share.setOnClickListener {
-            when {
-                !android.provider.Settings.canDrawOverlays(this) -> startActivity(Intent(
-                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
-                PlayerState.sharing -> startService(Intent(this, PlayerService::class.java).setAction("stopProjection"))
-                else -> ShareScreenActivity.request(this, manual = true)
-            }
-        }
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                androidx.compose.runtime.snapshotFlow {
-                    Triple(PlayerState.sharing, PlayerState.sharingRequested, PlayerState.screenStatus)
-                }.collect { (sharing, requested, message) ->
-                    share.text = when {
-                        !android.provider.Settings.canDrawOverlays(this@FaceActivity) -> "Allow display over other apps"
-                        sharing -> "Stop sharing"
-                        requested -> "Waiting for permission"
-                        else -> "Share TV screen"
-                    }
-                    share.isEnabled = !requested
-                    status.text = message
-                    updateLive()
-                }
-            }
-        }
         fun busy(active: Boolean) {
-            working = active
-            updateLive()
             controls.forEach { it.isEnabled = !active }
             threshold.isEnabled = !active
             confidence.isEnabled = !active
@@ -263,7 +190,6 @@ class FaceActivity : ComponentActivity() {
                         }
                     }
                     refresh()
-                    modelsChanged()
                     selector.requestFocus()
                 }
             }
@@ -274,7 +200,6 @@ class FaceActivity : ComponentActivity() {
             detection = Detection.entries[it]
             prefs.edit { putString("detector", detection.name) }
             showConfidence()
-            modelsChanged()
         }
         method("Face recognition", Recognition.entries.map { it.title }, recognition.ordinal,
             "face_recognizer.tflite\nVersion 0.70.0  ${Formatter.formatFileSize(this, 3988392)}", { recognition.asset }) {
@@ -282,7 +207,7 @@ class FaceActivity : ComponentActivity() {
             prefs.edit { putString("encoder", recognition.name) }
             threshold.progress = prefs.getInt(recognition.thresholdKey, recognition.limit)
         }
-        share.requestFocus()
+        controls.first().requestFocus()
         test.setOnClickListener {
             results.removeAllViews()
             val run = FaceRun(applicationContext)

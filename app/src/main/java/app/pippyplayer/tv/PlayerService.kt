@@ -32,7 +32,7 @@ class PlayerService : Service() {
     private lateinit var playbackResources: PlaybackResources
     private var stateRevision = 0L
     private val players = linkedMapOf<String, PlayerRuntime>()
-    private val faces by lazy { FaceMonitor(this, players, ::stopProjection) }
+    private val faces by lazy { FaceCapture(this, players) }
     private lateinit var notification: Notification
     private var pausedAll = false
     private var hiddenAll = false
@@ -46,10 +46,8 @@ class PlayerService : Service() {
     private fun addPlayer(id: String): PlayerRuntime = PlayerRuntime(this, id, shared, playbackResources).also {
         it.setGlobalPause(pausedAll)
         it.setGlobalHidden(hiddenAll)
-        if (PlayerState.sharing) it.excludeFromProjection(true)
         players[id] = it
         PlayerState.facePreviews.value++
-        if (PlayerState.sharing) faces.updateMonitoring()
     }
     private fun logStash(event: String) = DiagnosticLog.write(this, "REMOTE Stash $event")
     private fun logRequest(call: ApplicationCall, outcome: String) {
@@ -83,11 +81,7 @@ class PlayerService : Service() {
                     val state = withContext(Dispatchers.Main) {
                         JSONObject().put("revision", ++stateRevision).put("players", JSONArray(players.values.map { it.snapshot() }))
                             .put("pausedAll", pausedAll).put("hiddenAll", hiddenAll)
-                            .put("screenSharing", PlayerState.sharing)
-                            .put("screenStatus", faces.screenStatus)
-                            .put("sharingRequested", PlayerState.sharingRequested)
-                            .put("faceMarkers", faces.showMarkers).put("faceLabels", faces.showLabels)
-                            .put("faceCaptureReady", faces.captureReady).put("faceDetectorReady", faces.detectorReady)
+                            .put("faceCaptureReady", faces.captureReady)
                             .put("archivedPlayers", JSONArray(shared.archivedPlayers.map {
                                 JSONObject().put("id", it.id).put("name", it.name)
                             }))
@@ -167,17 +161,6 @@ class PlayerService : Service() {
                     withContext(Dispatchers.Main) { shared.playbackErrors = action }
                     call.respondText("OK")
                 }
-                post("/stop-sharing") {
-                    withContext(Dispatchers.Main) { faces.stopTracking() }
-                    call.respondText("OK")
-                }
-                post("/face-tracking") {
-                    val fields = call.receiveParameters()
-                    val outlines = fields.getAll("outlines")!!.single().toBooleanStrict()
-                    val enabled = fields.getAll("enabled")!!.single().toBooleanStrict()
-                    withContext(Dispatchers.Main) { faces.setTracking(outlines, enabled) }
-                    call.respondText("OK")
-                }
                 post("/debug") {
                     val fields = call.receiveParameters()
                     val enabled = fields.getAll("enabled")!!.single().toBooleanStrict()
@@ -197,7 +180,10 @@ class PlayerService : Service() {
                         val fields = call.receiveParameters()
                         withContext(Dispatchers.Main) {
                             val player = players.getValue(call.parameters["playerId"]!!)
-                            faces.configure(player, fields.getAll("field")!!.single(), fields.getAll("value")!!.single())
+                            when (fields.getAll("field")!!.single()) {
+                                "capture" -> faces.capture(player)
+                                "clear" -> if (!player.face.capturing) player.face.save(null)
+                            }
                         }
                         call.respondText("OK")
                     }
@@ -216,7 +202,6 @@ class PlayerService : Service() {
                     post("/archive") {
                         val id = call.parameters["playerId"]!!
                         withContext(Dispatchers.Main) {
-                            faces.removed(players.getValue(id))
                             players.remove(id)!!.release()
                             shared.archivePlayer(id)
                             PlayerState.facePreviews.value++
@@ -241,7 +226,6 @@ class PlayerService : Service() {
                     delete {
                         val id = call.parameters["playerId"]!!
                         withContext(Dispatchers.Main) {
-                            faces.removed(players.getValue(id))
                             players.getValue(id).release()
                             players.remove(id)
                             shared.removePlayer(id)
@@ -420,22 +404,6 @@ class PlayerService : Service() {
         players.values.forEach { it.setDebugEnabled(enabled) }
     }
     override fun onStartCommand(intent: Intent, flags: Int, startId: Int): Int {
-        if (intent.hasExtra("projection")) {
-            PlayerState.sharingRequested = false
-            // A remote may switch the last consumer off while Android is asking for consent.
-            if (!intent.getBooleanExtra("manualShare", false) && !faces.needsScan) return START_NOT_STICKY
-            startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-            val manager = getSystemService(android.media.projection.MediaProjectionManager::class.java)
-            val token = intent.getParcelableExtra<Intent>("projection")!!
-            val projection = manager.getMediaProjection(Activity.RESULT_OK, token)!!
-            faces.share { SharedVideo(this, projection, ::stopProjection) }
-            PlayerState.sharing = true
-        }
-        if (intent.action == "stopProjection") faces.stopTracking()
-        if (intent.action == "faceModelsChanged") faces.modelsChanged()
-        if (intent.action == "faceMarkersChanged") faces.markersChanged()
-        if (intent.action == "screenTest") faces.screenTest(intent.getBooleanExtra("active", false))
         if (intent.hasExtra("debugEnabled")) setDebugEnabled(intent.getBooleanExtra("debugEnabled", false))
         return START_NOT_STICKY
     }
@@ -443,14 +411,8 @@ class PlayerService : Service() {
         super.onConfigurationChanged(newConfig)
         players.values.forEach(PlayerRuntime::updateWindow)
     }
-    private fun stopProjection() {
-        faces.stopSharing()
-        PlayerState.sharing = false
-        startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-    }
     override fun onDestroy() {
         faces.close()
-        PlayerState.sharing = false
         DiagnosticLog.write(this, "SERVICE STOP begin")
         PauseSync.pauseAll = null
         server.stop(0, 0)
