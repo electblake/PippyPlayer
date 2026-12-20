@@ -64,7 +64,7 @@ Only the playing video is checked. This works without a saved face or screen sha
 
 **Playback** includes volume. **Sizing** contains size and zoom.
 
-Tap the link icon beside a setting in **Position**, **Sizing**, **Display**, **Overlays**, **Cropping** or **Flip and Rotate** to copy its value to all players that support it. While linked, changing or resetting it on any player updates every player. New players inherit linked values. Tap the icon again to edit independently and keep the current values.
+Tap the link icon beside a setting in **Position**, **Sizing**, **Display**, **Overlays**, **Cropping** or **Flip and Rotate** to link that setting for the selected player. The first player sets the shared value. Each player that joins adopts it. Edits and resets affect only linked players. Unlinking keeps the current value. New players start unlinked. Restoring an archived player rejoins its saved links.
 
 In **Position**, use **−5%**, **−1%**, **+1%** or **+5%** to adjust an offset in percentage points. Each player keeps its own grid position.
 

@@ -23,30 +23,54 @@ class PlaybackSettingsTest {
         }
     }
 
-    @Test fun linksCarryOnlySelectedValuesAcrossRegistrationAndRestore() {
+    private fun join(player: PlayerSettings, field: String) {
+        player.applyLinks(shared.setLink(player, field, true))
+    }
+
+    @Test fun linksArePerPlayerAndRestoreOnlyJoinedValues() {
         val first = shared.player("1")
         first.saveLayout(Position.TOP_LEFT, 45, 1.6f, 12, -8)
-        shared.linkLayout(first, setOf("size", "offsetY"))
+        join(first, "size")
+        join(first, "offsetY")
         val second = shared.player(shared.addPlayer())
-        assertEquals(45, second.size)
+        assertTrue(second.linkedFields.isEmpty())
+        assertEquals(30, second.size)
+        assertEquals(0, second.offsetY)
+        join(second, "offsetY")
         assertEquals(-8, second.offsetY)
-        assertEquals(1f, second.zoom)
-        assertEquals(0, second.offsetX)
         assertNotEquals(first.position, second.position)
         shared.archivePlayer(second.id)
         first.saveLayout(first.position, 60, 2f, 5, 14)
-        shared.linkLayout(first, shared.linkedFields + setOf("zoom", "offsetX"))
-        shared.unlinkLayout("size")
-        assertEquals(setOf("offsetX", "offsetY", "zoom"), shared.linkedFields)
-        val third = shared.player(shared.addPlayer())
-        assertEquals(30, third.size)
-        assertEquals(2f, third.zoom)
-        assertEquals(5, third.offsetX)
-        assertEquals(14, third.offsetY)
+        join(first, "zoom")
         shared.restorePlayer(second.id)
-        assertEquals(45, second.size)
+        assertEquals(setOf("offsetY"), shared.player(second.id).linkedFields)
+        assertEquals(30, second.size)
         assertEquals(14, second.offsetY)
-        assertEquals(2f, second.zoom)
+        assertEquals(1f, second.zoom)
+        shared.removePlayer(first.id)
+        assertEquals(setOf("offsetY"), second.linkedFields)
+        shared.setLink(second, "offsetY", false)
+        val third = shared.player(shared.addPlayer())
+        join(third, "offsetY")
+        assertEquals(0, third.offsetY)
+        assertEquals(14, second.offsetY)
+        join(second, "offsetY")
+        assertEquals(0, second.offsetY)
+    }
+
+    @Test fun upgradeMigratesGlobalLinksOnceForExistingPlayers() {
+        val id = shared.addPlayer(PlayerType.STASH_API)
+        context.getSharedPreferences("playback", Context.MODE_PRIVATE).edit()
+            .putInt("settingsSchemaVersion", 2).putInt("link.offsetX", 17)
+            .putBoolean("link.showRatingOverlay", false).commit()
+        val upgraded = PlaybackSettings(context)
+        assertEquals(setOf("offsetX"), upgraded.player("1").linkedFields)
+        assertEquals(17, upgraded.player("1").offsetX)
+        assertEquals(setOf("offsetX", "showRatingOverlay"), upgraded.player(id).linkedFields)
+        assertFalse(upgraded.player(id).showRatingOverlay)
+        val added = upgraded.addPlayer(PlayerType.STASH_API)
+        assertTrue(shared.player(added).linkedFields.isEmpty())
+        assertTrue(shared.player(added).showRatingOverlay)
     }
 
     @Test fun linkedVisualsKeepEdgesModesAndRatingsIndependent() {
@@ -59,11 +83,11 @@ class PlaybackSettingsTest {
         source.softnessEdges.update(mapOf("edgeSoftnessTop" to "32"))
         source.saveLayout(source.position, 42, 1.5f, cropLeft = -12, cropRight = -6)
         val fields = setOf("showRatingOverlay", "flipHorizontal", "rotation", "opacity", "edgeSoftnessTop", "cropLeft")
-        val values = shared.linkLayout(source, fields)
+        fields.forEach { join(source, it) }
         val target = shared.player("1")
         target.edgeSoftness = 28
         target.flipVertical = true
-        target.applyLinks(values)
+        (fields - "showRatingOverlay").forEach { join(target, it) }
         assertTrue(target.showRatingOverlay)
         assertEquals(Edges(28), target.softnessEdges.effective)
         target.softnessEdges.update(mapOf("edgeSoftnessAdvanced" to "true"))
@@ -75,6 +99,8 @@ class PlaybackSettingsTest {
         assertEquals(30, target.size)
         assertEquals(1f, target.zoom)
         val added = shared.player(shared.addPlayer(PlayerType.STASH_DLNA))
+        assertTrue(added.showRatingOverlay)
+        fields.forEach { join(added, it) }
         assertFalse(added.showRatingOverlay)
         assertTrue(added.flipHorizontal)
         assertFalse(added.flipVertical)
@@ -82,13 +108,15 @@ class PlaybackSettingsTest {
         assertEquals(73, added.opacity)
         assertEquals(32, added.softnessEdges.value("edgeSoftnessTop"))
         assertEquals(Edges(0), added.softnessEdges.effective)
-        shared.unlinkLayout("rotation")
+        shared.setLink(source, "rotation", false)
         source.fadeFalloff = 65
-        target.applyLinks(shared.linkLayout(source, setOf("fadeFalloffTop")))
+        join(source, "fadeFalloffTop")
+        join(target, "fadeFalloffTop")
         assertEquals(65, target.falloffEdges.value("fadeFalloffTop"))
         assertEquals(50, target.falloffEdges.value("fadeFalloffRight"))
         assertEquals(32, target.softnessEdges.effective.top)
-        assertFalse("rotation" in shared.linkedFields)
+        assertFalse("rotation" in source.linkedFields)
+        assertTrue("rotation" in added.linkedFields)
     }
 
     @Test fun originalStashTabAndHistoryBecomeDlnaOnly() {

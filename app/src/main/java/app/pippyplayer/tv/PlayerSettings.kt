@@ -116,6 +116,10 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     var repeatOne: Boolean
         get() = preferences.getBoolean("repeatOne", false)
         set(value) { preferences.edit { putBoolean("repeatOne", value) } }
+    var linkedFields: Set<String>
+        get() = preferences.getStringSet("linkedFields", emptySet())!!
+        internal set(value) { preferences.edit { putStringSet("linkedFields", value) } }
+
     internal fun applyLinks(values: Map<String, Any>) {
         if (values.isEmpty()) return
         preferences.edit {

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-20
+
+### Added
+
+- Added a link button for the playback speed overlay switch.
+
+### Changed
+
+- Made links independent for each player and setting. Joining a link adopts its current value. Unlinking keeps that value.
+- Preserved existing links on upgrade. New players start unlinked, and restored players rejoin only their saved links.
+- Updated link icons and accessible labels to reflect the selected player across tabs and remotes.
+
 ## [0.59.0] - 2026-12-20
 
 ### Added

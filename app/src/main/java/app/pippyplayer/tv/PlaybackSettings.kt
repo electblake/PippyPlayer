@@ -119,36 +119,58 @@ class PlaybackSettings(private val context: Context) {
         put("edgeSoftness", PlayerSettings::edgeSoftness)
         put("fadeFalloff", PlayerSettings::fadeFalloff)
         put("showRatingOverlay", PlayerSettings::showRatingOverlay)
+        put("showSpeedOverlay", PlayerSettings::showSpeedOverlay)
         for (side in EdgeSettings.sides) {
             put("edgeSoftness$side") { it.softnessEdges.value("edgeSoftness$side") }
             put("fadeFalloff$side") { it.falloffEdges.value("fadeFalloff$side") }
         }
     }
 
-    val linkedFields: Set<String>
-        get() = layoutFields.keys.filterTo(mutableSetOf()) { shared.contains("link.$it") }
+    init {
+        if (shared.getInt("settingsSchemaVersion", 0) == 2) {
+            val saved = shared.all
+            val fields = layoutFields.keys.filter { "link.$it" in saved }
+            if (fields.isNotEmpty()) {
+                for (player in playerIds.map { PlayerSettings(context, it) } + archivedPlayers) {
+                    player.linkedFields = fields.filterTo(mutableSetOf()) {
+                        it != "showRatingOverlay" || player.type != PlayerType.DEFAULT
+                    }
+                    player.applyLinks(player.linkedFields.associateWith { saved.getValue("link.$it")!! })
+                }
+            }
+            shared.edit(commit = true) {
+                fields.forEach { remove("link.$it") }
+                putInt("settingsSchemaVersion", 3)
+            }
+        }
+    }
 
-    fun linkLayout(source: PlayerSettings, fields: Set<String>): Map<String, Any> {
-        val values = fields.associateWith { layoutFields.getValue(it)(source) }
-        shared.edit { values.forEach { (key, value) -> putVisual("link.$key", value) } }
+    // Active members already store the shared value. An empty group has no value to inherit.
+    private fun joiningValues(player: PlayerSettings, fields: Set<String>): Map<String, Any> {
+        val peers = playerIds.filter { it != player.id }.map { PlayerSettings(context, it) }
+        return fields.associateWith { field ->
+            val member = peers.firstOrNull { field in it.linkedFields } ?: player
+            layoutFields.getValue(field)(member)
+        }
+    }
+
+    fun setLink(player: PlayerSettings, field: String, enabled: Boolean): Map<String, Any> {
+        val current = player.linkedFields
+        if (enabled == (field in current)) return emptyMap()
+        val values = if (enabled) joiningValues(player, setOf(field)) else emptyMap()
+        player.linkedFields = if (enabled) current + field else current - field
         return values
     }
 
-    fun unlinkLayout(field: String) {
-        shared.edit { remove("link.$field") }
-    }
-
-    private fun PlayerSettings.inheritLayout(position: Position) {
-        saveLayout(position, size, zoom)
-        val saved = shared.all
-        applyLinks(linkedFields.associateWith { saved.getValue("link.$it")!! })
-    }
+    fun linkedChanges(source: PlayerSettings, fields: Set<String>): Map<String, Any> =
+        source.linkedFields.intersect(fields).associateWith { layoutFields.getValue(it)(source) }
 
     fun restorePlayer(id: String) {
         val archived = archivedPlayers
         val settings = archived.single { it.id == id }
         val position = availablePosition(settings.position)
-        settings.inheritLayout(position)
+        settings.saveLayout(position, settings.size, settings.zoom)
+        settings.applyLinks(joiningValues(settings, settings.linkedFields))
         settings.positionReleased = false
         shared.edit {
             putString("players", JSONArray(playerIds + id).toString())
@@ -172,7 +194,7 @@ class PlaybackSettings(private val context: Context) {
         val id = nextId.toString()
         PlayerSettings(context, id).apply {
             this.type = type
-            inheritLayout(position)
+            saveLayout(position, size, zoom)
         }
         shared.edit {
             putString("players", JSONArray(ids + id).toString())

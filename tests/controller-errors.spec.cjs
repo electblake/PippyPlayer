@@ -6,7 +6,7 @@ test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
-const player=id=>({face:{saved:false,skipEnabled:false,skipDelay:3,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showRatingOverlay:true,showSpeedOverlay:true,speedOverlayOpacity:100,ratingOverlayOpacity:100,speedOverlayPosition:3,ratingOverlayPosition:9,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,effectiveSpeed:1,faceSpeedEnabled:false,absentSpeed:2,absentDelay:1,secondSpeedEnabled:false,secondSpeed:3,secondDelay:5,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
+const player=id=>({linkedFields:[],face:{saved:false,skipEnabled:false,skipDelay:3,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showRatingOverlay:true,showSpeedOverlay:true,speedOverlayOpacity:100,ratingOverlayOpacity:100,speedOverlayPosition:3,ratingOverlayPosition:9,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,effectiveSpeed:1,faceSpeedEnabled:false,absentSpeed:2,absentDelay:1,secondSpeedEnabled:false,secondSpeed:3,secondDelay:5,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
 
 test('manual capture is isolated per player and clearing removes the preview',async({page})=>{
     const players=[player('1'),player('2')];
@@ -2070,28 +2070,35 @@ for(const width of [390,1100]){
     });
 }
 
+function updateLink(players,source,field,action,data){
+    const members=players.filter(p=>p.linkedFields.includes(field));
+    if(action==='link'){
+        if(data.get('enabled')==='true'){
+            if(members.length)source[field]=members[0][field];
+            source.linkedFields.push(field);
+        }else source.linkedFields=source.linkedFields.filter(key=>key!==field);
+        return;
+    }
+    const raw=data.get(action==='rating-overlay'?'enabled':field);
+    source[field]=typeof source[field]==='boolean'?raw==='true':Number(raw);
+    if(members.includes(source))for(const member of members)member[field]=source[field];
+}
+
 for(const width of [360,1100]){
     test('layout links and rapid offset steps at '+width+'px',async({page})=>{
         await page.setViewportSize({width,height:760});
         const players=[player('1'),player('2'),player('3')];
         players.forEach((p,i)=>Object.assign(p,{offsetX:10*i,offsetY:-1-i,size:30+5*i,zoom:1+i/10}));
-        const linked=new Set();
         await page.route('http://pippy.test/**',async route=>{
             const req=route.request(),url=new URL(req.url());
             if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
-            if(url.pathname.endsWith('/state'))return route.fulfill({json:stateResponse({players,linkedFields:[...linked],recentUrls:[],recentUrlNames:{}})});
+            if(url.pathname.endsWith('/state'))return route.fulfill({json:stateResponse({players,recentUrls:[],recentUrlNames:{}})});
             const [,id,action]=url.pathname.match(/players\/(\d+)\/(link|config)$/);
             const source=players.find(p=>p.id===id);
             const data=new URLSearchParams(req.postData());
             const field=action==='link'?data.get('field'):[...data.keys()][0];
-            if(action==='link'){
-                if(data.get('enabled')==='true')linked.add(field);
-                else linked.delete(field);
-            }else{
-                await new Promise(resolve=>setTimeout(resolve,60));
-                source[field]=Number(data.get(field));
-            }
-            if(linked.has(field))players.forEach(p=>p[field]=source[field]);
+            if(action==='config')await new Promise(resolve=>setTimeout(resolve,60));
+            updateLink(players,source,field,action,data);
             return route.fulfill({body:'OK'});
         });
         await page.goto('http://pippy.test/session');
@@ -2102,11 +2109,15 @@ for(const width of [360,1100]){
         await panel.getByText('Position',{exact:true}).click();
         await expect(panel.locator('.offset-steps button')).toHaveText(['−5%','−1%','+1%','+5%','−5%','−1%','+1%','+5%']);
         expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
-        await expect(link('offsetY')).toHaveAccessibleName('Link vertical screen offset across players');
+        await expect(link('offsetY')).toHaveAccessibleName('Link vertical screen offset');
         await expect(link('offsetY')).toHaveAttribute('aria-pressed','false');
         await link('offsetY').click();
-        await expect.poll(()=>players.map(p=>p.offsetY)).toEqual([-1,-1,-1]);
+        await expect(link('offsetY')).toHaveAccessibleName('Unlink vertical screen offset');
         await tab(2);
+        await expect(link('offsetY')).toHaveAttribute('aria-pressed','false');
+        await expect(panel.locator('[data-control="offsetY"]')).toHaveValue('-2');
+        await link('offsetY').click();
+        await expect.poll(()=>players.map(p=>p.offsetY)).toEqual([-1,-1,-3]);
         await expect(link('offsetY')).toHaveAttribute('aria-pressed','true');
         const y=panel.locator('[data-control="offsetY"]');
         await expect(y).toHaveValue('-1');
@@ -2114,7 +2125,7 @@ for(const width of [360,1100]){
         await panel.locator('.offset-steps').last().evaluate(row=>{
             for(const i of [3,3,1,2,0])row.children[i].click();
         });
-        await expect.poll(()=>players.map(p=>p.offsetY)).toEqual([5,5,5]);
+        await expect.poll(()=>players.map(p=>p.offsetY)).toEqual([5,5,-3]);
         expect(players.map(p=>p.offsetX)).toEqual([0,10,20]);
         await y.fill('99');
         await button('Vertical screen offset +5%').click();
@@ -2125,19 +2136,28 @@ for(const width of [360,1100]){
         await page.reload();
         await expect(link('offsetY')).toHaveAttribute('aria-pressed','true');
         await button('Reset vertical screen offset').click();
-        await expect.poll(()=>players.map(p=>p.offsetY)).toEqual([0,0,0]);
+        await expect.poll(()=>players.map(p=>p.offsetY)).toEqual([0,0,-3]);
         await link('offsetY').click();
         await button('Vertical screen offset −1%').click();
-        await expect.poll(()=>players.map(p=>p.offsetY)).toEqual([0,-1,0]);
+        await expect.poll(()=>players.map(p=>p.offsetY)).toEqual([0,-1,-3]);
         await panel.getByText('Sizing',{exact:true}).click();
         await link('size').click();
         await tab(3);
+        await expect(panel.locator('[data-control="size"]')).toHaveValue('40');
+        await link('size').click();
         await expect(panel.locator('[data-control="size"]')).toHaveValue('35');
         await button('Reset size').click();
         await expect.poll(()=>players.map(p=>p.size)).toEqual([30,30,30]);
         expect(players.map(p=>p.zoom)).toEqual([1,1.1,1.2]);
+        for(const id of [1,2,3,2,1,3]){
+            await tab(id);
+            await expect(link('size')).toHaveAttribute('aria-pressed',String(id!==1));
+            await expect(link('zoom')).toHaveAttribute('aria-pressed','false');
+            await expect(panel.locator('[data-control="zoom"]')).toHaveValue(String(players[id-1].zoom));
+        }
         await link('zoom').click();
-        await expect.poll(()=>players.map(p=>p.zoom)).toEqual([1.2,1.2,1.2]);
+        await expect.poll(()=>players[2].linkedFields).toContain('zoom');
+        expect(players.map(p=>p.zoom)).toEqual([1,1.1,1.2]);
     });
 }
 
@@ -2150,23 +2170,15 @@ for(const width of [360,1100]){
             showRatingOverlay:i!==0,skipStars:i+1
         }));
         const histories=Object.fromEntries(players.map(({type})=>[type,{recentUrls:[],recentUrlNames:{}}]));
-        const links=new Set();
         await page.route('http://pippy.test/**',route=>{
             const req=route.request(),url=new URL(req.url());
             if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
-            if(url.pathname.endsWith('/state'))return route.fulfill({json:stateResponse({players,histories,linkedFields:[...links]})});
+            if(url.pathname.endsWith('/state'))return route.fulfill({json:stateResponse({players,histories})});
             const [,id,action]=url.pathname.match(/players\/(\d+)\/(link|config|rating-overlay)$/);
             const source=players.find(p=>p.id===id);
             const fields=new URLSearchParams(req.postData());
             const field=action==='link'?fields.get('field'):action==='rating-overlay'?'showRatingOverlay':[...fields.keys()][0];
-            if(action==='link'){
-                if(fields.get('enabled')==='true')links.add(field);
-                else links.delete(field);
-            }else if(action==='rating-overlay')source.showRatingOverlay=fields.get('enabled')==='true';
-            else source[field]=field.startsWith('flip')?fields.get(field)==='true':Number(fields.get(field));
-            if(links.has(field))for(const target of players){
-                if(field!=='showRatingOverlay'||target.type!=='DEFAULT')target[field]=source[field];
-            }
+            updateLink(players,source,field,action,fields);
             return route.fulfill({body:'OK'});
         });
         await page.goto('http://pippy.test/session');
@@ -2195,25 +2207,33 @@ for(const width of [360,1100]){
         await link('rotation').click();
         await link('flipHorizontal').click();
         await tab(2);
+        await link('rotation').click();
+        await link('flipHorizontal').click();
+        await expect(row('rotation')).toHaveValue('0');
         await row('flipHorizontal').click();
         await steps.nth(0).click();
         await steps.nth(0).click();
-        await expect.poll(()=>values('rotation')).toEqual([-90,-90,-90]);
-        await expect.poll(()=>values('flipHorizontal')).toEqual([true,true,true]);
+        await expect.poll(()=>values('rotation')).toEqual([-90,-90,32]);
+        await expect.poll(()=>values('flipHorizontal')).toEqual([true,true,false]);
         expect(values('flipVertical')).toEqual([false,true,false]);
         await panel.getByRole('button',{name:'Reset rotation'}).click();
-        await expect.poll(()=>values('rotation')).toEqual([0,0,0]);
+        await expect.poll(()=>values('rotation')).toEqual([0,0,32]);
         await group('Display');
         await panel.locator('[data-group=edgeSoftness]>summary').click();
-        await expect(link('edgeSoftnessTop')).toHaveAccessibleName('Link top edge softness across players');
+        await expect(link('edgeSoftnessTop')).toHaveAccessibleName('Link top edge softness');
         await link('edgeSoftnessTop').click();
-        await expect.poll(()=>values('edgeSoftnessTop')).toEqual([21,21,21]);
+        await tab(3);
+        await link('edgeSoftnessTop').click();
+        await expect.poll(()=>values('edgeSoftnessTop')).toEqual([20,21,21]);
+        await tab(2);
         expect(values('fadeFalloffTop')).toEqual([60,61,62]);
         expect(values('edgeSoftnessAdvanced')).toEqual([false,true,false]);
         await group('Overlays');
         expect((await link('showRatingOverlay').boundingBox()).width).toBe(48);
         await link('showRatingOverlay').click();
         await tab(1);
+        await expect(row('showRatingOverlay')).not.toBeChecked();
+        await link('showRatingOverlay').click();
         await expect(row('showRatingOverlay')).toBeChecked();
         await row('showRatingOverlay').click();
         await expect.poll(()=>values('showRatingOverlay')).toEqual([false,false,true]);

@@ -27,6 +27,37 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerRuntimeTest {
+    @Test fun linkedRequestsUseTheIntersectionOfBothPlayersFields() {
+        val shared = PlaybackSettings(context)
+        val a = PlayerRuntime(context, "1", shared, resources)
+        val b = PlayerRuntime(context, shared.addPlayer(), shared, resources)
+        val c = PlayerRuntime(context, shared.addPlayer(), shared, resources)
+        fun link(runtime: PlayerRuntime, field: String) {
+            runtime.applyLinks(shared.setLink(runtime.settings, field, true))
+        }
+        a.configure(null, null, null, null, offsetY = 10)
+        b.configure(null, 35, null, null, offsetY = 25)
+        c.configure(null, 45, null, null, offsetY = 40)
+        link(a, "offsetY")
+        link(b, "offsetY")
+        link(b, "size")
+        link(c, "size")
+        link(a, "zoom")
+        assertEquals(10, b.settings.offsetY)
+        assertEquals(35, c.settings.size)
+        b.configure(null, 52, 1.4f, null, offsetY = 15)
+        val updates = shared.linkedChanges(b.settings, setOf("size", "zoom", "offsetY"))
+        a.applyLinks(updates)
+        c.applyLinks(updates)
+        assertEquals(15, a.settings.offsetY)
+        assertEquals(30, a.settings.size)
+        assertEquals(1f, a.settings.zoom)
+        assertEquals(40, c.settings.offsetY)
+        assertEquals(52, c.snapshot().getInt("size"))
+        assertEquals("size", c.snapshot().getJSONArray("linkedFields").getString(0))
+        listOf(a, b, c).forEach { it.release() }
+    }
+
     @Test fun overlaysKeepSeparateAppearanceAcrossRestartAndLeaveTheWindowAlone() {
         val shared = PlaybackSettings(context)
         val runtime = PlayerRuntime(context, "1", shared, resources)

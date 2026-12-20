@@ -597,6 +597,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
     fun snapshot(): JSONObject =
         JSONObject().put("id", id).put("type", type.name).put("name", settings.name).put("url", settings.lastPlayedUrl).put("size", size)
+            .put("linkedFields", org.json.JSONArray(settings.linkedFields))
             .put("zoom", zoom).put("volume", volume)
             .put("playlistLimit", settings.playlistLimit).put("skipStars", settings.skipStars)
             .put("showRatingOverlay", settings.showRatingOverlay)
@@ -908,8 +909,12 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         setGlobalHidden(globallyHidden)
     }
 
-    fun applyLinks(values: Map<String, Any>) {
+    fun applyLinks(changes: Map<String, Any>) {
+        val links = settings.linkedFields
+        val values = changes.filterKeys { it in links }
+        if (values.isEmpty()) return
         settings.applyLinks(values)
+        if ("showSpeedOverlay" in values) updateSpeedLabel(player.playbackParameters.speed)
         if ("showRatingOverlay" in values) updateRatingVisibility()
         if (values.keys.any { it in EdgeSettings.edgeKeys || it in displayKeys }) updateDisplay()
         if (values.keys.any { it in geometryKeys }) {

@@ -368,7 +368,7 @@ const pencilIcon='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 const positions=['TOP','MIDDLE','BOTTOM'].flatMap(row=>
     ['LEFT','CENTER_LEFT','CENTER','CENTER_RIGHT','RIGHT'].map(column=>row+'_'+column));
 const controllers=new Map();
-const linkedSwitches=['flipHorizontal','flipVertical','showRatingOverlay'];
+const linkedSwitches=['flipHorizontal','flipVertical','showRatingOverlay','showSpeedOverlay'];
 // Order edits and link toggles for the same property, even across tabs.
 const layoutWrites=new Map();
 function updatePositionAvailability(){
@@ -1079,6 +1079,7 @@ let sourceAbort;
 let urlDirty=false;
 let favouriteUri;
 const pendingFields=new Set();
+const panelWrites=new Map();
 function cancelLocalSource(){cancelSource.hidden=true;sourceAbort?.abort();sourceLoading=false;activeSourceId='';}
 const errorView=panel.querySelector('[data-control="requestError"]');
 let lastPlaybackError;
@@ -1361,25 +1362,6 @@ function labels(){
 }
 async function apply(field,value,action='config'){
     const layout=linkable.has(field);
-    if(layout){
-        const selector='[data-link="'+field+'"]';
-        const linked=action==='link'?value:panel.querySelector(selector).getAttribute('aria-pressed')==='true';
-        const control='[data-control="'+field+'"]';
-        const input=panel.querySelector(control);
-        for(const other of controllers.values()){
-            const link=other.panel.querySelector(selector);
-            if(!link)continue;
-            if(action==='link')link.setAttribute('aria-pressed',String(linked));
-            if(linked&&other.panel!==panel){
-                const target=other.panel.querySelector(control);
-                if(input.type==='checkbox')target.checked=input.checked;
-                else{
-                    target.value=input.value;
-                    other.labels();
-                }
-            }
-        }
-    }
     const previous=layoutWrites.get(field);
     // Coalesce unsent drag values without crossing a link change or another player's edit.
     if(previous?.queued&&previous.panel===panel&&previous.action===action&&action!=='link'&&(displayFields.includes(field)||overlayFields.includes(field))){
@@ -1393,14 +1375,18 @@ async function apply(field,value,action='config'){
         return request(action,body);
     };
     edit.done=previous?previous.done.then(send):send();
-    if(layout||action==='overlays')layoutWrites.set(field,edit);
+    if(layout||action==='overlays'){
+        layoutWrites.set(field,edit);
+        panelWrites.set(field,edit);
+    }
     pendingFields.add(field);
     try {await edit.done;}
     finally {
         pendingFields.delete(field);
+        if(panelWrites.get(field)===edit)panelWrites.delete(field);
         if(layoutWrites.get(field)===edit)layoutWrites.delete(field);
     }
-    if(!layoutWrites.has(field))refresh(await readState());
+    if(!panelWrites.has(field))refresh(await readState());
 }
 form.onsubmit=async event=>{
     event.preventDefault();
@@ -1431,16 +1417,21 @@ form.onsubmit=async event=>{
     }
     refresh(await readState());
 };
+function showLink(link,enabled){
+    link.setAttribute('aria-pressed',String(enabled));
+    link.title=(enabled?'Unlink ':'Link ')+link.dataset.property;
+    link.setAttribute('aria-label',link.title);
+}
 function appendLink(row,id,name){
     const link=document.createElement('button');
     link.type='button';
     link.className='link-range';
     link.dataset.link=id;
-    link.title='Link '+name.toLowerCase()+' across players';
-    link.setAttribute('aria-label',link.title);
+    link.dataset.property=name.toLowerCase();
     link.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7H7a5 5 0 0 0 0 10h2m6 0h2a5 5 0 0 0 0-10h-2"/><path class="joined" d="M8 12h8"/><path class="broken" d="M4 3l16 18"/></svg>';
     link.onclick=()=>{
         const enabled=link.getAttribute('aria-pressed')!=='true';
+        showLink(link,enabled);
         return apply(id,enabled,'link');
     };
     row.append(link);
@@ -1555,8 +1546,6 @@ for(const button of speeds)button.onclick=async()=>{
 const frameDrops=panel.querySelector('.frame-drops span');
 const copyMessage=panel.querySelector('.copy-message');
 copyMessage.onclick=()=>copyText(frameDrops.textContent,copyMessage);
-const speedOverlay=panel.querySelector('[data-control="showSpeedOverlay"]');
-speedOverlay.onchange=()=>apply('showSpeedOverlay',speedOverlay.checked,'overlays');
 const overlayGrids=panel.querySelectorAll('.overlay-grid');
 function selectOverlaySlot(grid,slot){
     for(const button of grid.children)button.setAttribute('aria-pressed',String(Number(button.value)===slot));
@@ -1582,7 +1571,7 @@ for(const id of linkedSwitches){
     label.replaceWith(row);
     row.append(label);
     appendLink(row,id,label.textContent.trim());
-    input.onchange=()=>apply(id,input.checked,id==='showRatingOverlay'?'rating-overlay':'config');
+    input.onchange=()=>apply(id,input.checked,id==='showRatingOverlay'?'rating-overlay':id==='showSpeedOverlay'?'overlays':'config');
 }
 const tagFilter=panel.querySelector('[data-control="tagFilter"]');
 const playlistTag=panel.querySelector('[data-control="playlistTag"]');
@@ -1596,7 +1585,7 @@ else playlistTag.onchange=tagMode.onchange=async()=>{
     finally{pendingFields.delete('playlistTag');}
     refresh(await readState());
 };
-const displaySwitches=panel.querySelectorAll('.linked-switch input,[data-edges],[data-control="showSpeedOverlay"]');
+const displaySwitches=panel.querySelectorAll('.linked-switch input,[data-edges]');
 for(const input of panel.querySelectorAll('[data-edges]'))input.onchange=()=>apply(input.dataset.control,input.checked);
 const face=Object.fromEntries([...panel.querySelectorAll('[data-face]')].map(el=>[el.dataset.face,el]));
 let faceState,faceErrorField;
@@ -1695,6 +1684,10 @@ else sorting.onchange=async()=>{
 function start(){const s=initial;for(const id of ['url',...rangeFields])panel.querySelector('[data-control="'+id+'"]').value=s[id];selectPosition(s.position);labels();showStatus(s);}
 function showStatus(s){
 showFace(s);
+const links=new Set(s.linkedFields);
+for(const link of panel.querySelectorAll('[data-link]')){
+    if(!panelWrites.has(link.dataset.link))showLink(link,links.has(link.dataset.link));
+}
 confirmedPosition=s.positionReleased?null:s.position;
 if(button.textContent!==s.name){
     button.textContent=s.name;
@@ -1720,7 +1713,7 @@ if(!limitDirty&&document.activeElement!==limit)limit.value=s.playlistLimit;
 if(stash&&!pendingFields.has('skipStars'))skipStars.value=s.skipStars;
 for(const id of rangeFields){
     const input=panel.querySelector('[data-control="'+id+'"]');
-    if(!pendingFields.has(id)&&!layoutWrites.has(id)&&input!==activeSlider)input.value=s[id];
+    if(!pendingFields.has(id)&&!panelWrites.has(id)&&input!==activeSlider)input.value=s[id];
 }
 if(!positionWrites)selectPosition(confirmedPosition);
 if(!urlDirty&&document.activeElement!==urlInput){urlInput.value=s.url;if(urlOrder)syncUrlOrder();}
@@ -1745,10 +1738,10 @@ if(sorting.isConnected&&!pendingFields.has('sorting'))sorting.value=s.sorting;
 if(frameDrops.textContent!==s.frameDrops)frameDrops.textContent=s.frameDrops;
 for(const grid of overlayGrids){
     const field=grid.dataset.positionField;
-    if(!layoutWrites.has(field))selectOverlaySlot(grid,s[field]);
+    if(!panelWrites.has(field))selectOverlaySlot(grid,s[field]);
 }
 for(const input of displaySwitches){
-    if(!pendingFields.has(input.dataset.control)&&!layoutWrites.has(input.dataset.control))input.checked=s[input.dataset.control];
+    if(!pendingFields.has(input.dataset.control)&&!panelWrites.has(input.dataset.control))input.checked=s[input.dataset.control];
 }
 if(!loopPlaylist.disabled)loopPlaylist.checked=s.loopPlaylist;
 if(!pendingFields.has('crossfade'))crossfade.checked=s.crossfade;
@@ -1808,7 +1801,7 @@ if(initial.id===activePlayerId&&!place&&!developerTools.open){
     panel.querySelector('[data-group="'+initialGroup+'"]').open=true;
 }
 start();
-    controllers.set(initial.id,{panel,tab,button,showStatus,labels,pendingPosition:()=>positionWrites>0?position:null,reservedPositions:()=>[confirmedPosition,position].filter(Boolean),dispose:cancelLocalSource});
+    controllers.set(initial.id,{panel,tab,button,showStatus,pendingPosition:()=>positionWrites>0?position:null,reservedPositions:()=>[confirmedPosition,position].filter(Boolean),dispose:cancelLocalSource});
 }
 const pauseAll=document.querySelector('#pauseAll');
 const hideAll=document.querySelector('#hideAll');
@@ -1834,16 +1827,11 @@ function refresh(s){
     }
     if(!ids.includes(activePlayerId))activePlayerId=ids[Math.max(0,Math.min(previousIndex,ids.length-1))];
     document.querySelector('#noPlayers').hidden=ids.length>0;
-    const links=new Set(s.linkedFields);
     for(const player of s.players){
         const state={...player,...s.histories[player.type],favourites:s.favourites,faceCaptureReady:s.faceCaptureReady};
         if(!controllers.has(player.id))mountPlayer(state);
         const controller=controllers.get(player.id);
         controller.showStatus(state);
-        for(const link of controller.panel.querySelectorAll('[data-link]')){
-            const field=link.dataset.link;
-            if(!layoutWrites.has(field))link.setAttribute('aria-pressed',String(links.has(field)));
-        }
     }
     if(!playbackErrors.disabled)playbackErrors.value=s.playbackErrors;
     document.querySelector('#debugEnabled').checked=s.debugEnabled;

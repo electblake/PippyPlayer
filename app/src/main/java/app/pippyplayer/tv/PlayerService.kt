@@ -50,8 +50,8 @@ class PlayerService : Service() {
         PlayerState.facePreviews.value++
     }
     private fun shareLayout(source: PlayerRuntime, fields: Set<String>) {
-        if (fields.isEmpty()) return
-        val values = shared.linkLayout(source.settings, fields)
+        val values = shared.linkedChanges(source.settings, fields)
+        if (values.isEmpty()) return
         for (target in players.values) {
             if (target !== source) target.applyLinks(values)
         }
@@ -90,7 +90,6 @@ class PlayerService : Service() {
                         JSONObject().put("revision", ++stateRevision).put("players", JSONArray(players.values.map { it.snapshot() }))
                             .put("pausedAll", pausedAll).put("hiddenAll", hiddenAll)
                             .put("faceCaptureReady", faces.captureReady)
-                            .put("linkedFields", JSONArray(shared.linkedFields))
                             .put("archivedPlayers", JSONArray(shared.archivedPlayers.map {
                                 JSONObject().put("id", it.id).put("name", it.name)
                             }))
@@ -257,7 +256,7 @@ class PlayerService : Service() {
                         val enabled = fields.getAll("enabled")!!.single().toBooleanStrict()
                         withContext(Dispatchers.Main) {
                             val source = players.getValue(call.parameters["playerId"]!!)
-                            if (enabled) shareLayout(source, setOf(field)) else shared.unlinkLayout(field)
+                            source.applyLinks(shared.setLink(source.settings, field, enabled))
                         }
                         call.respondText("OK")
                     }
@@ -281,7 +280,7 @@ class PlayerService : Service() {
                                 offsetX = fields["offsetX"]?.toInt(), offsetY = fields["offsetY"]?.toInt(),
                                 cropTop = fields["cropTop"]?.toInt(), cropRight = fields["cropRight"]?.toInt(),
                                 cropBottom = fields["cropBottom"]?.toInt(), cropLeft = fields["cropLeft"]?.toInt())
-                            shareLayout(source, shared.linkedFields.intersect(fields.names()))
+                            shareLayout(source, fields.names())
                         }
                         call.respondText("OK")
                     }
@@ -304,10 +303,12 @@ class PlayerService : Service() {
                     post("/overlays") {
                         val fields = call.receiveParameters()
                         withContext(Dispatchers.Main) {
-                            players.getValue(call.parameters["playerId"]!!).configureOverlays(
+                            val source = players.getValue(call.parameters["playerId"]!!)
+                            source.configureOverlays(
                                 fields["ratingOverlayPosition"]?.toInt(), fields["ratingOverlayOpacity"]?.toInt(),
                                 fields["speedOverlayPosition"]?.toInt(), fields["speedOverlayOpacity"]?.toInt(),
                                 fields["showSpeedOverlay"]?.toBooleanStrict())
+                            if ("showSpeedOverlay" in fields) shareLayout(source, setOf("showSpeedOverlay"))
                         }
                         call.respondText("OK")
                     }
@@ -316,7 +317,7 @@ class PlayerService : Service() {
                         withContext(Dispatchers.Main) {
                             val source = players.getValue(call.parameters["playerId"]!!)
                             source.setRatingOverlay(enabled)
-                            if ("showRatingOverlay" in shared.linkedFields) shareLayout(source, setOf("showRatingOverlay"))
+                            shareLayout(source, setOf("showRatingOverlay"))
                         }
                         call.respondText("OK")
                     }
