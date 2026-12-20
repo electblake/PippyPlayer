@@ -33,8 +33,9 @@ internal class PlayerFace(private val player: PlayerRuntime) {
     }
 
     fun save(value: FaceReference?) {
-        disable()
+        if (value == null) disable()
         reference = value
+        if (enabled) resetMatch()
         prefs.edit {
             putString("faceVector", value?.vector?.serialize())
             putString("faceEncoder", value?.encoder?.name)
@@ -67,10 +68,17 @@ internal class PlayerFace(private val player: PlayerRuntime) {
         session = run
         enabled = true
         message = ""
+        resetMatch()
+        log("enabled hidden")
+    }
+
+    private fun resetMatch() {
+        cancelHide()
+        animation?.cancel()
+        animation = null
         present = null
         revealed = false
         setOpacity(0f)
-        log("enabled hidden")
     }
 
     fun disable() {

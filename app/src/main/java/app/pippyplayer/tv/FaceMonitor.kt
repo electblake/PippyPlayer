@@ -55,8 +55,6 @@ internal class FaceMonitor(
     private var scan: Job? = null
     private var session = FaceRun(context)
     private var projection: SharedVideo? = null
-    var source = ""
-        private set
 
     fun capture(player: PlayerRuntime) {
         val face = player.face
@@ -102,17 +100,10 @@ internal class FaceMonitor(
         }
     }
 
-    fun select(player: PlayerRuntime, selected: Boolean) {
-        stopSharing()
-        reset()
-        if (selected) source = player.id
-    }
-
     fun share(create: () -> SharedVideo) {
         reset()
         players.values.forEach { it.excludeFromProjection(true) }
         projection = create()
-        source = "screen"
     }
 
     fun stopSharing() {
@@ -127,13 +118,11 @@ internal class FaceMonitor(
         scan?.cancel()
         scan = null
         players.values.forEach { it.face.disable() }
-        source = ""
         session = FaceRun(context)
     }
 
     fun removed(player: PlayerRuntime) {
         player.face.disable()
-        if (source == player.id) reset()
         stopIfIdle()
     }
 
@@ -151,22 +140,19 @@ internal class FaceMonitor(
         when (key) {
             "capture" -> if (captureReady) capture(player)
             "clear" -> if (!face.capturing) face.save(null)
-            "main" -> select(player, value.toBooleanStrict())
             "enabled" -> if (!value.toBooleanStrict()) face.disable()
-                else if (face.reference != null && detectorReady && source.isNotEmpty() && source != player.id && !face.enabled) {
+                else if (face.reference != null && detectorReady && projection != null && !face.enabled) {
                     face.enable(session)
-                    if (scan == null) scan = scope.launch { monitor(session) }
+                    if (scan == null) scan = scope.launch { monitor(session, projection!!.frames) }
                 }
             else -> face.configure(key, value)
         }
         stopIfIdle()
     }
 
-    private suspend fun monitor(run: FaceRun) {
-        val main = players[source]
-        val shared = projection?.frames
+    private suspend fun monitor(run: FaceRun, shared: ProjectionFrames) {
         val detection = detector
-        run.log("Monitoring source=$source detector=$detection")
+        run.log("Monitoring source=screen detector=$detection")
         var lastReport = -5000L
         var samples = 0
         var unavailable = false
@@ -178,20 +164,17 @@ internal class FaceMonitor(
                 while (isActive) {
                     val start = SystemClock.elapsedRealtime()
                     val (sample, targets, generation) = withContext(Dispatchers.Main) {
-                        val generation = if (main != null) main.frameGeneration else shared!!.generation
-                        val sample = if (main != null) main.frame() else shared!!.latest()
+                        val generation = shared.generation
+                        val sample = shared.latest()
                         val targets = players.filterValues { it.face.enabled }.mapValues { it.value.face.reference!! }
                         Triple(sample, targets, generation)
                     }
                     if (sample == null) {
                         if (!unavailable) {
-                            run.log("Frame unavailable source=$source")
+                            run.log("Frame unavailable source=screen")
                         }
-                        // A hidden shared app and a stopped local player have no visible source.
-                        // Local buffering alone supplies no evidence of absence.
                         withContext(Dispatchers.Main) {
-                            if (main == null || main.queue.count == 0)
-                                players.values.filter { it.face.enabled }.forEach { it.face.unavailable() }
+                            players.values.filter { it.face.enabled }.forEach { it.face.unavailable() }
                         }
                         unavailable = true
                         delay(200)
@@ -214,9 +197,7 @@ internal class FaceMonitor(
                         lastReport = run.elapsed
                     }
                     withContext(Dispatchers.Main) {
-                        if (shared != null && generation != shared.generation) return@withContext
-                        if (main != null && (generation != main.frameGeneration || main.sourceRequest.loading))
-                            return@withContext
+                        if (generation != shared.generation) return@withContext
                         if (report) run.log(players.values.joinToString { "player=${it.id} dropped=${it.droppedFrames}" })
                         for ((id, distance) in distances) {
                             val face = players[id]?.face ?: continue

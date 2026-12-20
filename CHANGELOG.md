@@ -7,19 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-19
+
 ### Added
 
 - Added an offline **Facial Recognition** test on Android TV with a configurable match threshold, highlighted matches and per-face distances.
 - Added face test timings and run IDs to the TV and web remote diagnostic logs.
 - Added optional YuNet, RetinaFace and BlazeFace detectors and a second MobileFaceNet recognizer on Android TV.
-- Added model downloads, offline testing and separate match thresholds for each recognizer.
-- Added per-player face capture, replacement and clearing in the web remote.
+- Added model downloads and separate match thresholds for each recognizer.
+- Added **Capture face** and **Clear face** in the web remote. Capturing again replaces the saved face. Each player can turn off **Auto show/hide by face** without clearing it.
 - Added automatic overlay visibility with a hide delay, independent fades and live matching diagnostics.
-- Added a main video selector for PippyPlayer streams and Android screen sharing for external video.
+- Added **Share TV screen** for on-device face matching across apps, with PippyPlayer overlays excluded from matching.
 
 ### Fixed
 
-- Applied the hide delay when a shared video app leaves the screen without sending another frame.
+- Applied the hide delay when the shared display becomes unavailable.
 - Prevented a previous video’s last frame from triggering a match during source changes.
 - Allowed the TV menu to open without an active IPv4 connection.
 

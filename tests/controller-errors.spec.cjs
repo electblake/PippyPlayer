@@ -10,7 +10,7 @@ const player=id=>({face:{saved:false,enabled:false,visible:false,capturing:false
 
 test('face controls keep independent timing, visibility and saved status',async({page})=>{
     const players=[player('1'),player('2')];
-    const state={players,faceSource:'2',faceCaptureReady:true,faceDetectorReady:true,recentUrls:[],recentUrlNames:{}};
+    const state={players,screenSharing:false,faceCaptureReady:true,faceDetectorReady:true,recentUrls:[],recentUrlNames:{}};
     players[0].queueLength=1;
     const face=players[0].face;
     await page.route('http://pippy.test/**',route=>{
@@ -27,9 +27,17 @@ test('face controls keep independent timing, visibility and saved status',async(
     const group=page.locator('#player-panel-1 .face-controls');
     await group.locator('summary').click();
     const field=key=>group.locator('[data-face="'+key+'"]');
-    await expect(field('enabled')).toBeHidden();
+    await expect(field('enabled')).toBeVisible();
+    await expect(field('enabled')).toBeDisabled();
+    await expect(field('clear')).toBeVisible();
+    await expect(field('clear')).toBeDisabled();
     await field('capture').click();
     await expect(field('status')).toHaveText('Face saved');
+    await expect(group.getByText('Use as main video')).toHaveCount(0);
+    await expect(field('enabled')).toBeDisabled();
+    await expect(field('visibility')).toHaveText('TV screen sharing is off');
+    state.screenSharing=true;
+    await expect(field('enabled')).toBeEnabled();
     await field('enabled').check();
     await expect(field('visibility')).toHaveText('Hidden');
     face.visible=true;
@@ -51,8 +59,15 @@ test('face controls keep independent timing, visibility and saved status',async(
     await expect(field('fadeInTime')).toBeHidden();
     await expect(field('fadeOutTime')).toBeVisible();
     expect(players[1].face.saved).toBe(false);
+    await expect(field('capture')).toHaveText('Capture face');
+    await field('capture').click();
+    await expect(field('enabled')).toBeChecked();
+    await field('enabled').uncheck();
+    await expect.poll(()=>face.enabled).toBe(false);
+    await expect(field('status')).toHaveText('Face saved');
     await field('clear').click();
-    await expect(field('enabled')).toBeHidden();
+    await expect(field('enabled')).toBeDisabled();
+    await expect(field('clear')).toBeDisabled();
     await expect(field('capture')).toHaveText('Capture face');
 });
 
@@ -854,7 +869,7 @@ test('recent URLs delete after the pencil, retain focus and stay deleted across 
     await expect(list.locator('li').first().locator('button').nth(1)).toHaveAccessibleName('Edit name for First');
     await expect(list.locator('li').first().locator('button').nth(2)).toHaveAccessibleName('Delete First from recent URLs');
     await list.getByRole('button',{name:'Delete First from recent URLs',exact:true}).click();
-    expect(deleted).toBe(first);
+    await expect.poll(()=>deleted).toBe(first);
     await expect(list.locator('li')).toHaveCount(1);
     await expect(list.getByRole('button',{name:'Delete Second from recent URLs',exact:true})).toBeFocused();
     await expect(page.locator('#player-1-recentCount')).toHaveText('(1)');

@@ -277,12 +277,11 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <label class="loop-playlist">Flip vertically<input type="checkbox" role="switch" id="flipVertical"></label>
 <div class="range"><label for="rotation">Rotation <output id="rotationValue">0°</output></label><div class="slider"><input type="range" id="rotation" name="rotation" min="-360" max="360" value="0"><span></span></div></div></details>
 <details class="card control-group face-controls"><summary>Facial recognition</summary>
-<label class="loop-playlist">Use as main video<input type="checkbox" role="switch" data-face="main"></label>
 <div class="row"><button type="button" data-face="capture">Capture face</button><button type="button" data-face="clear">Clear face</button></div>
 <output data-face="status" aria-live="polite"></output>
-<div data-face="options">
 <label class="loop-playlist">Auto show/hide by face<input type="checkbox" role="switch" data-face="enabled"></label>
 <output data-face="visibility"></output>
+<div data-face="options">
 <label class="loop-playlist">Hide delay (s)<input type="number" min="0" step="0.1" inputmode="decimal" data-face="delay"></label>
 <label class="loop-playlist">Fade in<input type="checkbox" role="switch" data-face="fadeIn"></label>
 <label class="loop-playlist">Fade-in duration (s)<input type="number" min="0.1" step="0.1" inputmode="decimal" data-face="fadeInTime"></label>
@@ -1346,16 +1345,13 @@ for(const [key,el] of Object.entries(face)){
 }
 function showFace(s){
     const f=s.face;
-    const main=s.faceSource===s.id;
-    if(!faceWrites.has('main'))face.main.checked=main;
     face.capture.disabled=f.capturing||!s.queueLength||!s.faceCaptureReady;
-    face.capture.textContent=f.capturing?'Capturing…':f.saved?'Replace face':'Capture face';
-    face.clear.hidden=!f.saved;
-    face.clear.disabled=f.capturing;
+    face.capture.textContent=f.capturing?'Capturing…':'Capture face';
+    face.clear.disabled=!f.saved||f.capturing;
     face.status.textContent=!s.faceCaptureReady?'Model installation required on TV':f.message||(f.saved?'Face saved':'');
-    face.options.hidden=!f.saved||main;
-    face.enabled.disabled=!s.faceSource||(!s.faceDetectorReady&&!f.enabled);
-    face.visibility.textContent=!s.faceSource?'No main video selected':f.enabled?
+    face.options.hidden=!f.saved;
+    face.enabled.disabled=!f.enabled&&(!f.saved||!s.screenSharing||!s.faceDetectorReady);
+    face.visibility.textContent=f.saved&&!s.screenSharing?'TV screen sharing is off':f.enabled?
         (f.present===null?'Waiting for video':f.visible?'Visible':'Hidden'):'';
     for(const key of ['enabled','fadeIn','fadeOut']){
         if(!faceWrites.has(key))face[key].checked=f[key];
@@ -1525,7 +1521,7 @@ function refresh(s){
     if(!ids.includes(activePlayerId))activePlayerId=ids[Math.max(0,Math.min(previousIndex,ids.length-1))];
     document.querySelector('#noPlayers').hidden=ids.length>0;
     for(const player of s.players){
-        const state={...player,...s.histories[player.type],favourites:s.favourites,faceSource:s.faceSource,
+        const state={...player,...s.histories[player.type],favourites:s.favourites,screenSharing:s.screenSharing,
             faceCaptureReady:s.faceCaptureReady,faceDetectorReady:s.faceDetectorReady};
         if(!controllers.has(player.id))mountPlayer(state);
         controllers.get(player.id).showStatus(state);

@@ -1,6 +1,8 @@
 package app.pippyplayer.tv
 
 import android.content.Intent
+import android.media.projection.MediaProjectionConfig
+import android.media.projection.MediaProjectionManager
 import androidx.core.graphics.createBitmap
 import android.net.ConnectivityManager
 import androidx.core.net.toUri
@@ -57,7 +59,7 @@ class MainActivity : ComponentActivity() {
                 stop.isEnabled = PlayerState.running
                 debug.isEnabled = PlayerState.running
                 share.isEnabled = PlayerState.running
-                share.text = if (PlayerState.sharing) "Stop sharing" else "Share main video"
+                share.text = if (PlayerState.sharing) "Stop sharing" else "Share TV screen"
                 debug.text = if (PlayerState.debugEnabled) "Debug info: On" else "Debug info: Off"
                 val connected = PlayerState.running && controllerOrigin != null
                 remoteTitle.text = if (connected) "Remote control" else "Remote offline"
@@ -129,10 +131,14 @@ class MainActivity : ComponentActivity() {
         action("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
         action("Pause sync") { startActivity(Intent(this, PauseSyncActivity::class.java)) }
         action(getString(R.string.face_title)) { startActivity(Intent(this, FaceActivity::class.java)) }
-        share = action("Share main video") {
+        share = action("Share TV screen") {
             if (PlayerState.sharing) startService(Intent(this, PlayerService::class.java).setAction("stopProjection"))
-            else shareVideo.launch(getSystemService(android.media.projection.MediaProjectionManager::class.java)
-                .createScreenCaptureIntent())
+            else {
+                val manager = getSystemService(MediaProjectionManager::class.java)
+                shareVideo.launch(if (android.os.Build.VERSION.SDK_INT >= 34)
+                    manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+                else manager.createScreenCaptureIntent())
+            }
         }
         action("Diagnostic log") { startActivity(Intent(this, DiagnosticActivity::class.java)) }
         remoteTitle = label(remote, "", 20f).apply {

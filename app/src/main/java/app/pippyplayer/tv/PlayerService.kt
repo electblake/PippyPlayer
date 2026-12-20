@@ -80,7 +80,7 @@ class PlayerService : Service() {
                     val state = withContext(Dispatchers.Main) {
                         JSONObject().put("revision", ++stateRevision).put("players", JSONArray(players.values.map { it.snapshot() }))
                             .put("pausedAll", pausedAll).put("hiddenAll", hiddenAll)
-                            .put("faceSource", faces.source)
+                            .put("screenSharing", PlayerState.sharing)
                             .put("faceCaptureReady", faces.captureReady).put("faceDetectorReady", faces.detectorReady)
                             .put("archivedPlayers", JSONArray(shared.archivedPlayers.map {
                                 JSONObject().put("id", it.id).put("name", it.name)
@@ -173,7 +173,6 @@ class PlayerService : Service() {
                         withContext(Dispatchers.Main) {
                             val player = players.getValue(call.parameters["playerId"]!!)
                             faces.configure(player, fields.getAll("field")!!.single(), fields.getAll("value")!!.single())
-                            if (PlayerState.sharing && faces.source != "screen") stopProjection()
                         }
                         call.respondText("OK")
                     }
