@@ -1,7 +1,12 @@
 package app.pippyplayer.tv
 
 import android.content.Intent
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.SpannableStringBuilder
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
@@ -12,6 +17,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import androidx.core.text.inSpans
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -19,10 +25,27 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal fun formatHistory(releases: List<ReleaseNotes>) = SpannableStringBuilder().apply {
+    for ((tag, body) in releases) {
+        if (isNotEmpty()) append("\n\n")
+        inSpans(StyleSpan(Typeface.BOLD), RelativeSizeSpan(1.25f)) { append(tag) }
+        val version = tag.removePrefix("v")
+        for (line in body.trim().lines()) {
+            if (line.startsWith("## [$version]") || line == "## $tag") continue
+            val text = line.replace("**", "").replace("`", "")
+            append('\n')
+            if (text.startsWith("### ")) {
+                inSpans(StyleSpan(Typeface.BOLD)) { append(text.removePrefix("### ")) }
+            } else append(text)
+        }
+    }
+}
+
 class UpdateActivity : ComponentActivity() {
     private val scope = MainScope()
     private lateinit var status: TextView
     private lateinit var notes: TextView
+    private lateinit var history: ScrollView
     private lateinit var check: Button
     private lateinit var download: Button
     private lateinit var permission: Button
@@ -81,8 +104,23 @@ class UpdateActivity : ComponentActivity() {
             visibility = View.GONE
         }
         content.addView(progress)
-        notes = label("", 16f).apply { visibility = View.GONE }
-        setContentView(ScrollView(this).apply { addView(content) })
+        notes = TextView(this).apply {
+            textSize = 16f
+            setTextColor(getColor(R.color.home_text))
+            setPadding(padding / 2, padding / 2, padding / 2, padding / 2)
+        }
+        val outline = GradientDrawable().apply {
+            cornerRadius = padding / 2f
+            setStroke(padding / 12, getColor(R.color.brand_blue))
+        }
+        history = ScrollView(this).apply {
+            isFocusable = true
+            visibility = View.GONE
+            setOnFocusChangeListener { view, focused -> view.background = if (focused) outline else null }
+            addView(notes)
+        }
+        content.addView(history, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(content)
     }
 
     override fun onResume() {
@@ -105,23 +143,21 @@ class UpdateActivity : ComponentActivity() {
         updateButtons()
         progress.visibility = View.GONE
         status.setText(R.string.updates_checking)
-        notes.visibility = View.GONE
+        history.visibility = View.GONE
         scope.launch {
-            val latest = withContext(Dispatchers.IO) { GitHubUpdates.latest() }
+            val latest = withContext(Dispatchers.IO) { GitHubUpdates.latest(ReleaseVersion.parse(installedVersion)) }
             showRelease(latest)
         }
     }
 
     internal fun showRelease(latest: AppRelease) {
         release = latest
-        newer = ReleaseVersion.parse(latest.tag) > ReleaseVersion.parse(installedVersion)
+        newer = latest.history.isNotEmpty()
         status.text = if (newer) getString(R.string.updates_available, latest.tag)
             else getString(R.string.updates_current)
-        notes.visibility = if (newer && latest.notes.isNotBlank()) View.VISIBLE else View.GONE
-        notes.text = latest.notes.lineSequence()
-            .filterNot { it.startsWith("## [") }
-            .joinToString("\n") { it.removePrefix("### ").replace("**", "").replace("`", "") }
-            .trim()
+        notes.text = formatHistory(latest.history)
+        history.scrollTo(0, 0)
+        history.visibility = if (newer) View.VISIBLE else View.GONE
         busy = false
         updateButtons()
         if (newer) {

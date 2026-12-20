@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-20
+
+### Added
+
+- Added a scrollable history to **App updates**. Review every stable release since your installed version, newest first, and install the latest update directly.
+
 ## [0.61.0] - 2026-12-20
 
 ### Added
