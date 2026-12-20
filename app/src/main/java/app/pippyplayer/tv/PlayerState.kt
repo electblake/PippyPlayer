@@ -16,7 +16,9 @@ enum class Position(relativeGravity: Int) {
     val gravity = Gravity.getAbsoluteGravity(relativeGravity, View.LAYOUT_DIRECTION_LTR)
 }
 object PlayerState {
-    var sharingRequested = false
+    var sharingRequested by mutableStateOf(false)
+    var matchLeft = true
+    var screenStatus by mutableStateOf("Sharing off")
     val facePreviews = kotlinx.coroutines.flow.MutableStateFlow(0L)
     var sharing by mutableStateOf(false)
     var running by mutableStateOf(false)

@@ -8,6 +8,36 @@ let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
 const player=id=>({face:{saved:false,enabled:false,visible:false,capturing:false,message:'',delay:10,fadeInTime:0,fadeOutTime:1},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showRatingOverlay:true,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
 
+test('Debug tracks all faces without any players',async({page})=>{
+    const state={players:[],faceDetectorReady:true,faceMarkers:false,faceLabels:false};
+    await page.route('http://pippy.test/**',route=>{
+        const r=route.request(),p=new URL(r.url()).pathname;
+        if(p==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(p==='/session/state')return route.fulfill({json:stateResponse(state)});
+        if(p==='/session/diagnostics')return route.fulfill({body:''});
+        expect(p).toBe('/session/face-tracking');
+        const body=new URLSearchParams(r.postData());
+        state[body.get('outlines')==='true'?'faceMarkers':'faceLabels']=JSON.parse(body.get('enabled'));
+        state.sharingRequested=!state.screenSharing;
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    await page.locator('#noPlayers').waitFor();
+    await page.locator('#developerTools summary').click();
+    const debug=page.locator('#developerTools');
+    await debug.locator('#faceMarkers').check();
+    await expect(debug.locator('#screenStatus')).toContainText('Approve');
+    expect(state.faceMarkers).toBe(true);
+    expect(state.faceLabels).toBe(false);
+    Object.assign(state,{sharingRequested:false,screenSharing:true,screenStatus:'Frame 4 • 2 faces • 0 matched'});
+    await expect(debug.locator('#screenStatus')).toHaveText(state.screenStatus);
+    await debug.locator('#faceLabels').check();
+    await expect.poll(()=>state.faceLabels).toBe(true);
+    await debug.locator('#faceMarkers').uncheck();
+    await expect.poll(()=>state.faceMarkers).toBe(false);
+    expect(state.faceLabels).toBe(true);
+});
+
 test('face controls keep independent timing, visibility and saved status',async({page})=>{
     const players=[player('1'),player('2')];
     const state={players,screenSharing:false,faceCaptureReady:true,faceDetectorReady:true,recentUrls:[],recentUrlNames:{}};
@@ -20,7 +50,6 @@ test('face controls keep independent timing, visibility and saved status',async(
         const body=new URLSearchParams(r.postData()),field=body.get('field'),value=body.get('value');
         if(field==='capture'||field==='clear')face.saved=field==='capture';
         else if(field==='start'){face.enabled=true;state.sharingRequested=true;}
-        else if(field==='debug')state.faceMarkers=state.faceLabels=JSON.parse(value);
         else face[field]=JSON.parse(value);
         return route.fulfill({body:'OK'});
     });
@@ -32,6 +61,7 @@ test('face controls keep independent timing, visibility and saved status',async(
         await expect(field(key)).toBeVisible();
         await expect(field(key)).toBeEnabled();
     }
+    await expect(field('debug')).toHaveCount(0);
     await field('delay').fill('2');
     await field('delay').blur();
     await expect.poll(()=>face.delay).toBe(2);
@@ -70,10 +100,6 @@ test('face controls keep independent timing, visibility and saved status',async(
     face.present=true;
     face.visible=true;
     await expect(field('visibility')).toHaveText('Match, visible');
-    await field('debug').check();
-    await expect.poll(()=>state.faceLabels&&state.faceMarkers).toBe(true);
-    await field('debug').uncheck();
-    await expect.poll(()=>state.faceLabels||state.faceMarkers).toBe(false);
     await expect(field('enabled')).toBeChecked();
     await expect(field('delay')).toHaveValue('2');
     await field('delay').fill('0');
@@ -1195,7 +1221,7 @@ test('diagnostic logs tail only while shown, preserve scroll, and copy on the HT
     await expect(tools.locator('#debugEnabled')).toBeHidden();
     await expect(tools.getByRole('button',{name:'Clear playlist cache'})).toHaveCount(0);
     await heading.click();
-    await expect(tools.getByRole('switch')).toBeVisible();
+    await expect(tools.getByRole('switch',{name:'Debug info on TV and remote'})).toBeVisible();
     await expect(page.locator('details:has(> [data-selection-title]) [data-control="clearPlaylistCache"]')).toBeHidden();
     const viewer=page.getByRole('textbox',{name:'Diagnostic logs',exact:true});
     await expect(viewer).toHaveValue(logs);

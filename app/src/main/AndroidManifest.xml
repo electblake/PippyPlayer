@@ -34,6 +34,7 @@
         <activity android:name=".CrashActivity" android:exported="false" android:process=":crash" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".PauseSyncActivity" android:exported="false" />
+        <activity android:name=".ScreenTestActivity" android:exported="false" />
         <activity android:name=".FaceActivity" android:exported="false" />
         <activity android:name=".ShareScreenActivity" android:exported="false"
             android:launchMode="singleTask" android:taskAffinity="app.pippyplayer.tv.sharing"

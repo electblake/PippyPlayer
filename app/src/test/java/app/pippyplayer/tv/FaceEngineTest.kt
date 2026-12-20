@@ -55,7 +55,7 @@ class FaceEngineTest {
         val buttons = content.descendants.filterIsInstance<Button>().toList()
         assertTrue(buttons.any { it.text == "YuNet INT8" })
         assertTrue(buttons.any { it.text == "MobileFaceNet 192" })
-        assertFalse(buttons.single { it.text == "Run test" }.isEnabled)
+        assertFalse(buttons.single { it.text == "Test models with photos" }.isEnabled)
         assertEquals(listOf(42,65), content.descendants.filterIsInstance<SeekBar>().map { it.progress }.toList())
         controller.close()
     }

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-20
+
+### Added
+
+- Added **Test shared screen** to Facial Recognition on the TV. Swap the sample faces to check whether the match follows the correct person.
+- Added live frame, face and match counts to the TV and remote.
+
+### Changed
+
+- Moved screen sharing to **Facial Recognition** on the TV and renamed the photo-only test **Test models with photos**.
+- Moved face tracking to the remote's shared **Debug** section. Outlines and identity labels now have separate switches. Enabling either requests TV approval when screen sharing is off.
+
+### Fixed
+
+- Fixed tracking so it outlines all detected faces even with no players or saved faces.
+- Fixed tracking getting stuck when restarted on a still screen.
+
 ## [0.46.0] - 2026-12-19
 
 ### Added

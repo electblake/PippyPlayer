@@ -19,12 +19,19 @@ import kotlin.math.roundToInt
 internal class ProjectionFrames {
     private var pending: CancellableContinuation<Sample?>? = null
     private var visible = true
+    private var current: Lazy<Sample>? = null
+    private var consumed = false
+
+    fun beginScan() {
+        consumed = false
+    }
     var generation = 0L
         private set
 
     fun visibilityChanged(value: Boolean) {
         visible = value
         if (!visible) {
+            current = null
             generation++
             val request = pending
             pending = null
@@ -32,15 +39,31 @@ internal class ProjectionFrames {
         }
     }
 
-    suspend fun latest(): Sample? = if (visible) suspendCancellableCoroutine { pending = it } else null
+    suspend fun latest(): Sample? {
+        if (!visible) return null
+        val frame = current
+        if (frame != null && !consumed) {
+            consumed = true
+            return frame.value
+        }
+        return suspendCancellableCoroutine { pending = it }
+    }
 
     fun offer(copy: () -> Sample) {
+        if (!visible) return
+        val frame = lazy(LazyThreadSafetyMode.NONE, copy)
+        current = frame
+        consumed = false
         val request = pending ?: return
         pending = null
-        if (request.isActive) request.resume(copy())
+        if (request.isActive) {
+            consumed = true
+            request.resume(frame.value)
+        }
     }
 
     fun close() {
+        current = null
         pending?.cancel()
         pending = null
     }
@@ -56,10 +79,15 @@ internal class SharedVideo(
     private val width = (metrics.widthPixels * scale).roundToInt()
     private val height = (metrics.heightPixels * scale).roundToInt()
     private val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
+    private var latestImage: android.media.Image? = null
     val frames = ProjectionFrames()
     private val callback = object : MediaProjection.Callback() {
         override fun onStop() = stopped()
         override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+            if (!isVisible) {
+                latestImage?.close()
+                latestImage = null
+            }
             frames.visibilityChanged(isVisible)
             run.log("Projection visible=$isVisible")
         }
@@ -74,10 +102,14 @@ internal class SharedVideo(
 
     init {
         run.log("Projection started ${width}x$height")
-        // Drain the producer even during inference. Only copy a requested, current frame.
+        // A static display may never publish another image. Hold one of the three
+        // reader slots and copy only when the scanner consumes that image.
         reader.setOnImageAvailableListener({ source ->
-            source.acquireLatestImage()?.use { image -> frames.offer {
-                val time = SystemClock.elapsedRealtime()
+            val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+            latestImage?.close()
+            latestImage = image
+            val time = SystemClock.elapsedRealtime()
+            frames.offer {
                 val plane = image.planes.single()
                 val buffer = plane.buffer
                 val bitmap = createBitmap(width, height)
@@ -94,13 +126,15 @@ internal class SharedVideo(
                     bitmap.copyPixelsFromBuffer(packed)
                 }
                 Sample(bitmap, time)
-            } }
+            }
         }, Handler(Looper.getMainLooper()))
     }
 
     override fun close() {
         reader.setOnImageAvailableListener(null, null)
         frames.close()
+        latestImage?.close()
+        latestImage = null
         projection.unregisterCallback(callback)
         display.release()
         reader.close()

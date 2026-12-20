@@ -60,7 +60,27 @@ internal class FaceMonitor(
     private var projection: SharedVideo? = null
     private val markers by lazy { FaceMarkers(context) }
 
-    fun clearMarkers() = markers.clear()
+    private var testing = false
+    private val needsScan get() = detectorReady &&
+        (testing || showMarkers || showLabels || players.values.any { it.face.enabled })
+
+    fun screenTest(active: Boolean) {
+        testing = active
+        modelsChanged()
+    }
+
+    fun setTracking(outlines: Boolean, enabled: Boolean) {
+        prefs.edit { putBoolean(if (outlines) "markers" else "labels", enabled) }
+        markersChanged()
+        if (enabled && detectorReady && projection == null) ShareScreenActivity.request(context)
+    }
+
+    fun markersChanged() {
+        clearMarkers()
+        updateMonitoring()
+    }
+
+    private fun clearMarkers() = markers.clear()
     val showMarkers get() = prefs.getBoolean("markers", false)
     val showLabels get() = prefs.getBoolean("labels", false)
 
@@ -129,6 +149,8 @@ internal class FaceMonitor(
     fun stopSharing() {
         val current = projection ?: return
         projection = null
+        testing = false
+        PlayerState.screenStatus = "Sharing off"
         reset()
         current.close()
         players.values.forEach { it.excludeFromProjection(false) }
@@ -149,7 +171,8 @@ internal class FaceMonitor(
     }
 
     private fun stopIfIdle() {
-        if (scan != null && players.values.none { it.face.enabled }) {
+        if (projection != null && !needsScan) {
+            PlayerState.screenStatus = if (detectorReady) "Sharing on • Enable outlines or automatic matching" else "Install the selected detector"
             clearMarkers()
             scan?.cancel()
             scan = null
@@ -161,11 +184,6 @@ internal class FaceMonitor(
     fun configure(player: PlayerRuntime, key: String, value: String) {
         val face = player.face
         when (key) {
-            "debug" -> {
-                val show = value.toBooleanStrict()
-                prefs.edit { putBoolean("markers", show); putBoolean("labels", show) }
-                if (!show) clearMarkers()
-            }
             "start" -> {
                 face.configure("enabled", "true")
                 if (face.reference != null && detectorReady && projection == null) {
@@ -188,7 +206,9 @@ internal class FaceMonitor(
                 if (!face.enabled) face.enable(session)
             } else face.disable()
         }
-        if (scan == null && players.values.any { it.face.enabled }) {
+        if (scan == null && needsScan) {
+            PlayerState.screenStatus = "Waiting for a shared screen frame"
+            shared.frames.beginScan()
             scan = scope.launch { monitor(session, shared.frames) }
         }
         stopIfIdle()
@@ -196,6 +216,8 @@ internal class FaceMonitor(
 
     private suspend fun monitor(run: FaceRun, shared: ProjectionFrames) {
         val detection = detector
+        val testEncoder = if (testing) encoder else null
+        var frameCount = 0L
         run.log("Monitoring source=screen detector=$detection")
         var lastReport = -5000L
         var samples = 0
@@ -205,12 +227,20 @@ internal class FaceMonitor(
             detection.open(context, run).use { model ->
                 val engines = mutableMapOf<Recognition, FaceEncoder>()
                 currentCoroutineContext().job.invokeOnCompletion { engines.values.forEach { it.close() } }
+                val reference = testEncoder?.let {
+                    val photo = context.assets.open("faces/reference.jpg").use(android.graphics.BitmapFactory::decodeStream)
+                    val face = model.detect(photo).single()
+                    val engine = it.open(context, run)
+                    engines[it] = engine
+                    FaceReference(it, engine.encode(alignedFace(photo, face)))
+                }
                 while (isActive) {
                     val start = SystemClock.elapsedRealtime()
                     val (sample, targets, generation) = withContext(Dispatchers.Main) {
                         val generation = shared.generation
                         val sample = shared.latest()
-                        val targets = players.filterValues { it.face.enabled }.mapValues { it.value.face.reference!! }
+                        val targets = if (reference != null) mapOf("test" to reference)
+                            else players.filterValues { it.face.enabled }.mapValues { it.value.face.reference!! }
                         Triple(sample, targets, generation)
                     }
                     if (sample == null) {
@@ -218,6 +248,7 @@ internal class FaceMonitor(
                             run.log("Frame unavailable source=screen")
                         }
                         withContext(Dispatchers.Main) {
+                            PlayerState.screenStatus = "Shared screen hidden"
                             clearMarkers()
                             players.values.filter { it.face.enabled }.forEach { it.face.unavailable() }
                         }
@@ -259,7 +290,29 @@ internal class FaceMonitor(
                                 run.log("player=$id method=${ref.encoder} distance=$distance threshold=$limit match=$match")
                             face.observe(match)
                         }
-                        markers.show(sample.bitmap, regions, names, showMarkers, showLabels)
+                        frameCount++
+                        val count = if (regions.size == 1) "1 face" else "${regions.size} faces"
+                        val status = "Frame $frameCount • $count"
+                        if (reference != null) {
+                            val scores = distances.getValue("test")
+                            val limit = prefs.getInt(reference.encoder.thresholdKey, reference.encoder.limit) / 100.0
+                            val comparisons = regions.mapIndexed { i, region ->
+                                if (scores[i] <= limit) names[i].add("Match")
+                                Comparison(region.bounds, scores[i])
+                            }
+                            val w = sample.bitmap.width
+                            val h = sample.bitmap.height
+                            val left = android.graphics.Rect(0, 0, w / 2, h)
+                            val right = android.graphics.Rect(w / 2, 0, w, h)
+                            val passed = scenePassed(comparisons, listOf(left, right),
+                                if (PlayerState.matchLeft) left else right, limit)
+                            val verdict = if (passed) "Match verified" else "Expected match missing or incorrect"
+                            PlayerState.screenStatus = "$status • $verdict"
+                            markers.show(sample.bitmap, regions, names, true, true)
+                        } else {
+                            PlayerState.screenStatus = "$status • ${names.count { it.isNotEmpty() }} matched"
+                            markers.show(sample.bitmap, regions, names, showMarkers, showLabels)
+                        }
                     }
                     delay(250L - (SystemClock.elapsedRealtime() - start))
                 }

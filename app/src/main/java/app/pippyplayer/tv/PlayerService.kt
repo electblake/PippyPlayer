@@ -84,6 +84,7 @@ class PlayerService : Service() {
                         JSONObject().put("revision", ++stateRevision).put("players", JSONArray(players.values.map { it.snapshot() }))
                             .put("pausedAll", pausedAll).put("hiddenAll", hiddenAll)
                             .put("screenSharing", PlayerState.sharing)
+                            .put("screenStatus", PlayerState.screenStatus)
                             .put("sharingRequested", PlayerState.sharingRequested)
                             .put("faceMarkers", faces.showMarkers).put("faceLabels", faces.showLabels)
                             .put("faceCaptureReady", faces.captureReady).put("faceDetectorReady", faces.detectorReady)
@@ -164,6 +165,13 @@ class PlayerService : Service() {
                 post("/playback-errors") {
                     val action = PlaybackErrorAction.valueOf(call.receiveParameters().getAll("action")!!.single())
                     withContext(Dispatchers.Main) { shared.playbackErrors = action }
+                    call.respondText("OK")
+                }
+                post("/face-tracking") {
+                    val fields = call.receiveParameters()
+                    val outlines = fields.getAll("outlines")!!.single().toBooleanStrict()
+                    val enabled = fields.getAll("enabled")!!.single().toBooleanStrict()
+                    withContext(Dispatchers.Main) { faces.setTracking(outlines, enabled) }
                     call.respondText("OK")
                 }
                 post("/debug") {
@@ -420,7 +428,8 @@ class PlayerService : Service() {
         }
         if (intent.action == "stopProjection") stopProjection()
         if (intent.action == "faceModelsChanged") faces.modelsChanged()
-        if (intent.action == "faceMarkersChanged") faces.clearMarkers()
+        if (intent.action == "faceMarkersChanged") faces.markersChanged()
+        if (intent.action == "screenTest") faces.screenTest(intent.getBooleanExtra("active", false))
         if (intent.hasExtra("debugEnabled")) setDebugEnabled(intent.getBooleanExtra("debugEnabled", false))
         return START_NOT_STICKY
     }

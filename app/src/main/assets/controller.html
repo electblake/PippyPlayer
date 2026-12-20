@@ -272,7 +272,6 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <label class="loop-playlist">Auto show/hide by face<input type="checkbox" role="switch" data-face="enabled"></label>
 <button type="button" data-face="start">Start auto-hide</button>
 <output data-face="visibility" aria-live="polite"></output>
-<label class="loop-playlist">Face debug info<input type="checkbox" role="switch" data-face="debug"></label>
 <div class="face-time"><label>Hide delay (s)<input type="number" min="0" step="0.1" inputmode="decimal" data-face="delay"></label><button type="button" aria-label="Decrease hide delay by one second">−</button><button type="button" aria-label="Increase hide delay by one second">+</button></div>
 <div class="face-time"><label>Fade in (s)<input type="number" min="0" step="0.1" inputmode="decimal" data-face="fadeInTime"></label><button type="button" aria-label="Decrease fade in by one second">−</button><button type="button" aria-label="Increase fade in by one second">+</button></div>
 <div class="face-time"><label>Fade out (s)<input type="number" min="0" step="0.1" inputmode="decimal" data-face="fadeOutTime"></label><button type="button" aria-label="Decrease fade out by one second">−</button><button type="button" aria-label="Increase fade out by one second">+</button></div>
@@ -299,6 +298,11 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <label for="playbackErrors">Playback errors</label>
 <select id="playbackErrors"><option value="WAIT">Wait for Next</option><option value="NEXT">Next after 3 seconds</option><option value="TRANSCODE">Try transcode</option></select>
 <section><label for="debugEnabled" style="display:flex;align-items:center;gap:10px;margin:18px 0 0"><input id="debugEnabled" type="checkbox" role="switch" style="accent-color:var(--primary);width:20px;height:20px">Debug info on TV and remote</label><div id="debugPanel" hidden><pre id="debugInfo" style="white-space:pre-wrap;font-size:13px;overflow-wrap:anywhere"></pre></div></section>
+<section aria-label="Screen face tracking">
+<label class="loop-playlist">Outline all detected faces<input id="faceMarkers" type="checkbox" role="switch"></label>
+<label class="loop-playlist">Face debug info and identity labels<input id="faceLabels" type="checkbox" role="switch"></label>
+<div id="screenStatus"></div>
+</section>
 <section id="diagnosticPanel">
 <div id="logFilters" role="group" aria-label="Log sources">
 <label><input type="checkbox" value="remote" checked>Remote/UI</label>
@@ -1395,7 +1399,6 @@ function showFace(s){
         (!f.monitoring?'Starting':f.present==null?'Scanning':
         (f.present?'Match':'No match')+(f.visible?', visible':', hidden'));
     if(!faceWrites.has('enabled'))face.enabled.checked=f.enabled;
-    if(!faceWrites.has('debug'))face.debug.checked=s.faceMarkers||s.faceLabels;
     for(const key of ['delay','fadeInTime','fadeOutTime']){
         if(document.activeElement!==face[key]&&!faceWrites.has(key))face[key].value=f[key];
     }
@@ -1560,11 +1563,16 @@ function refresh(s){
     document.querySelector('#noPlayers').hidden=ids.length>0;
     for(const player of s.players){
         const state={...player,...s.histories[player.type],favourites:s.favourites,screenSharing:s.screenSharing,
-            faceCaptureReady:s.faceCaptureReady,faceDetectorReady:s.faceDetectorReady,sharingRequested:s.sharingRequested,
-            faceMarkers:s.faceMarkers,faceLabels:s.faceLabels};
+            faceCaptureReady:s.faceCaptureReady,faceDetectorReady:s.faceDetectorReady,sharingRequested:s.sharingRequested};
         if(!controllers.has(player.id))mountPlayer(state);
         controllers.get(player.id).showStatus(state);
     }
+    for(const toggle of trackingToggles){
+        if(!toggle.disabled)toggle.checked=s[toggle.id];
+    }
+    document.querySelector('#screenStatus').textContent=s.sharingRequested?'Approve screen sharing on the TV':
+        !s.faceDetectorReady?'Install the selected detector in Facial Recognition on the TV':
+        s.screenSharing?s.screenStatus:'Sharing off. Enable tracking to request TV screen sharing.';
     if(!playbackErrors.disabled)playbackErrors.value=s.playbackErrors;
     document.querySelector('#debugEnabled').checked=s.debugEnabled;
     updatePositionAvailability();
@@ -1573,6 +1581,14 @@ function refresh(s){
     selectPlayer(activePlayerId);
     restorePlace();
 }
+const trackingToggles=document.querySelectorAll('#faceMarkers,#faceLabels');
+for(const toggle of trackingToggles)toggle.onchange=async()=>{
+    toggle.disabled=true;
+    const body=new URLSearchParams({outlines:toggle.id==='faceMarkers',enabled:toggle.checked});
+    await sharedRequest('/face-tracking',{method:'POST',body});
+    toggle.disabled=false;
+    refresh(await readState());
+};
 const playbackErrors=document.querySelector('#playbackErrors');
 playbackErrors.onchange=async()=>{
     playbackErrors.disabled=true;

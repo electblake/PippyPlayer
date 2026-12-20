@@ -26,6 +26,26 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerRuntimeTest {
+    @Test fun staticScreenSurvivesIdleAndRestartWithoutCountingDuplicates() = runBlocking {
+        val frames = ProjectionFrames()
+        val portrait = Sample(androidx.core.graphics.createBitmap(2, 2), 123L)
+        frames.offer { error("Superseded frame copied") }
+        frames.offer { portrait }
+        frames.beginScan()
+        assertSame(portrait, frames.latest())
+        val next = async(start = CoroutineStart.UNDISPATCHED) { frames.latest() }
+        assertFalse(next.isCompleted)
+        next.cancel()
+        frames.beginScan()
+        assertSame(portrait, frames.latest())
+        frames.visibilityChanged(false)
+        frames.visibilityChanged(true)
+        frames.beginScan()
+        val afterHide = async(start = CoroutineStart.UNDISPATCHED) { frames.latest() }
+        assertFalse(afterHide.isCompleted)
+        frames.close()
+    }
+
     @Test fun hiddenProjectionReleasesPendingReadWithoutNeedingAnotherFrame() = runBlocking {
         val frames = ProjectionFrames()
         val generation = frames.generation

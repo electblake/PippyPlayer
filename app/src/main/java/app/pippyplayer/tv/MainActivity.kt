@@ -82,8 +82,6 @@ class MainActivity : ComponentActivity() {
                 start.isEnabled = allowed && !PlayerState.running
                 stop.isEnabled = PlayerState.running
                 debug.isEnabled = PlayerState.running
-                share.isEnabled = PlayerState.running
-                share.text = if (PlayerState.sharing) "Stop sharing" else "Share TV screen"
                 debug.text = if (PlayerState.debugEnabled) "Debug info: On" else "Debug info: Off"
                 val connected = PlayerState.running && controllerOrigin != null
                 remoteTitle.text = if (connected) "Remote control" else "Remote offline"
@@ -104,7 +102,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private lateinit var permission: Button
-    private lateinit var share: Button
     private lateinit var start: Button
     private lateinit var stop: Button
     private lateinit var debug: Button
@@ -155,10 +152,6 @@ class MainActivity : ComponentActivity() {
         action("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
         action("Pause sync") { startActivity(Intent(this, PauseSyncActivity::class.java)) }
         action(getString(R.string.face_title)) { startActivity(Intent(this, FaceActivity::class.java)) }
-        share = action("Share TV screen") {
-            if (PlayerState.sharing) startService(Intent(this, PlayerService::class.java).setAction("stopProjection"))
-            else ShareScreenActivity.request(this)
-        }
         action("Diagnostic log") { startActivity(Intent(this, DiagnosticActivity::class.java)) }
         remoteTitle = label(remote, "", 20f).apply {
             setTextColor(getColor(R.color.brand_blue))
