@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-20
+
+### Added
+
+- Added **Auto-skip unmatched faces** to Face Detection with a separate delay for each player, initially 3 seconds. A matching face or a frame without faces resets the timer.
+- Kept automatic skips in playlist order with rating exclusions, tag filters and looping. Logged the player and elapsed mismatch time in Debug.
+
 ## [0.58.0] - 2026-12-20
 
 ### Added

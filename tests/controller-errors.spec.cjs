@@ -6,7 +6,7 @@ test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
-const player=id=>({face:{saved:false,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showRatingOverlay:true,showSpeedOverlay:true,speedOverlayOpacity:100,ratingOverlayOpacity:100,speedOverlayPosition:3,ratingOverlayPosition:9,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,effectiveSpeed:1,faceSpeedEnabled:false,absentSpeed:2,absentDelay:1,secondSpeedEnabled:false,secondSpeed:3,secondDelay:5,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
+const player=id=>({face:{saved:false,skipEnabled:false,skipDelay:3,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showRatingOverlay:true,showSpeedOverlay:true,speedOverlayOpacity:100,ratingOverlayOpacity:100,speedOverlayPosition:3,ratingOverlayPosition:9,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,effectiveSpeed:1,faceSpeedEnabled:false,absentSpeed:2,absentDelay:1,secondSpeedEnabled:false,secondSpeed:3,secondDelay:5,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
 
 test('manual capture is isolated per player and clearing removes the preview',async({page})=>{
     const players=[player('1'),player('2')];
@@ -19,8 +19,13 @@ test('manual capture is isolated per player and clearing removes the preview',as
         if(p==='/session/state')return route.fulfill({json:stateResponse(state)});
         if(p.startsWith('/session/players/1/face-preview/'))return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/faces/reference.jpg')});
         expect(p).toBe('/session/players/1/face');
-        const field=new URLSearchParams(r.postData()).get('field');
+        const params=new URLSearchParams(r.postData()),field=params.get('field');
+        if(field==='skipDelay'||field==='skipEnabled'){
+            players[0].face[field]=JSON.parse(params.get('value'));
+            return route.fulfill({body:'OK'});
+        }
         expect(['capture','clear']).toContain(field);
+        if(field==='clear')players[0].face.skipEnabled=false;
         players[0].face.saved=field==='capture';
         players[0].face.preview=field==='capture'?String(++captures):null;
         return route.fulfill({body:'OK'});
@@ -29,19 +34,36 @@ test('manual capture is isolated per player and clearing removes the preview',as
     const panel=page.getByRole('tabpanel');
     const group=panel.locator('.face-controls');
     await group.locator('summary').click();
-    await expect(group.locator('input')).toHaveCount(0);
+    const toggle=group.getByRole('switch',{name:'Auto-skip unmatched faces'});
+    const delay=group.getByRole('spinbutton',{name:'Skip delay (seconds)'});
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await expect(group.getByRole('alert')).toHaveText('Use Capture face to save a face first.');
+    await expect(delay).toHaveValue('3');
+    await delay.fill('5');
+    await delay.blur();
+    await expect.poll(()=>players[0].face.skipDelay).toBe(5);
     await expect(group.getByRole('button')).toHaveText(['Capture face','Clear face']);
     for(const version of [1,2]){
-        await group.getByText('Capture face').click();
+        await group.getByRole('button',{name:'Capture face'}).click();
         await expect(group.locator('img')).toHaveAttribute('src','/session/players/1/face-preview/'+version);
     }
+    await expect(group.locator('[data-face=error]')).toBeEmpty();
+    await toggle.click();
+    await expect.poll(()=>players[0].face.skipEnabled).toBe(true);
     await page.getByRole('tab',{name:'Player 2'}).click();
+    await expect(toggle).not.toBeChecked();
+    await expect(delay).toHaveValue('3');
     await expect(group).toHaveAttribute('open','');
     await expect(group.locator('img')).toBeHidden();
-    await group.getByText('Capture face').click();
+    await group.getByRole('button',{name:'Capture face'}).click();
     await expect(group.getByRole('alert')).toHaveText('Play a video to capture a face.');
     await page.getByRole('tab',{name:'Player 1'}).click();
+    await expect(toggle).toBeChecked();
     await group.getByText('Clear face').click();
+    await expect(toggle).not.toBeChecked();
+    await expect(delay).toHaveValue('5');
     await expect(group.locator('img')).toBeHidden();
 });
 

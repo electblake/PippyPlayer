@@ -185,7 +185,7 @@ body.dark :is(.player-heading button:not([data-delete-player]),.reset-range){bac
 }
 .playlist-actions{display:flex;gap:8px;margin-top:10px}
 .playlist-actions button{padding:0 12px}
-[data-control="secondDelay"],[data-control="absentDelay"],[data-control="playlistLimit"]{width:100%;font-size:16px;padding:12px;border:1px solid var(--outline);background:var(--surface);color:var(--on-surface);margin:4px 0 8px}
+[data-control="skipDelay"],[data-control="secondDelay"],[data-control="absentDelay"],[data-control="playlistLimit"]{width:100%;font-size:16px;padding:12px;border:1px solid var(--outline);background:var(--surface);color:var(--on-surface);margin:4px 0 8px}
 #developerTools>section+section{margin-top:24px}
 #logFilters{display:flex;flex-wrap:wrap;gap:0 16px;margin:8px 0}
 #logFilters label{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
@@ -298,6 +298,9 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <details name="controls" data-group="face" class="card control-group face-controls"><summary>Face Detection</summary>
 <img data-face="preview" alt="Saved face" width="112" height="112" hidden>
 <div class="row"><button type="button" data-face="capture">Capture face</button><button type="button" data-face="clear">Clear face</button></div>
+<label class="loop-playlist">Auto-skip unmatched faces<input type="checkbox" role="switch" data-face="skipEnabled"></label>
+<label for="skipDelay">Skip delay (seconds)</label>
+<input type="number" id="skipDelay" data-face="skipDelay" form="" min="0" max="2147483647" step="1" required inputmode="numeric">
 <output data-face="error" role="alert" style="color:var(--error)"></output>
 <output data-face="status" aria-live="polite"></output>
 </details>
@@ -1515,7 +1518,8 @@ scrubber.onchange=async()=>{
 };
 panel.querySelectorAll('[data-action]').forEach(b=>b.onclick=async()=>{
     if(b.dataset.action==='stop')cancelLocalSource();
-    await request(b.dataset.action);refresh(await readState());
+    const action=b.dataset.action;
+    await request(action==='next'||action==='previous'?navigation(action):action);refresh(await readState());
 });
 const seeks=panel.querySelectorAll('.seek-times button');
 const jumps=panel.querySelectorAll('[data-jump]');
@@ -1541,7 +1545,7 @@ function automaticSpeed(action){
 }
 const firstSpeed=automaticSpeed('face-speed'),secondSpeed=automaticSpeed('second-speed');
 for(const button of jumps)button.onclick=async()=>{
-    await request('jump',new URLSearchParams({offset:button.dataset.jump}));
+    await request(navigation('jump'),new URLSearchParams({offset:button.dataset.jump}));
     refresh(await readState());
 };
 for(const button of speeds)button.onclick=async()=>{
@@ -1596,9 +1600,13 @@ const displaySwitches=panel.querySelectorAll('.linked-switch input,[data-edges],
 for(const input of panel.querySelectorAll('[data-edges]'))input.onchange=()=>apply(input.dataset.control,input.checked);
 const face=Object.fromEntries([...panel.querySelectorAll('[data-face]')].map(el=>[el.dataset.face,el]));
 let faceState,faceErrorField;
+function navigation(action){
+    return faceState.face.skipEnabled?action+'?generation='+faceState.frameGeneration:action;
+}
 function faceSetupError(field,s){
     const f=s.face;
     if((field==='capture'||field==='clear')&&f.capturing)return 'Capture in progress.';
+    if(field==='skipEnabled'&&!f.saved)return 'Use Capture face to save a face first.';
     if(field==='clear'&&!f.saved)return 'No face saved.';
     if(field==='capture'){
         if(!s.queueLength)return 'Play a video to capture a face.';
@@ -1616,9 +1624,29 @@ async function writeFace(field){
 }
 face.capture.onclick=()=>writeFace('capture');
 face.clear.onclick=()=>writeFace('clear');
+async function saveSkip(field,value){
+    pendingFields.add(field);
+    await request('face',new URLSearchParams({field,value}));
+    pendingFields.delete(field);
+    refresh(await readState());
+}
+face.skipEnabled.onchange=()=>{
+    if(face.skipEnabled.checked&&!faceState.face.saved){
+        face.skipEnabled.checked=false;
+        faceErrorField='skipEnabled';
+        face.error.textContent=faceSetupError(faceErrorField,faceState);
+        return;
+    }
+    saveSkip('skipEnabled',face.skipEnabled.checked);
+};
+face.skipDelay.onchange=()=>{
+    if(face.skipDelay.reportValidity())saveSkip('skipDelay',face.skipDelay.valueAsNumber);
+};
 function showFace(s){
     const f=s.face;
     faceState=s;
+    if(!pendingFields.has('skipEnabled'))face.skipEnabled.checked=f.skipEnabled;
+    if(!pendingFields.has('skipDelay')&&document.activeElement!==face.skipDelay)face.skipDelay.value=f.skipDelay;
     if(faceErrorField){
         face.error.textContent=faceSetupError(faceErrorField,s);
         if(!face.error.textContent)faceErrorField=null;

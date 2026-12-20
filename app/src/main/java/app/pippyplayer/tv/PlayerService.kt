@@ -190,6 +190,8 @@ class PlayerService : Service() {
                         withContext(Dispatchers.Main) {
                             val player = players.getValue(call.parameters["playerId"]!!)
                             when (fields.getAll("field")!!.single()) {
+                                "skipEnabled" -> player.face.enableSkip(fields["value"]!!.toBooleanStrict())
+                                "skipDelay" -> player.face.setDelay(fields["value"]!!.toInt())
                                 "capture" -> faces.capture(player)
                                 "clear" -> if (!player.face.capturing) player.face.save(null)
                             }
@@ -362,16 +364,28 @@ class PlayerService : Service() {
                         call.respondText("OK")
                     }
                     post("/next") {
-                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).next() }
+                        val generation = call.request.queryParameters["generation"]?.toLong()
+                        withContext(Dispatchers.Main) {
+                            val player = players.getValue(call.parameters["playerId"]!!)
+                            if (generation == null || player.frameGeneration == generation) player.next()
+                        }
                         call.respondText("OK")
                     }
                     post("/previous") {
-                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).previous() }
+                        val generation = call.request.queryParameters["generation"]?.toLong()
+                        withContext(Dispatchers.Main) {
+                            val player = players.getValue(call.parameters["playerId"]!!)
+                            if (generation == null || player.frameGeneration == generation) player.previous()
+                        }
                         call.respondText("OK")
                     }
                     post("/jump") {
                         val offset = call.receiveParameters().getAll("offset")!!.single().toInt()
-                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).jump(offset) }
+                        val generation = call.request.queryParameters["generation"]?.toLong()
+                        withContext(Dispatchers.Main) {
+                            val player = players.getValue(call.parameters["playerId"]!!)
+                            if (generation == null || player.frameGeneration == generation) player.jump(offset)
+                        }
                         call.respondText("OK")
                     }
                     post("/face-speed") {

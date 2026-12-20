@@ -135,17 +135,64 @@ class PlayerRuntimeTest {
         runtime.release()
     }
 
+    @Test fun mismatchRequiresConsecutiveSamplesWithoutAnyMatch() {
+        val timer = MismatchTimer()
+        fun sample(time: Long, vararg distances: Double) = timer.sample(time, distances.toList(), 0.55, 3000)
+        assertNull(sample(0, 0.9))
+        assertNull(sample(2999, 0.8, 0.55))
+        assertNull(sample(3000, 0.9))
+        assertNull(sample(4900))
+        assertNull(sample(5000, 0.8))
+        assertNull(sample(7900, 0.7, 0.9))
+        assertEquals(3000L, sample(8000, 0.551))
+    }
+
+    @Test fun unmatchedAdvanceFollowsFiltersAndNeverRestartsASingleItem() {
+        val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
+        runtime.settings.loopPlaylist = true
+        val tagged = mapOf("a" to "A")
+        val entries = listOf(80, 20, 100, 60).mapIndexed { i, rating ->
+            PlaylistEntry("http://media.test/$i.mp4", null, rating100 = rating, tags = if (i == 2) emptyMap() else tagged)
+        }
+        runtime.queue.load(entries, 1)
+        runtime.queue.filterTag("a", false)
+        runtime.loadQueue()
+        runtime.skipUnmatched(3000)
+        assertEquals(entries.last(), runtime.queue.current)
+        runtime.skipUnmatched(3000)
+        assertEquals(entries.first(), runtime.queue.current)
+        runtime.settings.loopPlaylist = false
+        runtime.jump(1)
+        runtime.skipUnmatched(3000)
+        assertFalse(runtime.player.playWhenReady)
+        assertEquals(entries.last(), runtime.queue.current)
+        runtime.settings.loopPlaylist = true
+        runtime.queue.load(entries.take(1))
+        runtime.loadQueue()
+        runtime.skipUnmatched(3000)
+        assertFalse(runtime.player.playWhenReady)
+        runtime.release()
+    }
+
     @Test fun savedFaceIsPrivatePerPlayerAndSurvivesReopening() {
         val shared = PlaybackSettings(context)
         val first = PlayerRuntime(context, "1", shared, resources)
         val reference = FaceReference(Recognition.MOBILE, Embedding("version/rgb", floatArrayOf(1f,0f)))
+        assertEquals(3, first.face.skipDelay)
+        first.face.enableSkip(true)
+        assertFalse(first.face.skipEnabled)
+        first.face.setDelay(5)
         first.face.save(reference)
+        first.face.enableSkip(true)
         first.release()
         val restored = PlayerRuntime(context, "1", shared, resources)
         val other = PlayerRuntime(context, shared.addPlayer(PlayerType.DEFAULT), shared, resources)
         assertEquals(0.0, restored.face.reference!!.vector.distance(reference.vector), 1e-6)
         assertEquals(Recognition.MOBILE, restored.face.reference!!.encoder)
         assertNull(other.face.reference)
+        assertFalse(other.face.skipEnabled)
+        assertTrue(restored.face.skipEnabled)
+        assertEquals(5, restored.face.skipDelay)
         val state = restored.snapshot().getJSONObject("face")
         assertTrue(state.getBoolean("saved"))
         assertFalse(state.toString().contains("version/rgb"))
@@ -153,6 +200,8 @@ class PlayerRuntimeTest {
         restored.face.save(replacement)
         assertEquals(replacement, restored.face.reference)
         restored.face.save(null)
+        assertFalse(restored.face.skipEnabled)
+        assertEquals(5, restored.face.skipDelay)
         assertNull(restored.face.reference)
         restored.face.save(reference.copy(preview = "crop"))
         val previewId = restored.face.snapshot().getString("preview")

@@ -283,9 +283,11 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         player.removeListener(next)
         player.removeAnalyticsListener(next)
         outgoing.release()
+        face.skip.stop()
         faceSpeed.stop()
         applySpeed()
         faceSpeed.playing()
+        face.skip.restart()
         decoderName = next.decoder
         picture.removeView(previous)
         attachPlayer()
@@ -413,6 +415,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 faceSpeed.playing()
+                face.skip.restart()
                 updateCrossfadeClock()
             }
             override fun onRenderedFirstFrame() {
@@ -437,6 +440,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                 frameGeneration++
                 faceSpeed.reset()
+                face.skip.restart()
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id DISCONTINUITY reason=$reason from=${oldPosition.mediaItem?.mediaId}@${oldPosition.positionMs} to=${newPosition.mediaItem?.mediaId}@${newPosition.positionMs}")
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -616,6 +620,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("secondSpeedEnabled", settings.secondSpeedEnabled)
             .put("secondSpeed", settings.secondSpeed)
             .put("secondDelay", settings.secondDelay)
+            .put("frameGeneration", frameGeneration)
             .put("queueIndex", queue.index)
             .put("sorting", queue.sorting.name)
             .put("sourceRequestId", sourceRequest.requestId).put("sourceRevision", sourceRequest.revision).put("sourceLoading", sourceRequest.loading)
@@ -655,6 +660,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     suspend fun loadSource(url: String, requestId: String, favouriteUri: String? = null, selectionName: String? = null) {
         cancelErrorAction()
         faceSpeed.reset()
+        face.skip.stop()
         val trace = SourceTrace(this, id, requestId, type)
         trace.record("begin")
         playWhenLoaded = true
@@ -730,6 +736,15 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         player.pause()
         // Keep both playback positions while a blend is paused.
         if (incoming == null) player.stop()
+    }
+
+    fun skipUnmatched(elapsed: Long) {
+        DiagnosticLog.write(this, "player=$id AUTO_SKIP reason=unmatched_faces elapsedMs=$elapsed item=${queue.index}")
+        when {
+            queue.hasNext -> next()
+            settings.loopPlaylist && queue.count > 1 -> jump(-queue.index)
+            else -> pause()
+        }
     }
 
     fun next() {
@@ -1149,6 +1164,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         "suppression=${player.playbackSuppressionReason}  rendered=${player.videoDecoderCounters?.renderedOutputBufferCount}"
 
     fun release() {
+        face.skip.stop()
         faceSpeed.stop()
         cancelFade()
         DiagnosticLog.write(this, "player=$id RELEASE begin")

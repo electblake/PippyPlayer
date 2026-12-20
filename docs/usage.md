@@ -28,7 +28,9 @@ Play a video in the selected player. In its remote **Face Detection** group, cho
 
 The TV stores each player's embedding and cropped preview in private settings. Anyone with the remote link can see the preview. Embeddings stay on the TV. Saved references without a preview need another capture to show a crop.
 
-Upgrading to 0.49.0 keeps models, references and previews. TV screen sharing and automatic face-based visibility have been removed. Saved faces no longer affect playback or visibility.
+Upgrading to 0.49.0 keeps models, references and previews. TV screen sharing and automatic face-based visibility have been removed. Saved faces do not control visibility.
+
+Enable **Auto-skip unmatched faces** to advance when a player shows only unmatched faces for **Skip delay (seconds)**, initially 3 seconds. A match or a frame without a usable face resets the delay. The player follows its filtered playlist and loops only if another eligible video exists. Otherwise it pauses at the last item. Clearing the saved face turns off auto-skip. Automatic speed runs independently.
 
 ### Remote behavior
 
