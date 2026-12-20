@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-20
+
+### Added
+
+- Added horizontal and vertical pan controls with independent resets under **Sizing**.
+- Added **Auto-center** and a per-player animation duration under **Person Detection**. Turning it off restores the manual framing.
+
+### Fixed
+
+- Fixed **Default playback speed** so it keeps the manual selection during automatic speed changes. Playback resumes at the latest manual choice.
+
 ## [0.63.0] - 2026-12-20
 
 ### Added

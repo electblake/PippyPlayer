@@ -265,6 +265,9 @@ class PlayerService : Service() {
                         withContext(Dispatchers.Main) {
                             val source = players.getValue(call.parameters["playerId"]!!)
                             source.configure(
+                                panX = fields["panX"]?.toInt(), panY = fields["panY"]?.toInt(),
+                                autoCenter = fields["autoCenter"]?.toBooleanStrict(),
+                                centeringSeconds = fields["centeringSeconds"]?.toFloat(),
                                 showPersonBounds = fields["showPersonBounds"]?.toBooleanStrict(),
                                 position = fields["position"]?.let { requested ->
                                     val occupied = shared.reservedPositions(call.parameters["playerId"])

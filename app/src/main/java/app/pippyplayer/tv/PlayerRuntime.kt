@@ -1,5 +1,6 @@
 package app.pippyplayer.tv
 
+import android.graphics.RectF
 import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.view.SurfaceView
@@ -79,7 +80,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     private var globallyHidden = false
     private val personPreview = PersonPreview(this)
     val face = PlayerFace(this)
-    private var manualSpeed = 1f
+    private var manualSpeed = settings.manualSpeed
     private val faceSpeed = FaceSpeedMonitor(this, ::applySpeed)
     var frameGeneration = 0L
         private set
@@ -343,11 +344,48 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         return player
     }
 
+    private lateinit var motion: FramingMotion
+    private lateinit var framing: Framing
+    private val animateFrame = object : Runnable {
+        override fun run() {
+            val now = SystemClock.uptimeMillis()
+            framing = motion.at(now)
+            applyFraming()
+            if (motion.moving(now)) picture.postOnAnimation(this)
+        }
+    }
+
+    private fun applyFraming() {
+        updateTransform(videoSurface)
+        incoming?.let { updateTransform(it.view) }
+        personPreview.overlay.invalidate()
+    }
+
+    fun restoreFraming() {
+        picture.removeCallbacks(animateFrame)
+        if (framing != motion.viewport.manual) {
+            framing = motion.viewport.manual
+            applyFraming()
+        }
+        motion = FramingMotion(motion.viewport)
+    }
+
+    fun follow(box: RectF?) {
+        val target = if (box == null) motion.viewport.manual else motion.viewport.center(box)
+        val now = SystemClock.uptimeMillis()
+        if (!motion.steer(target, now, (settings.centeringSeconds * 1000).toLong())) return
+        picture.removeCallbacks(animateFrame)
+        if (motion.moving(now)) picture.postOnAnimation(animateFrame) else animateFrame.run()
+    }
+
+    private val videoMatrix = Matrix()
+
     init {
         DiagnosticLog.write(this, "player=$id CREATE position=$position")
         if (type.supportsLocalSorting) queue.sort(settings.sorting)
         rebufferMs = settings.networkCacheMs
         player = buildPlayer(id)
+        player.setPlaybackSpeed(manualSpeed)
         videoSurface = createVideoView()
         debugView = TextView(this@PlayerRuntime).apply {
             setTextColor(android.graphics.Color.WHITE)
@@ -605,6 +643,8 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     fun snapshot(): JSONObject =
         JSONObject().put("id", id).put("type", type.name).put("name", settings.name).put("url", settings.lastPlayedUrl).put("size", size)
             .put("linkedFields", org.json.JSONArray(settings.linkedFields))
+            .put("panX", settings.panX).put("panY", settings.panY)
+            .put("autoCenter", settings.autoCenter).put("centeringSeconds", settings.centeringSeconds)
             .put("showPersonBounds", settings.showPersonBounds)
             .put("zoom", zoom).put("volume", volume)
             .put("playlistLimit", settings.playlistLimit).put("skipStars", settings.skipStars)
@@ -769,6 +809,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         }
     }
     fun setSpeed(speed: Float) {
+        settings.manualSpeed = speed
         manualSpeed = speed
         applySpeed()
     }
@@ -879,7 +920,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         settings.opacity < 100 || settings.softnessEdges.effective.active || settings.cornerRadius > 0
 
     private fun createVideoView(): View =
-        if (!needsTexture) SurfaceView(this).also { player.setVideoSurfaceView(it) }
+        if (!needsTexture) SurfaceView(this).also { surface ->
+            surface.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateTransform(surface) }
+            player.setVideoSurfaceView(surface)
+        }
         else textureView(player)
 
     private fun textureView(owner: ExoPlayer) =
@@ -894,13 +938,16 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             val params = view.layoutParams as FrameLayout.LayoutParams
             val x = picture.layoutParams.width / 2f - params.leftMargin
             val y = picture.layoutParams.height / 2f - params.topMargin
-            view.setTransform(Matrix().apply {
-                setScale(zoom, zoom, view.width / 2f, view.height / 2f)
-                postScale(if (settings.flipHorizontal) -1f else 1f, if (settings.flipVertical) -1f else 1f, x, y)
+            view.setTransform(videoMatrix.apply {
+                setScale(framing.zoom, framing.zoom, view.width / 2f, view.height / 2f)
+                postTranslate(framing.x * view.width, framing.y * view.height)
+                postScale(if (motion.viewport.flipX) -1f else 1f, if (motion.viewport.flipY) -1f else 1f, x, y)
             })
         } else {
-            view.scaleX = zoom
-            view.scaleY = zoom
+            view.scaleX = framing.zoom
+            view.scaleY = framing.zoom
+            view.translationX = framing.x * view.width
+            view.translationY = framing.y * view.height
         }
     }
 
@@ -915,7 +962,8 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         personPreview.overlay.invalidate()
         incoming?.let { updateTransform(it.view) }
         picture.setShape(settings.softnessEdges.effective, settings.cornerRadius, settings.falloffEdges.effective)
-        if (picture.rotation != (settings.rotation % 360).toFloat()) {
+        if (picture.rotation != (settings.rotation % 360).toFloat() || motion.viewport.flipX != settings.flipHorizontal ||
+            motion.viewport.flipY != settings.flipVertical) {
             updateWindow()
             personPreview.update()
         }
@@ -942,13 +990,16 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         cropTop: Int? = null, cropRight: Int? = null, cropBottom: Int? = null, cropLeft: Int? = null,
         flipHorizontal: Boolean? = null, flipVertical: Boolean? = null, rotation: Int? = null,
         opacity: Int? = null, edgeSoftness: Int? = null, cornerRadius: Int? = null, fadeFalloff: Int? = null,
+        panX: Int? = null, panY: Int? = null, autoCenter: Boolean? = null, centeringSeconds: Float? = null,
         showPersonBounds: Boolean? = null,
         edgeFields: Map<String, String> = emptyMap(),
     ) {
-        if (showPersonBounds != null) {
-            settings.showPersonBounds = showPersonBounds
-            personPreview.update()
-        }
+        if (panX != null) settings.panX = panX
+        if (panY != null) settings.panY = panY
+        if (centeringSeconds != null) settings.centeringSeconds = centeringSeconds
+        if (autoCenter != null) settings.autoCenter = autoCenter
+        if (showPersonBounds != null) settings.showPersonBounds = showPersonBounds
+        if (autoCenter != null || showPersonBounds != null || centeringSeconds != null) personPreview.update()
         if (opacity != null) settings.opacity = opacity
         if (edgeSoftness != null) settings.edgeSoftness = edgeSoftness
         if (cornerRadius != null) settings.cornerRadius = cornerRadius
@@ -965,7 +1016,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             settings.volume = volume
             applyVolume()
         }
-        if (position == null && size == null && zoom == null && offsetX == null && offsetY == null &&
+        if (panX == null && panY == null && position == null && size == null && zoom == null && offsetX == null && offsetY == null &&
             cropTop == null && cropRight == null && cropBottom == null && cropLeft == null) return
         if (position != null) {
             this.position = position
@@ -1069,6 +1120,15 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         val metrics = resources.displayMetrics
         val (width, height) = WindowGeometry.dimensions(metrics.widthPixels, metrics.heightPixels, size, aspect)
         val crop = WindowGeometry.crop(width, height, settings.cropTop, settings.cropRight, settings.cropBottom, settings.cropLeft)
+        val viewport = VideoViewport(RectF(crop.left / width.toFloat(), crop.top / height.toFloat(),
+            crop.right / width.toFloat(), crop.bottom / height.toFloat()), aspect, settings.rotation,
+            settings.flipHorizontal, settings.flipVertical, zoom, settings.panX, settings.panY)
+        if (!::motion.isInitialized || viewport != motion.viewport) {
+            picture.removeCallbacks(animateFrame)
+            motion = FramingMotion(viewport)
+            framing = viewport.manual
+            personPreview.retarget()
+        }
         // Keep cropping and masking in video coordinates for both crossfade layers.
         val bounds = WindowGeometry.rotated(width, height, crop, settings.rotation)
         val windowWidth = bounds.crop.width()

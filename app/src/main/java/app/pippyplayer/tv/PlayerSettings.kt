@@ -51,6 +51,21 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     var opacity: Int
         get() = preferences.getInt("opacity", 100)
         set(value) { preferences.edit { putInt("opacity", value) } }
+    var panX: Int
+        get() = preferences.getInt("panX", 0)
+        set(value) { preferences.edit { putInt("panX", value) } }
+    var panY: Int
+        get() = preferences.getInt("panY", 0)
+        set(value) { preferences.edit { putInt("panY", value) } }
+    var autoCenter: Boolean
+        get() = preferences.getBoolean("autoCenter", false)
+        set(value) { preferences.edit { putBoolean("autoCenter", value) } }
+    var centeringSeconds: Float
+        get() = preferences.getFloat("centeringSeconds", 1f)
+        set(value) { preferences.edit { putFloat("centeringSeconds", value) } }
+    var manualSpeed: Float
+        get() = preferences.getFloat("manualSpeed", 1f)
+        set(value) { preferences.edit { putFloat("manualSpeed", value) } }
     var showPersonBounds: Boolean
         get() = preferences.getBoolean("showPersonBounds", false)
         set(value) { preferences.edit { putBoolean("showPersonBounds", value) } }

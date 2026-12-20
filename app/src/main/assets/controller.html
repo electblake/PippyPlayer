@@ -116,7 +116,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .delay-step{display:grid;grid-template-columns:minmax(0,1fr) 48px 48px;align-items:center;gap:8px}
 .delay-step button{padding:0;font-size:22px}
 .delay-step input{min-width:0}
-[data-control="playbackSpeed"]{margin-top:12px}
+label:has(+ [data-control="playbackSpeed"]){margin-top:12px}
 .range label{display:flex;justify-content:space-between}
 .range output{font-variant-numeric:tabular-nums;color:var(--primary)}
 .slider{touch-action:pan-y;margin:0 6px;--_thumb:44px;--_track:12px;color:color-mix(in srgb,var(--accent) 80%,var(--on-surface))}
@@ -191,7 +191,7 @@ body.dark :is(.player-heading button:not([data-delete-player]),.reset-range){bac
 }
 .playlist-actions{display:flex;gap:8px;margin-top:10px}
 .playlist-actions button{padding:0 12px}
-[data-control="skipDelay"],[data-control="secondDelay"],[data-control="absentDelay"],[data-control="playlistLimit"]{width:100%;font-size:16px;padding:12px;border:1px solid var(--outline);background:var(--surface);color:var(--on-surface);margin:4px 0 8px}
+[data-control="centeringSeconds"],[data-control="skipDelay"],[data-control="secondDelay"],[data-control="absentDelay"],[data-control="playlistLimit"]{width:100%;font-size:16px;padding:12px;border:1px solid var(--outline);background:var(--surface);color:var(--on-surface);margin:4px 0 8px}
 #developerTools>section+section{margin-top:24px}
 #logFilters{display:flex;flex-wrap:wrap;gap:0 16px;margin:8px 0}
 #logFilters label{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
@@ -284,7 +284,8 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <button type="button" aria-label="Increase additional delay">+</button>
 </div>
 </fieldset>
-<select id="playbackSpeed" aria-label="Playback speed" data-row="speed"></select>
+<label for="playbackSpeed">Default playback speed</label>
+<select id="playbackSpeed" data-row="speed"></select>
 <div class="range"><label for="volume">Volume <output id="volumeValue">50%</output></label><div class="slider"><input type="range" id="volume" name="volume" min="0" max="100" value="50"><span></span></div></div>
 <p class="frame-drops" data-row="frameDrops"><span></span><button type="button" class="copy-message" aria-label="Copy message" title="Copy message"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg></button></p>
 </details>
@@ -313,11 +314,21 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <output data-face="status" aria-live="polite"></output>
 </details>
 <details name="controls" data-group="person" class="card control-group"><summary>Person Detection</summary>
+<label class="loop-playlist">Auto-center<input type="checkbox" role="switch" id="autoCenter"></label>
+<label for="centeringSeconds">Centering animation duration (seconds)</label>
+<div class="delay-step">
+<input type="number" id="centeringSeconds" form="" min="0" step="0.1" required inputmode="decimal">
+<button type="button" aria-label="Decrease centering duration">−</button>
+<button type="button" aria-label="Increase centering duration">+</button>
+</div>
 <label class="loop-playlist">Show person bounds<input type="checkbox" role="switch" id="showPersonBounds"></label>
 </details>
 <details name="controls" data-group="sizing" class="card control-group"><summary>Sizing</summary>
 <div class="range"><label for="size">Size <output id="sizeValue">30%</output></label><div class="slider"><input type="range" id="size" name="size" min="15" max="90" value="30"><span></span></div></div>
-<div class="range"><label for="zoom">Zoom <output id="zoomValue">1.0×</output></label><div class="slider"><input type="range" id="zoom" name="zoom" min="1" max="3" step="0.1" value="1"><span></span></div></div></details>
+<div class="range"><label for="zoom">Zoom <output id="zoomValue">1.0×</output></label><div class="slider"><input type="range" id="zoom" name="zoom" min="1" max="3" step="0.1" value="1"><span></span></div></div>
+<div class="range"><label for="panX">Horizontal pan <output id="panXValue">0%</output></label><div class="slider"><input type="range" id="panX" min="-100" max="100" value="0"><span></span></div></div>
+<div class="range"><label for="panY">Vertical pan <output id="panYValue">0%</output></label><div class="slider"><input type="range" id="panY" min="-100" max="100" value="0"><span></span></div></div>
+</details>
 <details name="controls" data-group="display" class="card control-group"><summary>Display</summary>
 <div class="range"><label for="opacity">Opacity <output id="opacityValue">100%</output></label><div class="slider"><input type="range" id="opacity" name="opacity" min="0" max="100" value="100"><span></span></div></div>
 <div class="range"><label for="edgeSoftness">Edge softness <output id="edgeSoftnessValue">0%</output></label><div class="slider"><input type="range" id="edgeSoftness" name="edgeSoftness" min="0" max="100" value="0"><span></span></div></div>
@@ -1066,7 +1077,8 @@ panel.querySelector('[data-control="clearPlaylistCache"]').onclick=async()=>{
 const stash=initial.type.startsWith('STASH_');
 if(!stash)panel.querySelector('[data-overlay="rating"]').remove();
 const overlayFields=Array.from(panel.querySelectorAll('[data-overlay] input[type=range]'),input=>input.dataset.control);
-const rangeFields = [...displayFields,...overlayFields,'size','zoom','volume','offsetX','offsetY','cropTop','cropRight','cropBottom','cropLeft'];
+const panFields=['panX','panY'];
+const rangeFields = [...panFields,...displayFields,...overlayFields,'size','zoom','volume','offsetX','offsetY','cropTop','cropRight','cropBottom','cropLeft'];
 let position = 'BOTTOM_RIGHT';
 let confirmedPosition;
 let positionWrites=0;
@@ -1372,10 +1384,10 @@ function labels(){
     }
 }
 async function apply(field,value,action='config'){
-    const layout=linkable.has(field);
+    const layout=linkable.has(field)||panFields.includes(field)||field==='centeringSeconds';
     const previous=layoutWrites.get(field);
     // Coalesce unsent drag values without crossing a link change or another player's edit.
-    if(previous?.queued&&previous.panel===panel&&previous.action===action&&action!=='link'&&(displayFields.includes(field)||overlayFields.includes(field))){
+    if(previous?.queued&&previous.panel===panel&&previous.action===action&&action!=='link'&&(displayFields.includes(field)||panFields.includes(field)||overlayFields.includes(field))){
         previous.body.set(field,value);
         return;
     }
@@ -1450,7 +1462,7 @@ function appendLink(row,id,name){
 for(const id of rangeFields){
     const input=panel.querySelector('[data-control="'+id+'"]');
     const action=overlayFields.includes(id)?'overlays':'config';
-    const live=displayFields.includes(id)||action==='overlays';
+    const live=displayFields.includes(id)||panFields.includes(id)||action==='overlays';
     if(live)input.oninput=()=>{labels();return apply(id,input.value,action);};
     else{
         input.oninput=()=>{pendingFields.add(id);labels();};
@@ -1589,6 +1601,13 @@ for(const grid of overlayGrids){
         grid.append(button);
     }
 }
+const autoCenter=panel.querySelector('[data-control=autoCenter]');
+autoCenter.onchange=()=>apply('autoCenter',autoCenter.checked);
+const seconds=panel.querySelector('[data-control=centeringSeconds]');
+seconds.onchange=()=>{if(seconds.reportValidity())apply('centeringSeconds',seconds.valueAsNumber);};
+const [shorter,longer]=seconds.parentElement.querySelectorAll('button');
+shorter.onclick=()=>{seconds.stepDown();seconds.onchange();};
+longer.onclick=()=>{seconds.stepUp();seconds.onchange();};
 const personBounds=panel.querySelector('[data-control="showPersonBounds"]');
 personBounds.onchange=()=>apply('showPersonBounds',personBounds.checked);
 for(const id of linkedSwitches){
@@ -1713,6 +1732,8 @@ else sorting.onchange=async()=>{
 function start(){const s=initial;for(const id of ['url',...rangeFields])panel.querySelector('[data-control="'+id+'"]').value=s[id];selectPosition(s.position);labels();showStatus(s);}
 function showStatus(s){
 showFace(s);
+if(!pendingFields.has('autoCenter'))autoCenter.checked=s.autoCenter;
+if(!panelWrites.has('centeringSeconds')&&document.activeElement!==seconds)seconds.value=s.centeringSeconds;
 if(!pendingFields.has('showPersonBounds'))personBounds.checked=s.showPersonBounds;
 const links=new Set(s.linkedFields);
 for(const link of panel.querySelectorAll('[data-link]')){
@@ -1802,7 +1823,7 @@ for(const button of jumps){
     const target=s.queueIndex+Number(button.dataset.jump);
     button.disabled=target<0||target>=s.queueLength;
 }
-if(!pendingFields.has('speed'))playbackSpeed.value=s.effectiveSpeed;
+if(!pendingFields.has('speed'))playbackSpeed.value=s.speed;
 if(!dragging&&!seeking){
     scrubber.disabled=!s.seekable;
     duration.textContent=s.duration>0?timestamp(s.duration):'--:--';

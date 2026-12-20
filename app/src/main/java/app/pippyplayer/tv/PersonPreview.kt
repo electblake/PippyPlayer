@@ -6,9 +6,11 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.SystemClock
 import android.view.TextureView
 import android.view.View
 import androidx.core.graphics.createBitmap
+import androidx.core.view.isVisible
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.ByteBufferExtractor
 import com.google.mediapipe.tasks.core.BaseOptions
@@ -98,23 +100,41 @@ internal class PersonPreview(private val owner: PlayerRuntime) {
     private data class Source(val generation: Long, val aspect: Float, val rotation: Int)
 
     fun stop() {
+        if (current == null) return
         job?.cancel()
         job = null
         current = null
+        lastSeen = 0L
         show(null)
+        owner.restoreFraming()
     }
 
     private fun show(box: RectF?) {
-        if (bounds == box) return
+        val visible = box != null && owner.settings.showPersonBounds
+        if (bounds == box && overlay.isVisible == visible) return
         bounds = box
-        overlay.visibility = if (box == null) View.GONE else View.VISIBLE
-        overlay.invalidate()
+        overlay.isVisible = visible
+        if (visible) overlay.invalidate()
+    }
+
+    private var lastSeen = 0L
+
+    fun retarget() {
+        if (!owner.settings.autoCenter) return
+        val now = SystemClock.uptimeMillis()
+        if (bounds != null) lastSeen = now
+        if (bounds != null || now - lastSeen >= 1000) owner.follow(bounds)
     }
 
     fun update() {
-        if (!owner.settings.showPersonBounds || !owner.player.isPlaying || !owner.frameReady) return stop()
+        if ((!owner.settings.showPersonBounds && !owner.settings.autoCenter) ||
+            !owner.player.isPlaying || !owner.frameReady) return stop()
         val source = Source(owner.frameGeneration, owner.aspect, owner.settings.rotation)
-        if (source == current) return
+        if (source == current) {
+            show(bounds)
+            if (owner.settings.autoCenter) retarget() else owner.restoreFraming()
+            return
+        }
         stop()
         current = source
         val input = PersonInput(source.aspect, source.rotation)
@@ -136,7 +156,10 @@ internal class PersonPreview(private val owner: PlayerRuntime) {
                             }
                         }
                     }
-                    withContext(Dispatchers.Main) { show(box) }
+                    withContext(Dispatchers.Main) {
+                        show(box)
+                        retarget()
+                    }
                     delay(200)
                 }
             }
