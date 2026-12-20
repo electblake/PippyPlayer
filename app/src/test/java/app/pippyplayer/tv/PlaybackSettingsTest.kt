@@ -23,6 +23,32 @@ class PlaybackSettingsTest {
         }
     }
 
+    @Test fun linksCarryOnlySelectedValuesAcrossRegistrationAndRestore() {
+        val first = shared.player("1")
+        first.saveLayout(Position.TOP_LEFT, 45, 1.6f, 12, -8)
+        shared.linkLayout(first, setOf("size", "offsetY"))
+        val second = shared.player(shared.addPlayer())
+        assertEquals(45, second.size)
+        assertEquals(-8, second.offsetY)
+        assertEquals(1f, second.zoom)
+        assertEquals(0, second.offsetX)
+        assertNotEquals(first.position, second.position)
+        shared.archivePlayer(second.id)
+        first.saveLayout(first.position, 60, 2f, 5, 14)
+        shared.linkLayout(first, shared.linkedFields + setOf("zoom", "offsetX"))
+        shared.unlinkLayout("size")
+        assertEquals(setOf("offsetX", "offsetY", "zoom"), shared.linkedFields)
+        val third = shared.player(shared.addPlayer())
+        assertEquals(30, third.size)
+        assertEquals(2f, third.zoom)
+        assertEquals(5, third.offsetX)
+        assertEquals(14, third.offsetY)
+        shared.restorePlayer(second.id)
+        assertEquals(45, second.size)
+        assertEquals(14, second.offsetY)
+        assertEquals(2f, second.zoom)
+    }
+
     @Test fun originalStashTabAndHistoryBecomeDlnaOnly() {
         context.getSharedPreferences("player_1", Context.MODE_PRIVATE).edit()
             .putString("type", "STASH").putString("name", "Living room").commit()

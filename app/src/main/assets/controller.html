@@ -160,6 +160,17 @@ body.dark :is(.player-heading button:not([data-delete-player]),.reset-range){bac
 .edge-options summary{width:fit-content;padding-right:12px}
 .range:has(.reset-range){display:grid;grid-template-columns:minmax(0,1fr) 48px;column-gap:8px;align-items:center}
 .range:has(.reset-range) label{grid-column:1/-1}
+.range:has(.link-range){grid-template-columns:minmax(0,1fr) 48px 48px}
+.link-range{padding:0;background:transparent;color:var(--outline)}
+.link-range[aria-pressed=true]{background:var(--accent);color:white}
+.link-range svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.link-range[aria-pressed=true] .broken,.link-range[aria-pressed=false] .joined{display:none}
+.offset-steps{grid-column:1/-1;gap:6px;margin-top:6px}
+.offset-steps button{padding:0;touch-action:manipulation}
+@media(min-width:540px){
+    .range:has(.offset-steps){grid-template-columns:minmax(0,1fr) 198px 48px 48px}
+    .offset-steps{grid-area:2/2;margin:0}
+}
 .playlist-actions{display:flex;gap:8px;margin-top:10px}
 .playlist-actions button{padding:0 12px}
 [data-control="playlistLimit"]{width:100%;font-size:16px;padding:12px;border:1px solid var(--outline);background:var(--surface);color:var(--on-surface);margin:4px 0 8px}
@@ -318,6 +329,9 @@ const pencilIcon='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 const positions=['TOP','MIDDLE','BOTTOM'].flatMap(row=>
     ['LEFT','CENTER_LEFT','CENTER','CENTER_RIGHT','RIGHT'].map(column=>row+'_'+column));
 const controllers=new Map();
+const linkable=new Set(['offsetX','offsetY','size','zoom']);
+// Order edits and link toggles for the same property, even across tabs.
+const layoutWrites=new Map();
 function updatePositionAvailability(){
     for(const [id,controller] of controllers){
         const occupied=new Set([...controllers].filter(([otherId])=>otherId!==id).flatMap(([,other])=>other.reservedPositions()));
@@ -1315,11 +1329,33 @@ async function applyDisplay(input){
     }finally{pendingFields.delete(field);}
     refresh(await readState());
 }
-async function apply(field,value){
+async function apply(field,value,action='config'){
+    const body=new URLSearchParams(action==='link'?{field,enabled:value}:{[field]:value});
+    const layout=linkable.has(field);
+    if(layout){
+        const selector='[data-link="'+field+'"]';
+        const linked=action==='link'?value:panel.querySelector(selector).getAttribute('aria-pressed')==='true';
+        const control='[data-control="'+field+'"]';
+        const current=panel.querySelector(control).value;
+        for(const other of controllers.values()){
+            if(action==='link')other.panel.querySelector(selector).setAttribute('aria-pressed',String(linked));
+            if(linked&&other.panel!==panel){
+                other.panel.querySelector(control).value=current;
+                other.labels();
+            }
+        }
+    }
+    const previous=layoutWrites.get(field);
+    const send=()=>request(action,body);
+    const write=previous?previous.then(send):send();
+    if(layout)layoutWrites.set(field,write);
     pendingFields.add(field);
-    try {await request('config',new URLSearchParams({[field]:value}));}
-    finally {pendingFields.delete(field);}
-    refresh(await readState());
+    try {await write;}
+    finally {
+        pendingFields.delete(field);
+        if(layoutWrites.get(field)===write)layoutWrites.delete(field);
+    }
+    if(!layoutWrites.has(field))refresh(await readState());
 }
 form.onsubmit=async event=>{
     event.preventDefault();
@@ -1369,7 +1405,39 @@ for(const id of rangeFields){
         labels();
         return live?applyDisplay(input):apply(id,input.value);
     };
-    input.closest('.range').append(reset);
+    const row=input.closest('.range');
+    row.append(reset);
+    if(!linkable.has(id))continue;
+    const name=input.labels[0].firstChild.textContent.trim();
+    const link=document.createElement('button');
+    link.type='button';
+    link.className='link-range';
+    link.dataset.link=id;
+    link.title='Link '+name.toLowerCase()+' across players';
+    link.setAttribute('aria-label',link.title);
+    link.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7H7a5 5 0 0 0 0 10h2m6 0h2a5 5 0 0 0 0-10h-2"/><path class="joined" d="M8 12h8"/><path class="broken" d="M4 3l16 18"/></svg>';
+    link.onclick=()=>{
+        const enabled=link.getAttribute('aria-pressed')!=='true';
+        return apply(id,enabled,'link');
+    };
+    row.append(link);
+    if(id!=='offsetX'&&id!=='offsetY')continue;
+    const steps=document.createElement('div');
+    steps.className='row offset-steps';
+    steps.dataset.row=id+'Steps';
+    for(const delta of [-5,-1,1,5]){
+        const step=document.createElement('button');
+        step.type='button';
+        step.textContent=(delta<0?'−':'+')+Math.abs(delta)+'%';
+        step.setAttribute('aria-label',name+' '+step.textContent);
+        step.onclick=()=>{
+            input.valueAsNumber+=delta;
+            labels();
+            return apply(id,input.value);
+        };
+        steps.append(step);
+    }
+    row.append(steps);
 }
 const scrubber=panel.querySelector('[data-control="scrubber"]');
 const elapsed=panel.querySelector('[data-control="elapsed"]');
@@ -1529,7 +1597,7 @@ if(!limitDirty&&document.activeElement!==limit)limit.value=s.playlistLimit;
 if(stash&&!pendingFields.has('skipStars'))skipStars.value=s.skipStars;
 for(const id of rangeFields){
     const input=panel.querySelector('[data-control="'+id+'"]');
-    if(!pendingFields.has(id)&&input!==activeSlider)input.value=s[id];
+    if(!pendingFields.has(id)&&!layoutWrites.has(id)&&input!==activeSlider)input.value=s[id];
 }
 if(!positionWrites)selectPosition(confirmedPosition);
 if(!urlDirty&&document.activeElement!==urlInput){urlInput.value=s.url;if(urlOrder)syncUrlOrder();}
@@ -1610,7 +1678,7 @@ if(initial.id===activePlayerId&&!place&&!developerTools.open){
     panel.querySelector('[data-group="'+initialGroup+'"]').open=true;
 }
 start();
-    controllers.set(initial.id,{panel,tab,button,showStatus,pendingPosition:()=>positionWrites>0?position:null,reservedPositions:()=>[confirmedPosition,position].filter(Boolean),dispose:cancelLocalSource});
+    controllers.set(initial.id,{panel,tab,button,showStatus,labels,pendingPosition:()=>positionWrites>0?position:null,reservedPositions:()=>[confirmedPosition,position].filter(Boolean),dispose:cancelLocalSource});
 }
 const pauseAll=document.querySelector('#pauseAll');
 const hideAll=document.querySelector('#hideAll');
@@ -1636,10 +1704,16 @@ function refresh(s){
     }
     if(!ids.includes(activePlayerId))activePlayerId=ids[Math.max(0,Math.min(previousIndex,ids.length-1))];
     document.querySelector('#noPlayers').hidden=ids.length>0;
+    const links=new Set(s.linkedFields);
     for(const player of s.players){
         const state={...player,...s.histories[player.type],favourites:s.favourites,faceCaptureReady:s.faceCaptureReady};
         if(!controllers.has(player.id))mountPlayer(state);
-        controllers.get(player.id).showStatus(state);
+        const controller=controllers.get(player.id);
+        controller.showStatus(state);
+        for(const link of controller.panel.querySelectorAll('[data-link]')){
+            const field=link.dataset.link;
+            if(!layoutWrites.has(field))link.setAttribute('aria-pressed',String(links.has(field)));
+        }
     }
     if(!playbackErrors.disabled)playbackErrors.value=s.playbackErrors;
     document.querySelector('#debugEnabled').checked=s.debugEnabled;

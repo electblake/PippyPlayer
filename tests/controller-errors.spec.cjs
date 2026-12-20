@@ -2031,3 +2031,74 @@ for(const width of [390,1100]){
         expect(writes).toEqual([]);
     });
 }
+
+for(const width of [360,1100]){
+    test('layout links and rapid offset steps at '+width+'px',async({page})=>{
+        await page.setViewportSize({width,height:760});
+        const players=[player('1'),player('2'),player('3')];
+        players.forEach((p,i)=>Object.assign(p,{offsetX:10*i,offsetY:-1-i,size:30+5*i,zoom:1+i/10}));
+        const linked=new Set();
+        await page.route('http://pippy.test/**',async route=>{
+            const req=route.request(),url=new URL(req.url());
+            if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+            if(url.pathname.endsWith('/state'))return route.fulfill({json:stateResponse({players,linkedFields:[...linked],recentUrls:[],recentUrlNames:{}})});
+            const [,id,action]=url.pathname.match(/players\/(\d+)\/(link|config)$/);
+            const source=players.find(p=>p.id===id);
+            const data=new URLSearchParams(req.postData());
+            const field=action==='link'?data.get('field'):[...data.keys()][0];
+            if(action==='link'){
+                if(data.get('enabled')==='true')linked.add(field);
+                else linked.delete(field);
+            }else{
+                await new Promise(resolve=>setTimeout(resolve,60));
+                source[field]=Number(data.get(field));
+            }
+            if(linked.has(field))players.forEach(p=>p[field]=source[field]);
+            return route.fulfill({body:'OK'});
+        });
+        await page.goto('http://pippy.test/session');
+        const panel=page.getByRole('tabpanel');
+        const tab=id=>page.getByRole('tab',{name:'Player '+id,exact:true}).click();
+        const button=name=>panel.getByRole('button',{name,exact:true});
+        const link=field=>panel.locator('[data-link="'+field+'"]');
+        await panel.getByText('Position',{exact:true}).click();
+        await expect(panel.locator('.offset-steps button')).toHaveText(['−5%','−1%','+1%','+5%','−5%','−1%','+1%','+5%']);
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+        await expect(link('offsetY')).toHaveAccessibleName('Link vertical screen offset across players');
+        await expect(link('offsetY')).toHaveAttribute('aria-pressed','false');
+        await link('offsetY').click();
+        await expect.poll(()=>players.map(p=>p.offsetY)).toEqual([-1,-1,-1]);
+        await tab(2);
+        await expect(link('offsetY')).toHaveAttribute('aria-pressed','true');
+        const y=panel.locator('[data-control="offsetY"]');
+        await expect(y).toHaveValue('-1');
+        await button('Vertical screen offset +1%').click();
+        await panel.locator('.offset-steps').last().evaluate(row=>{
+            for(const i of [3,3,1,2,0])row.children[i].click();
+        });
+        await expect.poll(()=>players.map(p=>p.offsetY)).toEqual([5,5,5]);
+        expect(players.map(p=>p.offsetX)).toEqual([0,10,20]);
+        await y.fill('99');
+        await button('Vertical screen offset +5%').click();
+        await expect.poll(()=>players[0].offsetY).toBe(100);
+        await y.fill('-99');
+        await button('Vertical screen offset −5%').click();
+        await expect.poll(()=>players[0].offsetY).toBe(-100);
+        await page.reload();
+        await expect(link('offsetY')).toHaveAttribute('aria-pressed','true');
+        await button('Reset vertical screen offset').click();
+        await expect.poll(()=>players.map(p=>p.offsetY)).toEqual([0,0,0]);
+        await link('offsetY').click();
+        await button('Vertical screen offset −1%').click();
+        await expect.poll(()=>players.map(p=>p.offsetY)).toEqual([0,-1,0]);
+        await panel.getByText('Sizing',{exact:true}).click();
+        await link('size').click();
+        await tab(3);
+        await expect(panel.locator('[data-control="size"]')).toHaveValue('35');
+        await button('Reset size').click();
+        await expect.poll(()=>players.map(p=>p.size)).toEqual([30,30,30]);
+        expect(players.map(p=>p.zoom)).toEqual([1,1.1,1.2]);
+        await link('zoom').click();
+        await expect.poll(()=>players.map(p=>p.zoom)).toEqual([1.2,1.2,1.2]);
+    });
+}

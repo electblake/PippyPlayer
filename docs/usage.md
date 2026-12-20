@@ -56,6 +56,10 @@ Opening a top-level group closes the previous one, including **Debug**. Nested g
 
 **Playback** includes volume. **Sizing** contains size and zoom.
 
+Tap the link icon beside **Size**, **Zoom** or either screen offset to copy that value to all players. While linked, changing or resetting it on any player updates every player. New players inherit linked values. Tap the icon again to edit independently and keep the current values.
+
+In **Position**, use **−5%**, **−1%**, **+1%** or **+5%** to adjust an offset in percentage points. Each player keeps its own grid position.
+
 **Display** changes each player as you drag. **Opacity** ranges from invisible (0%) to opaque (100%, the default). Audio and remote controls stay active at 0%. **Edge softness** fades all four edges inward from the cropped window. At 0% the edges are sharp. At 100% the fade reaches halfway across the shorter side. **Fade falloff** changes the transition within that width. The default of 50% gives a linear fade. **Corner radius** rounds the window up to half its shorter side. At 100%, a square becomes a circle. Combine it with soft edges for a spotlight. Each slider has its own reset.
 
 Open **Advanced** under **Edge softness** or **Fade falloff** to edit each edge. Turn on **Per edge** to apply those values. Turn it off to use the shared slider. Each player remembers its own settings. Opening or closing **Advanced** leaves them unchanged.

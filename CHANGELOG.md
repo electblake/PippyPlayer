@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-20
+
+### Added
+
+- Added independent links for size, zoom and each screen offset. Linked edits and resets apply to all players without changing grid positions.
+- Saved links and their values on the TV so new players inherit the current settings.
+- Added −5%, −1%, +1% and +5% buttons for each screen offset.
+
 ## [0.52.0] - 2026-12-20
 
 ### Changed

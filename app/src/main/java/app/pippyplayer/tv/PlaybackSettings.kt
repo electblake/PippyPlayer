@@ -102,11 +102,34 @@ class PlaybackSettings(private val context: Context) {
         }
     }
 
+    private val layoutFields = setOf("size", "zoom", "offsetX", "offsetY")
+
+    val linkedFields: Set<String>
+        get() = layoutFields.filterTo(mutableSetOf()) { shared.contains("link.$it") }
+
+    fun linkLayout(source: PlayerSettings, fields: Set<String>) {
+        shared.edit {
+            if ("size" in fields) putInt("link.size", source.size)
+            if ("zoom" in fields) putFloat("link.zoom", source.zoom)
+            if ("offsetX" in fields) putInt("link.offsetX", source.offsetX)
+            if ("offsetY" in fields) putInt("link.offsetY", source.offsetY)
+        }
+    }
+
+    fun unlinkLayout(field: String) {
+        shared.edit { remove("link.$field") }
+    }
+
+    private fun PlayerSettings.inheritLayout(position: Position) {
+        saveLayout(position, shared.getInt("link.size", size), shared.getFloat("link.zoom", zoom),
+            shared.getInt("link.offsetX", offsetX), shared.getInt("link.offsetY", offsetY))
+    }
+
     fun restorePlayer(id: String) {
         val archived = archivedPlayers
         val settings = archived.single { it.id == id }
         val position = availablePosition(settings.position)
-        settings.saveLayout(position, settings.size, settings.zoom)
+        settings.inheritLayout(position)
         settings.positionReleased = false
         shared.edit {
             putString("players", JSONArray(playerIds + id).toString())
@@ -130,7 +153,7 @@ class PlaybackSettings(private val context: Context) {
         val id = nextId.toString()
         PlayerSettings(context, id).apply {
             this.type = type
-            saveLayout(position, 30, 1f)
+            inheritLayout(position)
         }
         shared.edit {
             putString("players", JSONArray(ids + id).toString())

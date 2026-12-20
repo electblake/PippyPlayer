@@ -49,6 +49,20 @@ class PlayerService : Service() {
         players[id] = it
         PlayerState.facePreviews.value++
     }
+    private fun shareLayout(source: PlayerRuntime, fields: Set<String>) {
+        if (fields.isEmpty()) return
+        val layout = source.settings
+        shared.linkLayout(layout, fields)
+        for (target in players.values) {
+            if (target === source) continue
+            target.configure(position = null, volume = null,
+                size = layout.size.takeIf { "size" in fields },
+                zoom = layout.zoom.takeIf { "zoom" in fields },
+                offsetX = layout.offsetX.takeIf { "offsetX" in fields },
+                offsetY = layout.offsetY.takeIf { "offsetY" in fields })
+        }
+    }
+
     private fun logStash(event: String) = DiagnosticLog.write(this, "REMOTE Stash $event")
     private fun logRequest(call: ApplicationCall, outcome: String) {
         val path = call.request.path().substringAfter("/${PlayerState.token}", "[unknown route]")
@@ -82,6 +96,7 @@ class PlayerService : Service() {
                         JSONObject().put("revision", ++stateRevision).put("players", JSONArray(players.values.map { it.snapshot() }))
                             .put("pausedAll", pausedAll).put("hiddenAll", hiddenAll)
                             .put("faceCaptureReady", faces.captureReady)
+                            .put("linkedFields", JSONArray(shared.linkedFields))
                             .put("archivedPlayers", JSONArray(shared.archivedPlayers.map {
                                 JSONObject().put("id", it.id).put("name", it.name)
                             }))
@@ -233,10 +248,21 @@ class PlayerService : Service() {
                         }
                         call.respondText("OK")
                     }
+                    post("/link") {
+                        val fields = call.receiveParameters()
+                        val field = fields.getAll("field")!!.single()
+                        val enabled = fields.getAll("enabled")!!.single().toBooleanStrict()
+                        withContext(Dispatchers.Main) {
+                            val source = players.getValue(call.parameters["playerId"]!!)
+                            if (enabled) shareLayout(source, setOf(field)) else shared.unlinkLayout(field)
+                        }
+                        call.respondText("OK")
+                    }
                     post("/config") {
                         val fields = call.receiveParameters()
                         withContext(Dispatchers.Main) {
-                            players.getValue(call.parameters["playerId"]!!).configure(
+                            val source = players.getValue(call.parameters["playerId"]!!)
+                            source.configure(
                                 position = fields["position"]?.let { requested ->
                                     val occupied = shared.reservedPositions(call.parameters["playerId"])
                                     Position.entries.filter { it !in occupied }.single { it.name == requested }
@@ -252,6 +278,7 @@ class PlayerService : Service() {
                                 offsetX = fields["offsetX"]?.toInt(), offsetY = fields["offsetY"]?.toInt(),
                                 cropTop = fields["cropTop"]?.toInt(), cropRight = fields["cropRight"]?.toInt(),
                                 cropBottom = fields["cropBottom"]?.toInt(), cropLeft = fields["cropLeft"]?.toInt())
+                            shareLayout(source, shared.linkedFields.intersect(fields.names()))
                         }
                         call.respondText("OK")
                     }
