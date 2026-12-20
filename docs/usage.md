@@ -7,7 +7,7 @@ The remote's **Recent URLs** picker remembers sources played on this TV. Open it
 3. Select **Allow display over other apps**, grant access, and return.
 4. Select **Start PippyPlayer**. Scan its QR code on a phone on the same LAN.
 5. Enter a direct stream URL and select **Play**. Press Home on the TV.
-6. Use the nine-position grid, window size (15–90%), video zoom (1–3x), and independent volume (0–100%). Pause, resume, and stop video are also available. Drag the timeline or seek backward or forward by 5 or 30 seconds within the current video. Use **Previous** and **Next** for one item or jump 5, 10 or 50 items in either direction. Each player has its own speed controls from 0.5× to 2×.
+6. Choose a position from the 5×3 grid (1 at the top left, 8 in the center, 15 at the bottom right). Adjust window size (15–90%), video zoom (1–3x), and independent volume (0–100%). Pause, resume, and stop video are also available. Drag the timeline or seek backward or forward by 5 or 30 seconds within the current video. Use **Previous** and **Next** for one item or jump 5, 10 or 50 items in either direction. Each player has its own speed controls from 0.5× to 2×.
 7. Return to the TV app and select **Stop PippyPlayer** to stop the server and remove all player overlays.
 
 **Pause all** and **Hide all** are at the start of the scrolling player row. Hide all keeps playback and audio running. Press either button again to release it. Players you paused or hid individually keep those settings.

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-20
+
+### Changed
+
+- Expanded **Position** to a 5×3 grid for all player types. Buttons 1–15 replace the arrows. Existing players keep their saved locations.
+- Updated automatic placement to use all 15 positions and release them when players move or stop.
+
 ## [0.50.0] - 2026-12-20
 
 ### Added

@@ -720,7 +720,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         val y = WindowGeometry.percentPixels(settings.offsetY, metrics.heightPixels)
         // Place the cropped window over the matching part of the original frame.
         val windowX = when (gravity and Gravity.HORIZONTAL_GRAVITY_MASK) {
-            Gravity.LEFT -> x + crop.left
+            Gravity.LEFT -> x + crop.left + (metrics.widthPixels - width) * position.column / 4
             Gravity.RIGHT -> width - crop.right - x
             else -> x + crop.left + (metrics.widthPixels - width) / 2 - (metrics.widthPixels - windowWidth) / 2
         }

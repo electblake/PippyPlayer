@@ -76,8 +76,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .face-controls output:empty{display:none}
 .face-controls .row button{padding-inline:8px}
 .primary,.stash-browse{width:100%;margin-top:8px;font-size:16px}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.grid button{font-size:22px;border-radius:14px}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));direction:ltr;gap:8px}
+.grid button{padding:0;min-width:0;font-size:18px;border-radius:14px}
 .row{display:flex;justify-content:space-between;gap:8px}
 .row button{flex:1}
 .playback{margin-top:8px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
@@ -309,6 +309,8 @@ theme.onchange=updateTheme;
 
 const base = location.pathname.replace(/\/$/, '');
 const pencilIcon='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m16 3 5 5-12 12-6 1 1-6Z M14 5l5 5"/></svg>';
+const positions=['TOP','MIDDLE','BOTTOM'].flatMap(row=>
+    ['LEFT','CENTER_LEFT','CENTER','CENTER_RIGHT','RIGHT'].map(column=>row+'_'+column));
 const controllers=new Map();
 function updatePositionAvailability(){
     for(const [id,controller] of controllers){
@@ -319,7 +321,7 @@ function updatePositionAvailability(){
             button.disabled=occupied.has(value)||(pending!==null&&value!==pending);
         });
     }
-    document.querySelector('#addPlayer').disabled=new Set([...controllers.values()].flatMap(controller=>controller.reservedPositions())).size>=9;
+    document.querySelector('#addPlayer').disabled=new Set([...controllers.values()].flatMap(controller=>controller.reservedPositions())).size>=positions.length;
 }
 let activePlayerId;
 let latestRevision=-1;
@@ -891,8 +893,6 @@ function mountPlayer(initial){
     };
 const form = panel, status = panel.querySelector('[data-control="status"]');
 const loadingMessage=['STASH_TAG','STASH_PATH'].includes(initial.type)?'Loading scenes…':'Loading source…';
-const positions = ['TOP_LEFT','TOP_CENTER','TOP_RIGHT','MIDDLE_LEFT','MIDDLE_CENTER','MIDDLE_RIGHT','BOTTOM_LEFT','BOTTOM_CENTER','BOTTOM_RIGHT'];
-const arrows = ['↖','↑','↗','←','◎','→','↙','↓','↘'];
 panel.querySelector('[data-control="clearPlaylistCache"]').onclick=async()=>{
     const status=panel.querySelector('[data-control="playlistCacheStatus"]');
     status.textContent='';
@@ -1146,9 +1146,7 @@ async function setPosition(value){
 positions.forEach((value,i)=>{
     const b=document.createElement('button');
     b.type='button';
-    b.textContent=arrows[i];
-    b.title=value.toLowerCase().replaceAll('_',' ');
-    b.setAttribute('aria-label',b.title);
+    b.textContent=String(i+1);
     b.dataset.position=value;
     b.onclick=()=>setPosition(value);
     panel.querySelector('[data-control="positions"]').append(b);

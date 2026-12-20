@@ -80,12 +80,19 @@ class PlaybackSettingsTest {
     @Test fun newPlayersUseFreePositionsAndDeletedPositionsCanBeReused() {
         val settings = shared
         repeat(8) { settings.addPlayer() }
+        assertEquals(Position.entries.filter { it.column % 2 == 0 }.toSet(), settings.reservedPositions())
+        repeat(6) { settings.addPlayer(PlayerType.entries[it]) }
         val positions = settings.playerIds.map { settings.player(it).position }
-        assertEquals(9, positions.toSet().size)
+        assertEquals(15, positions.toSet().size)
+        assertThrows(NoSuchElementException::class.java) { settings.addPlayer() }
+        assertEquals(15, settings.playerIds.size)
         assertEquals(positions, PlaybackSettings(context).playerIds.map { PlaybackSettings(context).player(it).position })
         val released = settings.player("2").position
         settings.removePlayer("2")
         assertEquals(released, settings.player(settings.addPlayer()).position)
+        val stopped = settings.player("15")
+        stopped.positionReleased = true
+        assertEquals(stopped.position, settings.player(settings.addPlayer()).position)
     }
 
     @Test fun upgradeMigratesExistingSinglePlayerSettingsWithoutReentry() {

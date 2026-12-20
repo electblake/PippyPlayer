@@ -550,7 +550,7 @@ test('position collapses per player and sends only the edited screen offset',asy
     const x=first.getByRole('slider',{name:/^Horizontal screen offset/,includeHidden:true});
     const y=first.getByRole('slider',{name:/^Vertical screen offset/,includeHidden:true});
     await page.getByText('Position',{exact:true}).filter({visible:true}).click();
-    await expect(first.getByRole('button',{name:'center',exact:false}).first()).toBeVisible();
+    await expect(first.getByRole('button',{name:'8',exact:true})).toBeVisible();
     await position.click();
     await expect(x).toBeHidden();
     await page.getByText('Sizing',{exact:true}).filter({visible:true}).click();
@@ -570,7 +570,7 @@ test('position collapses per player and sends only the edited screen offset',asy
     await expect(x).toBeVisible();
     await expect(x).toHaveValue('-24');
     await expect(y).toHaveValue('13');
-    await expect(first.getByRole('button',{name:'bottom right',exact:true})).toHaveAttribute('aria-pressed','true');
+    await expect(first.getByRole('button',{name:'15',exact:true})).toHaveAttribute('aria-pressed','true');
 });
 
 test('renaming a tab updates its labels across remotes and preserves the player and its URL draft',async({page,context})=>{
@@ -1058,29 +1058,54 @@ test('positions are reserved across players during writes and freed after moves 
     await expect(first.locator('[data-position="TOP_LEFT"]')).toBeDisabled();
     await expect(second.locator('[data-position="BOTTOM_RIGHT"]')).toBeDisabled();
     await page.getByText('Position',{exact:true}).filter({visible:true}).click();
-    await first.locator('[data-position="MIDDLE_CENTER"]').click();
+    await first.locator('[data-position="MIDDLE_CENTER_RIGHT"]').click();
     await expect.poll(()=>typeof release).toBe('function');
     await expect(first.locator('[data-position="TOP_RIGHT"]')).toBeDisabled();
     await page.getByRole('tab',{name:'Player 2',exact:true}).click();
-    await expect(second.locator('[data-position="MIDDLE_CENTER"]')).toBeDisabled();
+    await expect(second.locator('[data-position="MIDDLE_CENTER_RIGHT"]')).toBeDisabled();
     await expect(second.locator('[data-position="BOTTOM_RIGHT"]')).toBeDisabled();
     release();
     await expect(second.locator('[data-position="BOTTOM_RIGHT"]')).toBeEnabled();
-    await expect(second.locator('[data-position="MIDDLE_CENTER"]')).toBeDisabled();
+    await expect(second.locator('[data-position="MIDDLE_CENTER_RIGHT"]')).toBeDisabled();
     await page.getByRole('tab',{name:'Player 1',exact:true}).click();
     await first.getByRole('button',{name:'Delete Player 1',exact:true}).click();
-    await expect(second.locator('[data-position="MIDDLE_CENTER"]')).toBeEnabled();
+    await expect(second.locator('[data-position="MIDDLE_CENTER_RIGHT"]')).toBeEnabled();
 });
 
-test('all nine occupied positions disable adding players',async({page})=>{
+test('nine reservations leave six available and fifteen disable adding players',async({page})=>{
     const positions=['TOP_LEFT','TOP_CENTER','TOP_RIGHT','MIDDLE_LEFT','MIDDLE_CENTER','MIDDLE_RIGHT','BOTTOM_LEFT','BOTTOM_CENTER','BOTTOM_RIGHT'];
     const state={players:positions.map((position,i)=>({...player(String(i+1)),position})),recentUrls:[],recentUrlNames:{},debugEnabled:false};
     await page.route('http://pippy.test/**',route=>new URL(route.request().url()).pathname==='/session'
         ?route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')})
         :route.fulfill({json:stateResponse(state)}));
     await page.goto('http://pippy.test/session');
+    const grid=page.locator('#player-1-positions');
+    await page.getByText('Position',{exact:true}).filter({visible:true}).click();
+    await expect(page.getByRole('button',{name:'Add player',exact:true})).toBeEnabled();
+    await expect(grid.locator('button:enabled[aria-pressed=false]')).toHaveCount(6);
+    for(const width of [390,1100]){
+        await page.setViewportSize({width,height:844});
+        const buttons=grid.getByRole('button');
+        await expect(buttons).toHaveText(Array.from({length:15},(_,i)=>String(i+1)));
+        const boxes=await buttons.evaluateAll(items=>items.map(b=>b.getBoundingClientRect().toJSON()));
+        expect(new Set(boxes.map(b=>b.x)).size).toBe(5);
+        expect(new Set(boxes.map(b=>b.y)).size).toBe(3);
+        for(const [i,box] of boxes.entries()){
+            expect(box.x).toBe(boxes[i%5].x);
+            expect(box.y).toBe(boxes[i-i%5].y);
+            expect(box.right).toBeLessThanOrEqual(width);
+            await expect(buttons.nth(i)).toHaveAccessibleName(String(i+1));
+        }
+    }
+    const additions=[];
+    for(const row of ['TOP','MIDDLE','BOTTOM'])for(const side of ['LEFT','RIGHT']){
+        const position=row+'_CENTER_'+side;
+        await expect(grid.locator('[data-position="'+position+'"]')).toBeEnabled();
+        additions.push({...player(String(10+additions.length)),position});
+    }
+    state.players.push(...additions);
     await expect(page.getByRole('button',{name:'Add player',exact:true})).toBeDisabled();
-    await expect(page.locator('#player-panel-1 [data-position]:disabled')).toHaveCount(8);
+    await expect(page.locator('#player-panel-1 [data-position]:disabled')).toHaveCount(14);
     await expect(page.locator('#player-panel-1 [data-position="TOP_LEFT"]')).toBeEnabled();
     state.players[1].positionReleased=true;
     await expect(page.locator('#player-panel-1 [data-position="TOP_CENTER"]')).toBeEnabled();

@@ -565,6 +565,32 @@ class PlayerRuntimeTest {
         runtime.release()
     }
 
+    @Test fun allFifteenAnchorsFollowTheUncroppedFrameInBothLayoutDirections() {
+        val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
+        val metrics = runtime.resources.displayMetrics
+        val screen = android.graphics.Rect(0, 0, metrics.widthPixels, metrics.heightPixels)
+        val bounds = android.graphics.Rect()
+        assertEquals(15, Position.entries.size)
+        for (size in listOf(15, 37, 90)) {
+            val (w, h) = WindowGeometry.dimensions(screen.width(), screen.height(), size, 16f / 9f)
+            val crop = WindowGeometry.crop(w, h, -7, -12, -15, -20)
+            for ((i, anchor) in Position.entries.withIndex()) {
+                runtime.configure(anchor, size, null, null, offsetX = 3, offsetY = -4,
+                    cropTop = -7, cropRight = -12, cropBottom = -15, cropLeft = -20)
+                val x = (screen.width() - w) * (i % 5) / 4 + crop.left + WindowGeometry.percentPixels(3, screen.width())
+                val y = (screen.height() - h) * (i / 5) / 2 + crop.top + WindowGeometry.percentPixels(-4, screen.height())
+                for (direction in listOf(View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL)) {
+                    with(runtime.layout) {
+                        android.view.Gravity.apply(gravity, width, height, screen, this.x, this.y, bounds, direction)
+                    }
+                    assertEquals(anchor.name, android.graphics.Rect(x, y, x + crop.width(), y + crop.height()), bounds)
+                }
+                assertEquals(anchor, PlayerSettings(context, "1").position)
+            }
+        }
+        runtime.release()
+    }
+
     @Test fun screenOffsetsFollowPhysicalAxesAcrossPositionPresets() {
         val shared = PlaybackSettings(context)
         val runtime = PlayerRuntime(context, "1", shared, resources)

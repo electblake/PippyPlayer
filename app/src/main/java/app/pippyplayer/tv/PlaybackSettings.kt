@@ -120,7 +120,7 @@ class PlaybackSettings(private val context: Context) {
 
     fun availablePosition(preferred: Position = Position.BOTTOM_RIGHT): Position {
         val occupied = reservedPositions()
-        return (listOf(preferred) + Position.entries.reversed()).first { it !in occupied }
+        return (listOf(preferred) + Position.placementOrder).first { it !in occupied }
     }
 
     fun addPlayer(type: PlayerType = PlayerType.DEFAULT): String {

@@ -17,7 +17,7 @@ Portrait, landscape, square and ultrawide videos retain their aspect ratio. Wind
 
 A smaller PiP window alone does not reduce decode workload. Prebuffering absorbs delivery jitter; it cannot fix sustained insufficient bandwidth, unsupported codecs, decoder contention or corrupt frames. Test simultaneous playback on the target TV.
 
-The overlay uses permission-based `TYPE_APPLICATION_OVERLAY` to support all nine positions. Native Android PiP is system-positioned and does not expose that control. See [Android PiP documentation](https://developer.android.com/develop/ui/views/picture-in-picture).
+The overlay uses permission-based `TYPE_APPLICATION_OVERLAY` to support all 15 positions. Native Android PiP is system-positioned and does not expose that control. See [Android PiP documentation](https://developer.android.com/develop/ui/views/picture-in-picture).
 
 ## Android playback settings
 
