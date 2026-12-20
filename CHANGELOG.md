@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Moved Facial recognition between Position and Sizing in the remote.
 - Replaced fade switches with durations. Hide delay now defaults to 10 seconds, fade-in to 0 and fade-out to 1. Saved durations take precedence. Each field has minus and plus buttons.
 
+### Fixed
+
+- Prevented pending settings writes from restoring a deleted player’s preferences.
+
 ## [0.45.1] - 2026-12-19
 
 ### Fixed

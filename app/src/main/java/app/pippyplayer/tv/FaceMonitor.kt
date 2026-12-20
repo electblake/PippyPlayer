@@ -143,7 +143,6 @@ internal class FaceMonitor(
     }
 
     fun removed(player: PlayerRuntime) {
-        player.main.post { PlayerState.facePreviews.value++ }
         clearMarkers()
         player.face.disable()
         stopIfIdle()

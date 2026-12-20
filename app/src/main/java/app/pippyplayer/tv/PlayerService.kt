@@ -207,6 +207,7 @@ class PlayerService : Service() {
                             faces.removed(players.getValue(id))
                             players.remove(id)!!.release()
                             shared.archivePlayer(id)
+                            PlayerState.facePreviews.value++
                         }
                         call.respondText("OK")
                     }
@@ -232,6 +233,7 @@ class PlayerService : Service() {
                             players.getValue(id).release()
                             players.remove(id)
                             shared.removePlayer(id)
+                            PlayerState.facePreviews.value++
                         }
                         call.respondText("OK")
                     }

@@ -140,6 +140,8 @@ class PlaybackSettings(private val context: Context) {
     }
     fun removePlayer(id: String) {
         shared.edit { putString("players", JSONArray(playerIds.filterNot { it == id }).toString()) }
+        // Finish queued preference writes before deleting the reference and its preview.
+        context.getSharedPreferences("player_$id", Context.MODE_PRIVATE).edit(commit = true) { clear() }
         context.deleteSharedPreferences("player_$id")
     }
     var upnpServer: String

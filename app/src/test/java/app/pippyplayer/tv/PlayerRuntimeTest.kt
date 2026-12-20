@@ -137,7 +137,12 @@ class PlayerRuntimeTest {
         restored.face.save(null)
         assertFalse(restored.face.enabled)
         assertNull(restored.face.reference)
+        restored.face.save(reference.copy(preview = "crop"))
+        val previewId = restored.face.snapshot(false).getString("preview")
+        assertEquals("crop", restored.face.preview(previewId))
         restored.release()
+        shared.removePlayer("1")
+        assertNull(restored.face.preview(previewId))
         other.release()
     }
     @Test fun playbackErrorsRespectPolicyManualNavigationAndTranscodeLimit() {
