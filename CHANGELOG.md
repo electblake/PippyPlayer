@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-20
+
+### Changed
+
+- Switching player tabs keeps the same group open and the same control in view. This includes Favourites and both Advanced sections.
+- The Per edge switches now control whether each player uses individual edge settings. You can open Advanced to edit those settings without applying them.
+
+### Fixed
+
+- Opening a control group after scrolling keeps its heading and first controls visible below the player tabs.
+- Enabling Per edge for the first time preserves edits made while it was off.
+
 ## [0.51.0] - 2026-12-20
 
 ### Changed

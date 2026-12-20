@@ -29,14 +29,14 @@ internal class EdgeSettings(private val preferences: SharedPreferences, prefix: 
     }
 
     fun update(fields: Map<String, String>): Boolean {
-        if (mode !in fields && keys.none { it in fields }) return false
+        val editing = keys.any { it in fields }
+        if (mode !in fields && !editing) return false
+        val enabled = fields[mode]?.toBooleanStrict()
         preferences.edit {
-            fields[mode]?.let { enabled ->
-                putBoolean(mode, enabled.toBooleanStrict())
-                if (enabled == "true" && !preferences.contains(keys.first())) {
-                    val value = shared()
-                    for (key in keys) putInt(key, value)
-                }
+            if (enabled != null) putBoolean(mode, enabled)
+            if ((editing || enabled == true) && !preferences.contains(keys.first())) {
+                val value = shared()
+                for (key in keys) putInt(key, value)
             }
             for (key in keys) fields[key]?.let { putInt(key, it.toInt()) }
         }

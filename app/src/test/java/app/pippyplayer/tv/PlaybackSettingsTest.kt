@@ -77,6 +77,18 @@ class PlaybackSettingsTest {
         assertEquals("Shared name", shared.history(PlayerType.DEFAULT).recentUrlNames.getString("https://first.test/video"))
     }
 
+    @Test fun editingBeforeEnablingPerEdgePreservesTheEditWithoutChangingProcessing() {
+        val player = shared.player("1")
+        player.fadeFalloff = 38
+        player.falloffEdges.update(mapOf("fadeFalloffLeft" to "76"))
+        assertEquals(Edges(38), player.falloffEdges.effective)
+        val reopened = shared.player("1")
+        reopened.falloffEdges.update(mapOf("fadeFalloffAdvanced" to "true"))
+        assertEquals(Edges(38, 38, 76, 38), reopened.falloffEdges.effective)
+        reopened.falloffEdges.update(mapOf("fadeFalloffAdvanced" to "false"))
+        assertEquals(Edges(38), reopened.falloffEdges.effective)
+    }
+
     @Test fun newPlayersUseFreePositionsAndDeletedPositionsCanBeReused() {
         val settings = shared
         repeat(8) { settings.addPlayer() }

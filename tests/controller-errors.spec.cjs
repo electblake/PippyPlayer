@@ -36,7 +36,7 @@ test('manual capture is isolated per player and clearing removes the preview',as
         await expect(group.locator('img')).toHaveAttribute('src','/session/players/1/face-preview/'+version);
     }
     await page.getByRole('tab',{name:'Player 2'}).click();
-    await group.locator('summary').click();
+    await expect(group).toHaveAttribute('open','');
     await expect(group.locator('img')).toBeHidden();
     await group.getByText('Capture face').click();
     await expect(group.getByRole('alert')).toHaveText('Play a video to capture a face.');
@@ -531,7 +531,7 @@ test('an older state response cannot resurrect a deleted player',async({page})=>
     await expect(page.getByRole('tab',{name:'Player 2',exact:true})).toHaveAttribute('aria-selected','true');
 });
 
-test('position collapses per player and sends only the edited screen offset',async({page})=>{
+test('position shares expansion across players and sends only the edited screen offset',async({page})=>{
     const state={players:[player('1'),player('2')],recentUrls:[],recentUrlNames:{},debugEnabled:false};
     const writes=[];
     await page.route('http://pippy.test/**',async route=>{
@@ -644,7 +644,7 @@ test('cropping edits a single edge on the active player and restores all four ed
     await page.reload();
     await expect(page.getByRole('tab',{name:'Player 2',exact:true})).toHaveAttribute('aria-selected','true');
     await page.getByRole('tab',{name:'Player 1',exact:true}).click();
-    await page.locator('#player-panel-1').getByText('Cropping',{exact:true}).click();
+    await expect(page.locator('#player-1-cropLeft')).toBeVisible();
     await expect(page.locator('#player-panel-1').getByRole('slider',{name:/^Left crop/})).toHaveValue('0');
     await page.getByRole('tab',{name:'Player 2',exact:true}).click();
     await expect(second.getByRole('slider',{name:/^Top crop/})).toHaveValue('-7');
@@ -848,12 +848,12 @@ test('recent URLs delete after the pencil, retain focus and stay deleted across 
     await expect(list.getByRole('button',{name:'Delete Second from recent URLs',exact:true})).toBeFocused();
     await expect(page.locator('#player-1-recentCount')).toHaveText('(1)');
     await page.getByRole('tab',{name:'Player 2',exact:true}).click();
-    await page.locator('#player-2-recentSources summary').click();
+    await expect(page.locator('#player-2-recentSources')).toHaveAttribute('open','');
     await expect(page.locator('#player-2-recentUrls li')).toHaveCount(1);
     await page.reload();
     await expect(page.getByRole('tab',{name:'Player 2',exact:true})).toHaveAttribute('aria-selected','true');
     await page.getByRole('tab',{name:'Player 1',exact:true}).click();
-    await page.locator('#player-1-recentSources summary').click();
+    await expect(page.locator('#player-1-recentSources')).toHaveAttribute('open','');
     await expect(list.locator('li')).toHaveCount(1);
     for(const colorScheme of ['light','dark']){
         await page.emulateMedia({colorScheme});
@@ -1240,6 +1240,7 @@ test('favourites are shared, searchable, playable and removable across players',
     await expect(page.locator('#player-1-favouriteCount')).toHaveText('(1)');
     await page.getByRole('tab',{name:'Player 2',exact:true}).click();
     await expect(page.locator('#player-panel-2 [data-action="favourite"]')).toBeDisabled();
+    await page.getByRole('tabpanel').getByText('Playlist',{exact:true}).click();
     await page.locator('#player-2-favouriteSources summary').click();
     await expect(page.locator('#player-2-favouriteUrls .recent-select')).toHaveText('Current video');
     await page.locator('#player-2-favouriteSearch').fill('absent');
@@ -1345,6 +1346,7 @@ test('adding players selects their source, color and shared history by type',asy
     await page.locator('#player-selector-1').click();
     await expect(page.locator('#player-panel-1 .primary')).toHaveCSS('background-color','rgb(32, 92, 153)');
     await expect(page.locator('#player-1-recentUrls .recent-select')).toHaveText('https://media.test/a');
+    await page.getByRole('tabpanel').getByText('Playlist',{exact:true}).click();
     await expect(page.locator('#player-1-url')).toHaveAccessibleName('Video URL');
     await page.locator('#addPlayer').click();
     await page.getByRole('dialog').getByText('Stash URL Player').click();
@@ -1437,22 +1439,28 @@ test('Display streams a drag before release and keeps the latest value per playe
     await expect.poll(()=>players[0].opacity).toBe(0);
     expect(writes).toEqual(['opacity:70','edgeSoftness:50','opacity:0'].map(pair=>['/session/players/1/config',...pair.split(':')]));
     await page.locator('#player-panel-1').getByText('Display',{exact:true}).click();
-    const softness=page.getByRole('switch',{name:'Advanced edge softness'});
-    const falloff=page.getByRole('switch',{name:'Advanced fade falloff'});
+    const softness=page.getByRole('switch',{name:'Per-edge softness'});
+    const falloff=page.getByRole('switch',{name:'Per-edge fade falloff'});
     const left=page.getByRole('slider',{name:'Left edge softness'});
     const right=page.getByRole('slider',{name:'Right fade falloff'});
+    const openSoftness=page.locator('#player-panel-1 [data-group=edgeSoftness] summary');
     await softness.check();
+    await openSoftness.click();
     await expect(left).toBeVisible();
     await expect(right).toBeHidden();
     await drag('edgeSoftnessLeft',80);
     await falloff.check();
+    await page.locator('#player-panel-1 [data-group=fadeFalloff] summary').click();
     await expect(right).toBeVisible();
     await drag('fadeFalloffRight',25);
     await expect.poll(()=>players[0]).toMatchObject({edgeSoftnessLeft:80,fadeFalloffRight:25});
     await softness.uncheck();
+    await expect(left).toBeVisible();
+    await openSoftness.click();
     await expect(left).toBeHidden();
     await expect(right).toHaveValue('25');
     await softness.check();
+    await openSoftness.click();
     await expect(left).toHaveValue('80');
     await page.getByRole('button',{name:'Reset left edge softness'}).click();
     await page.getByRole('button',{name:'Reset right fade falloff'}).click();
@@ -1925,3 +1933,101 @@ test('branding keeps every player accent and selected tab color on mobile and de
         }
     }
 });
+
+for(const width of [390,1100]){
+    test('shared navigation anchors headings and nested rows at '+width+'px',async({page})=>{
+        await page.setViewportSize({width,height:430});
+        const players=['DEFAULT','STASH_DLNA','STASH_TAG'].map((type,i)=>({
+            ...player(String(i+1)),type,edgeSoftnessAdvanced:i===0,fadeFalloffAdvanced:i===1,
+            edgeSoftnessLeft:21+i,fadeFalloffLeft:71+i,volume:33+i
+        }));
+        const histories=Object.fromEntries(players.map(p=>[p.type,{recentUrls:[],recentUrlNames:{}}]));
+        const writes=[];
+        await page.route('http://pippy.test/**',route=>{
+            const request=route.request(),url=new URL(request.url());
+            if(request.method()==='POST')writes.push(request.postData());
+            if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+            if(url.pathname==='/session/state')return route.fulfill({json:stateResponse({players,histories})});
+            return route.fulfill({body:''});
+        });
+        await page.goto('http://pippy.test/session');
+        const panel=page.getByRole('tabpanel');
+        const tab=id=>page.locator('#player-selector-'+id).click();
+        const section=key=>panel.locator('[data-group="'+key+'"]');
+        const heading=key=>section(key).locator(':scope > summary');
+        const row=field=>panel.locator('[data-control="'+field+'"]');
+        const y=locator=>locator.evaluate(el=>el.getBoundingClientRect().top);
+        const pinned=await page.locator('.player-navigation').evaluate(el=>el.getBoundingClientRect().height);
+        const align=async locator=>{
+            await locator.evaluate((el,top)=>scrollBy(0,el.getBoundingClientRect().top-top),pinned+16);
+            return y(locator);
+        };
+        for(const key of ['position','playback','sizing','playlist','display','playback','position']){
+            await heading(key).evaluate(el=>el.scrollIntoView({block:'center'}));
+            await heading(key).click();
+            await expect(section(key)).toHaveAttribute('open','');
+            expect(await y(heading(key))).toBeGreaterThanOrEqual(pinned);
+            expect(await y(heading(key))).toBeLessThan(330);
+        }
+        const pos=await y(heading('position'));
+        await tab(2);
+        expect(await y(heading('position'))).toBeCloseTo(pos,0);
+        await heading('position').click();
+        await tab(3);
+        await expect(panel.locator(':scope>details[open]')).toHaveCount(0);
+        await heading('savedFilter').click();
+        await tab(1);
+        await expect(panel.locator(':scope>details[open]')).toHaveCount(0);
+        await tab(3);
+        await expect(section('savedFilter')).toHaveAttribute('open','');
+        await heading('playback').click();
+        const volume=await align(row('volume'));
+        for(const id of [1,2,3]){
+            await tab(id);
+            expect(await y(row('volume'))).toBeCloseTo(volume,0);
+            await expect(row('volume')).toHaveValue(String(32+id));
+        }
+        const jump=panel.locator('.jump');
+        const second=await align(jump);
+        await tab(1);
+        expect(await y(jump)).toBeCloseTo(second,0);
+        await heading('display').click();
+        await heading('edgeSoftness').click();
+        await tab(2);
+        await expect(row('edgeSoftnessLeft')).toBeVisible();
+        await expect(row('edgeSoftnessAdvanced')).not.toBeChecked();
+        await expect(row('fadeFalloffLeft')).toBeHidden();
+        await heading('edgeSoftness').click();
+        await heading('fadeFalloff').click();
+        await tab(1);
+        await expect(row('edgeSoftnessLeft')).toBeHidden();
+        await expect(row('edgeSoftnessAdvanced')).toBeChecked();
+        await expect(row('fadeFalloffLeft')).toBeVisible();
+        await expect(row('fadeFalloffAdvanced')).not.toBeChecked();
+        await heading('edgeSoftness').click();
+        const left=await align(row('fadeFalloffLeft'));
+        await tab(2);
+        expect(await y(row('fadeFalloffLeft'))).toBeCloseTo(left,0);
+        await expect(row('edgeSoftnessLeft')).toHaveValue('22');
+        await expect(row('fadeFalloffLeft')).toHaveValue('72');
+        await page.reload();
+        await expect(row('fadeFalloffLeft')).toBeVisible();
+        await expect(row('edgeSoftnessLeft')).toBeVisible();
+        expect(await y(row('fadeFalloffLeft'))).toBeCloseTo(left,0);
+        await heading('edgeSoftness').click();
+        const collapsed=await align(row('fadeFalloffLeft'));
+        await tab(1);
+        await page.waitForTimeout(1300);
+        expect(await y(row('fadeFalloffLeft'))).toBeCloseTo(collapsed,0);
+        await heading('fadeFalloff').click();
+        await tab(3);
+        await expect(section('display').locator('details[open]')).toHaveCount(0);
+        const debug=page.locator('#developerTools>summary');
+        await debug.click();
+        await tab(1);
+        await expect(page.locator('#developerTools')).toHaveAttribute('open','');
+        expect(await y(debug)).toBeGreaterThanOrEqual(pinned);
+        expect(await y(debug)).toBeLessThan(330);
+        expect(writes).toEqual([]);
+    });
+}
