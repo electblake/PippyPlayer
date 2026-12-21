@@ -478,7 +478,6 @@ class PlayerService : Service() {
         shared.playerIds.forEach { addPlayer(it) }
         server.start(wait = false)
         PlayerState.controllerPort = runBlocking { server.engine.resolvedConnectors().single().port }
-        PauseSync.pauseAll = { setPausedAll(true) }
         PlayerState.running = true
     }
     private fun setDebugEnabled(enabled: Boolean) {
@@ -497,7 +496,6 @@ class PlayerService : Service() {
     override fun onDestroy() {
         faces.close()
         DiagnosticLog.write(this, "SERVICE STOP begin")
-        PauseSync.pauseAll = null
         server.stop(0, 0)
         players.values.forEach { it.release() }
         players.clear()

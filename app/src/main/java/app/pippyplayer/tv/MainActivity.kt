@@ -127,7 +127,6 @@ class MainActivity : ComponentActivity() {
         }
         action("App updates") { startActivity(Intent(this, UpdateActivity::class.java)) }
         action("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
-        action(getString(R.string.remote_settings)) { startActivity(Intent(this, PauseSyncActivity::class.java)) }
         action(getString(R.string.face_title)) { startActivity(Intent(this, FaceActivity::class.java)) }
         start.addOnLayoutChangeListener { _, _, top, _, _, _, _, _, _ ->
             remote.post { remote.setPadding(padding, top, 0, 0) }

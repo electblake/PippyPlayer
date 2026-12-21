@@ -12,14 +12,6 @@ The remote's **Recent URLs** picker remembers sources played on this TV. Open it
 
 **Pause all** and **Hide all** are at the start of the scrolling player row. Hide all keeps playback and audio running. Press either button again to release it. Players you paused or hid individually keep those settings.
 
-### Remote control settings
-
-On the TV, open **Remote control settings** and turn on **Pause sync**. Enable **PippyPlayer Pause sync** in Accessibility and Notification access. Android opens each missing permission in turn. If you cancel, select **Grant permissions** to continue. Pause sync turns on once both permissions are granted. Revoking either permission turns it off when you return to settings.
-
-Android grants broad permissions through these screens. PippyPlayer uses accessibility to recognize Pause and Play/Pause without consuming the keys. Notification access lets it check the main player's media session. It does not read notification text or screen content.
-
-Sync requires the TV to deliver the key and the main player to report a paused media session within two seconds. On Android 13 or later, PippyPlayer checks the session Android targets for media keys. Earlier versions use the highest-priority active session. Hidden videos pause too. Use **Pause all** on the web remote to resume the videos that were playing. Turning off sync leaves the Android permissions in place until you revoke them in the same settings screens.
-
 ### Manual face capture
 
 On the TV, open **Facial Recognition** to select detection and recognition models. The built-in pair works offline. Download optional models on the TV before using them. **Test models with photos** checks the selected models and thresholds against bundled images.

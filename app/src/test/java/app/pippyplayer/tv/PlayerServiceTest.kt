@@ -193,13 +193,14 @@ class PlayerServiceTest {
             }
             assertFalse(JSONObject(request("/state")).getBoolean("pausedAll"))
             request("/toggle-hide-all", "POST")
-            repeat(2) {
-                PauseSync.pauseAll!!.invoke()
-                val remote = JSONObject(request("/state"))
-                assertTrue(remote.getBoolean("pausedAll"))
-                assertTrue(remote.getBoolean("hiddenAll"))
-            }
             request("/toggle-pause-all", "POST")
+            val hiddenAndPaused = JSONObject(request("/state"))
+            assertTrue(hiddenAndPaused.getBoolean("pausedAll"))
+            assertTrue(hiddenAndPaused.getBoolean("hiddenAll"))
+            request("/toggle-pause-all", "POST")
+            val resumed = JSONObject(request("/state"))
+            assertFalse(resumed.getBoolean("pausedAll"))
+            assertTrue(resumed.getBoolean("hiddenAll"))
             request("/toggle-hide-all", "POST")
             val secondName = "Kitchen & TV"
             request("/players/$secondId/name", "POST", "name=+Kitchen+%26+TV+")

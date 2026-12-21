@@ -1,9 +1,4 @@
 <resources>
-    <string name="remote_settings">Remote control settings</string>
-    <string name="grant_permissions">Grant permissions</string>
-    <string name="pause_sync_switch">Pause sync</string>
-    <string name="pause_sync">PippyPlayer Pause sync</string>
-    <string name="pause_keys">Detects Pause and Play/Pause presses to pause PippyPlayer videos with the main player.</string>
     <string name="updates_title">App updates</string>
     <string name="updates_installed">Installed version: %1$s</string>
     <string name="updates_check">Check for updates</string>
