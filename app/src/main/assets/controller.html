@@ -321,6 +321,13 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <button type="button" aria-label="Decrease centering duration">−</button>
 <button type="button" aria-label="Increase centering duration">+</button>
 </div>
+<div class="range"><label for="centeringEasing">Easing</label>
+<select id="centeringEasing">
+<option value="SMOOTH">Ease in and ease out</option>
+<option value="LINEAR">None (linear)</option>
+<option value="EASE_IN">Ease in</option>
+<option value="EASE_OUT">Ease out</option>
+</select></div>
 <label class="loop-playlist">Show person bounds<input type="checkbox" role="switch" id="showPersonBounds"></label>
 </details>
 <details name="controls" data-group="sizing" class="card control-group"><summary>Sizing</summary>
@@ -1384,7 +1391,7 @@ function labels(){
     }
 }
 async function apply(field,value,action='config'){
-    const layout=linkable.has(field)||panFields.includes(field)||field==='centeringSeconds';
+    const layout=linkable.has(field)||panFields.includes(field)||field==='centeringSeconds'||field==='centeringEasing';
     const previous=layoutWrites.get(field);
     // Coalesce unsent drag values without crossing a link change or another player's edit.
     if(previous?.queued&&previous.panel===panel&&previous.action===action&&action!=='link'&&(displayFields.includes(field)||panFields.includes(field)||overlayFields.includes(field))){
@@ -1603,6 +1610,8 @@ for(const grid of overlayGrids){
 }
 const autoCenter=panel.querySelector('[data-control=autoCenter]');
 autoCenter.onchange=()=>apply('autoCenter',autoCenter.checked);
+const easing=panel.querySelector('[data-control=centeringEasing]');
+easing.onchange=()=>apply('centeringEasing',easing.value);
 const seconds=panel.querySelector('[data-control=centeringSeconds]');
 seconds.onchange=()=>{if(seconds.reportValidity())apply('centeringSeconds',seconds.valueAsNumber);};
 const [shorter,longer]=seconds.parentElement.querySelectorAll('button');
@@ -1733,6 +1742,7 @@ function start(){const s=initial;for(const id of ['url',...rangeFields])panel.qu
 function showStatus(s){
 showFace(s);
 if(!pendingFields.has('autoCenter'))autoCenter.checked=s.autoCenter;
+if(!panelWrites.has('centeringEasing'))easing.value=s.centeringEasing;
 if(!panelWrites.has('centeringSeconds')&&document.activeElement!==seconds)seconds.value=s.centeringSeconds;
 if(!pendingFields.has('showPersonBounds'))personBounds.checked=s.showPersonBounds;
 const links=new Set(s.linkedFields);

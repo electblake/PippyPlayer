@@ -6,7 +6,7 @@ test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
-const player=id=>({linkedFields:[],face:{saved:false,skipEnabled:false,skipDelay:3,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showPersonBounds:false,autoCenter:false,centeringSeconds:1,panX:0,panY:0,showRatingOverlay:true,showSpeedOverlay:true,speedOverlayOpacity:100,ratingOverlayOpacity:100,speedOverlayPosition:3,ratingOverlayPosition:9,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,effectiveSpeed:1,faceSpeedEnabled:false,absentSpeed:2,absentDelay:1,secondSpeedEnabled:false,secondSpeed:3,secondDelay:5,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
+const player=id=>({linkedFields:[],face:{saved:false,skipEnabled:false,skipDelay:3,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showPersonBounds:false,autoCenter:false,centeringSeconds:1,centeringEasing:'SMOOTH',panX:0,panY:0,showRatingOverlay:true,showSpeedOverlay:true,speedOverlayOpacity:100,ratingOverlayOpacity:100,speedOverlayPosition:3,ratingOverlayPosition:9,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,effectiveSpeed:1,faceSpeedEnabled:false,absentSpeed:2,absentDelay:1,secondSpeedEnabled:false,secondSpeed:3,secondDelay:5,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
 
 test('manual capture is isolated per player and clearing removes the preview',async({page})=>{
     const players=[player('1'),player('2')];
@@ -2485,7 +2485,7 @@ test('person bounds are optional and independent of face settings and other play
         if(p==='/session/state')return route.fulfill({json:stateResponse({players,recentUrls:[],recentUrlNames:{}})});
         expect(p).toBe('/session/players/1/config');
         const [[field,value]]=new URLSearchParams(r.postData());
-        players[0][field]=JSON.parse(value);
+        players[0][field]=field==='centeringEasing'?value:JSON.parse(value);
         return route.fulfill({body:'OK'});
     });
     await page.goto('http://pippy.test/session');
@@ -2493,6 +2493,12 @@ test('person bounds are optional and independent of face settings and other play
     await group.getByText('Person Detection').click();
     const auto=group.getByRole('switch',{name:'Auto-center'});
     const seconds=group.getByLabel('Centering animation duration (seconds)');
+    const easing=group.getByLabel('Easing');
+    await expect(easing).toHaveValue('SMOOTH');
+    for(const mode of ['LINEAR','EASE_IN','EASE_OUT']){
+        await easing.selectOption(mode);
+        await expect.poll(()=>players[0].centeringEasing).toBe(mode);
+    }
     await expect(auto).not.toBeChecked();
     await expect(seconds).toHaveValue('1');
     await group.getByRole('button',{name:'Increase centering duration'}).click();
@@ -2513,4 +2519,7 @@ test('person bounds are optional and independent of face settings and other play
     await expect(seconds).toHaveValue('1.1');
     expect(players[1].autoCenter).toBe(false);
     expect(players[1].centeringSeconds).toBe(1);
+    await expect(easing).toHaveValue('EASE_OUT');
+    await page.getByRole('tab',{name:'Player 2'}).click();
+    await expect(page.locator('#player-panel-2 [data-control=centeringEasing]')).toHaveValue('SMOOTH');
 });

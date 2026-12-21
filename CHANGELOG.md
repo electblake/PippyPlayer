@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-20
+
+### Added
+
+- Added per-player easing options for automatic pan and zoom in Person Detection.
+
+### Changed
+
+- Updated Auto-center to aim for the upper third of the frame at head level and use only the extra zoom needed to center the person while keeping their body in view.
+
 ## [0.64.2] - 2026-12-20
 
 ### Fixed

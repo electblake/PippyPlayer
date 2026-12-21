@@ -63,6 +63,9 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     var centeringSeconds: Float
         get() = preferences.getFloat("centeringSeconds", 1f)
         set(value) { preferences.edit { putFloat("centeringSeconds", value) } }
+    internal var centeringEasing: CenteringEasing
+        get() = CenteringEasing.valueOf(preferences.getString("centeringEasing", CenteringEasing.SMOOTH.name)!!)
+        set(value) { preferences.edit { putString("centeringEasing", value.name) } }
     var manualSpeed: Float
         get() = preferences.getFloat("manualSpeed", 1f)
         set(value) { preferences.edit { putFloat("manualSpeed", value) } }

@@ -373,7 +373,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     fun follow(box: RectF?) {
         val target = if (box == null) motion.viewport.manual else motion.viewport.center(box)
         val now = SystemClock.uptimeMillis()
-        if (!motion.steer(target, now, (settings.centeringSeconds * 1000).toLong())) return
+        if (!motion.steer(target, now, (settings.centeringSeconds * 1000).toLong(), settings.centeringEasing)) return
         picture.removeCallbacks(animateFrame)
         if (motion.moving(now)) picture.postOnAnimation(animateFrame) else animateFrame.run()
     }
@@ -645,6 +645,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("linkedFields", org.json.JSONArray(settings.linkedFields))
             .put("panX", settings.panX).put("panY", settings.panY)
             .put("autoCenter", settings.autoCenter).put("centeringSeconds", settings.centeringSeconds)
+            .put("centeringEasing", settings.centeringEasing.name)
             .put("showPersonBounds", settings.showPersonBounds)
             .put("zoom", zoom).put("volume", volume)
             .put("playlistLimit", settings.playlistLimit).put("skipStars", settings.skipStars)
@@ -991,15 +992,16 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         flipHorizontal: Boolean? = null, flipVertical: Boolean? = null, rotation: Int? = null,
         opacity: Int? = null, edgeSoftness: Int? = null, cornerRadius: Int? = null, fadeFalloff: Int? = null,
         panX: Int? = null, panY: Int? = null, autoCenter: Boolean? = null, centeringSeconds: Float? = null,
-        showPersonBounds: Boolean? = null,
+        centeringEasing: CenteringEasing? = null, showPersonBounds: Boolean? = null,
         edgeFields: Map<String, String> = emptyMap(),
     ) {
         if (panX != null) settings.panX = panX
         if (panY != null) settings.panY = panY
         if (centeringSeconds != null) settings.centeringSeconds = centeringSeconds
+        if (centeringEasing != null) settings.centeringEasing = centeringEasing
         if (autoCenter != null) settings.autoCenter = autoCenter
         if (showPersonBounds != null) settings.showPersonBounds = showPersonBounds
-        if (autoCenter != null || showPersonBounds != null || centeringSeconds != null) personPreview.update()
+        if (autoCenter != null || showPersonBounds != null || centeringSeconds != null || centeringEasing != null) personPreview.update()
         if (opacity != null) settings.opacity = opacity
         if (edgeSoftness != null) settings.edgeSoftness = edgeSoftness
         if (cornerRadius != null) settings.cornerRadius = cornerRadius

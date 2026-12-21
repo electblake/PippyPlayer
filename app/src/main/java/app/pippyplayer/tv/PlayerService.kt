@@ -268,6 +268,7 @@ class PlayerService : Service() {
                                 panX = fields["panX"]?.toInt(), panY = fields["panY"]?.toInt(),
                                 autoCenter = fields["autoCenter"]?.toBooleanStrict(),
                                 centeringSeconds = fields["centeringSeconds"]?.toFloat(),
+                                centeringEasing = fields["centeringEasing"]?.let(CenteringEasing::valueOf),
                                 showPersonBounds = fields["showPersonBounds"]?.toBooleanStrict(),
                                 position = fields["position"]?.let { requested ->
                                     val occupied = shared.reservedPositions(call.parameters["playerId"])
