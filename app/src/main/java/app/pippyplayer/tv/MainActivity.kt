@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import java.net.Inet4Address
 import java.io.File
@@ -60,11 +59,8 @@ class MainActivity : ComponentActivity() {
                 val origin = if (intent.hasExtra("controller_origin")) host else "$host:${PlayerState.controllerPort}"
                 val url = "$origin/${PlayerState.token}"
                 if (PlayerState.running && address.text.toString() != url) {
-                    val matrix = QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, 420, 420, mapOf(EncodeHintType.MARGIN to 2))
-                    qr.setImageBitmap(createBitmap(420, 420).apply {
-                        setPixels(IntArray(420 * 420) { i -> if (matrix[i % 420, i / 420]) android.graphics.Color.BLACK else android.graphics.Color.WHITE }, 0, 420, 0, 0, 420, 420)
-                    })
                     address.text = url
+                    drawCode()
                 }
             })
         }
@@ -78,6 +74,18 @@ class MainActivity : ComponentActivity() {
     private lateinit var remoteTitle: TextView
     private lateinit var address: TextView
 
+    private fun drawCode() {
+        val side = minOf(qr.width, qr.height)
+        if (side == 0 || address.text.isEmpty()) return
+        val matrix = QRCodeWriter().encode(address.text.toString(), BarcodeFormat.QR_CODE, side, side)
+        qr.setImageBitmap(createBitmap(side, side).apply {
+            val pixels = IntArray(side * side) { i ->
+                if (matrix[i % side, i / side]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+            }
+            setPixels(pixels, 0, side, 0, 0, side, side)
+        })
+    }
+
     private fun createContent(): View {
         val padding = (24 * resources.displayMetrics.density).toInt()
         val content = LinearLayout(this).apply {
@@ -89,8 +97,8 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(padding, 0, 0, 0)
         }
-        content.addView(actions, LinearLayout.LayoutParams(0, -2, 1f))
-        content.addView(remote, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(ScrollView(this).apply { addView(actions) }, LinearLayout.LayoutParams(0, -1, 1f))
+        content.addView(remote, LinearLayout.LayoutParams(0, -1, 1f))
         fun label(parent: LinearLayout, value: String, size: Float = 16f) = TextView(this).apply {
             text = value
             textSize = size
@@ -119,21 +127,25 @@ class MainActivity : ComponentActivity() {
         }
         action("App updates") { startActivity(Intent(this, UpdateActivity::class.java)) }
         action("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
-        action("Pause sync") { startActivity(Intent(this, PauseSyncActivity::class.java)) }
+        action(getString(R.string.remote_settings)) { startActivity(Intent(this, PauseSyncActivity::class.java)) }
         action(getString(R.string.face_title)) { startActivity(Intent(this, FaceActivity::class.java)) }
+        start.addOnLayoutChangeListener { _, _, top, _, _, _, _, _, _ ->
+            remote.post { remote.setPadding(padding, top, 0, 0) }
+        }
         remoteTitle = label(remote, "", 20f).apply {
             setTextColor(getColor(R.color.brand_blue))
         }
         qr = ImageView(this).apply {
             contentDescription = "Scan to open your PippyPlayer controller"
-            adjustViewBounds = true
-            val size = (200 * resources.displayMetrics.density).toInt()
-            remote.addView(this, LinearLayout.LayoutParams(size, size))
+            scaleType = ImageView.ScaleType.CENTER
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> drawCode() }
+            remote.addView(this, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        address = label(remote, "", 14f).apply { setTextIsSelectable(true) }
-        return ScrollView(this).apply {
-            isFillViewport = true
-            addView(content)
+        address = label(remote, "", 14f).apply {
+            setTextIsSelectable(true)
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            setPadding(0, padding / 2, 0, 0)
         }
+        return content
     }
 }

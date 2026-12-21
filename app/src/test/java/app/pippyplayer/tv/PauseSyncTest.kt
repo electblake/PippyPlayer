@@ -2,7 +2,9 @@ package app.pippyplayer.tv
 
 import android.app.Application
 import android.app.NotificationManager
-import android.content.ClipboardManager
+import android.provider.Settings
+import android.widget.Switch
+import android.view.View
 import android.content.ComponentName
 import android.widget.Button
 import android.widget.LinearLayout
@@ -51,20 +53,12 @@ class PauseSyncTest {
         session.release()
     }
 
-    @Test fun onlyAnEnabledPausePressIsRecorded() {
-        val pause = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE)
-        val initial = PauseSync.report()
-        PauseSync.press(context, pause)
-        assertEquals(initial, PauseSync.report())
+    @Test fun disablingCancelsPendingPause() {
+        assertFalse(PauseSync.enabled(context))
         PauseSync.enable(context, true)
-        PauseSync.press(context, KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE))
-        PauseSync.press(context, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
-        assertEquals(initial, PauseSync.report())
-        PauseSync.sessionsConnected = false
-        PauseSync.test()
-        PauseSync.press(context, pause)
-        assertTrue(PauseSync.report().contains("No session access"))
-        assertFalse(PauseSync.report().contains("Waiting"))
+        PauseSync.observe(context, controller, true)
+        PauseSync.enable(context, false)
+        assertTrue(main.callbacks.isEmpty())
         assertEquals(0, calls)
     }
 
@@ -81,31 +75,56 @@ class PauseSyncTest {
         assertEquals(1, calls)
         PauseSync.observe(context, controller, false)
         assertEquals(2, calls)
-        assertFalse(PauseSync.report().contains("private media title"))
     }
 
-    @Test fun diagnosticsReflectRevocationAndExcludeMediaDetails() {
-        PauseSync.enable(context, true)
-        PauseSync.sessionsConnected = false
-        PauseSync.press(context, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE))
+    @Test fun setupAdvancesOnlyAfterGrantAndReflectsRevocation() {
+        val keys = ComponentName(context, PauseKeyService::class.java).flattenToString()
+        fun access(value: String) = Settings.Secure.putString(context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, value)
+        access("")
+        notifications.setNotificationListenerAccessGranted(listener, false)
         val screen = Robolectric.buildActivity(PauseSyncActivity::class.java).setup()
         val activity = screen.get()
         val container = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         val content = (container.getChildAt(0) as ScrollView).getChildAt(0) as LinearLayout
-        val copy = content.children.filterIsInstance<Button>().single { it.text == "Copy diagnostics" }
-        fun report(): String {
-            copy.performClick()
-            return activity.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
-        }
-        val first = report()
-        assertTrue(first.contains("Media sessions: Enabled, disconnected"))
-        assertTrue(first.contains("Last press: Pause"))
-        assertTrue(first.contains("Pause all: Not applied"))
-        assertFalse(first.contains("private media title"))
+        val toggle = content.children.filterIsInstance<Switch>().single()
+        val grant = content.children.filterIsInstance<Button>().single { it !== toggle }
+        assertEquals(3, content.childCount)
+        assertFalse(toggle.isChecked)
+        toggle.performClick()
+        assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, shadowOf(activity).nextStartedActivity.action)
+        assertFalse(toggle.isChecked)
+        screen.pause().resume()
+        assertNull(shadowOf(activity).nextStartedActivity)
+        grant.performClick()
+        assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, shadowOf(activity).nextStartedActivity.action)
         screen.pause()
-        notifications.setNotificationListenerAccessGranted(listener, false)
+        access(keys)
         screen.resume()
-        assertFalse(report().contains("Enabled, disconnected"))
+        assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, shadowOf(activity).nextStartedActivity.action)
+        screen.pause().resume()
+        assertNull(shadowOf(activity).nextStartedActivity)
+        assertFalse(PauseSync.enabled(context))
+        grant.performClick()
+        assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, shadowOf(activity).nextStartedActivity.action)
+        screen.pause()
+        notifications.setNotificationListenerAccessGranted(listener, true)
+        screen.resume()
+        assertTrue(toggle.isChecked)
+        assertTrue(PauseSync.enabled(context))
+        assertEquals(View.GONE, grant.visibility)
+        toggle.performClick()
+        assertFalse(PauseSync.enabled(context))
+        toggle.performClick()
+        assertTrue(PauseSync.enabled(context))
+        assertNull(shadowOf(activity).nextStartedActivity)
+        screen.pause()
+        access("")
+        screen.resume()
+        assertFalse(toggle.isChecked)
+        assertFalse(PauseSync.enabled(context))
+        assertEquals(View.VISIBLE, grant.visibility)
+        assertNull(shadowOf(activity).nextStartedActivity)
         screen.pause().stop().destroy()
     }
 

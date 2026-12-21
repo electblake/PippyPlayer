@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-21
+
+### Changed
+
+- Renamed Pause sync to Remote control settings on Android TV. Setup now requests only missing permissions and turns on Pause sync after both grants.
+- Enlarged and centered the remote QR code on the TV home screen and kept the full address selectable below it.
+
+### Removed
+
+- Removed the remote test, diagnostic report and connection readouts from Pause sync settings.
+
 ## [0.66.0] - 2026-12-21
 
 ### Added
