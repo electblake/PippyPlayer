@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.64.2] - 2026-12-20
+
+### Fixed
+
+- Fixed a crash when starting person detection or auto-centering that stopped playback and disconnected the remote.
+
 ## [0.64.1] - 2026-12-20
 
 ### Fixed
