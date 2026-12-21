@@ -7,11 +7,26 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class PersonInputTest {
+    @Test fun eachGraphGetsAnIndependentDirectCopyOfItsModel() {
+        val assets = RuntimeEnvironment.getApplication().assets
+        for (aspect in listOf(1f, 16f / 9)) {
+            val input = PersonInput(aspect, 0)
+            val expected = assets.open(input.asset).use { it.readBytes() }
+            val first = input.modelBuffer(assets)
+            val second = input.modelBuffer(assets)
+            assertTrue(first.isDirect)
+            assertArrayEquals(expected, ByteArray(first.remaining()).also { first.get(it) })
+            first.put(0, (expected.first() + 1).toByte())
+            assertArrayEquals(expected, ByteArray(second.remaining()).also { second.get(it) })
+        }
+    }
+
     @Test fun selectsUprightModelAndPadsPortrait() {
         assertEquals(144, PersonInput(16f/9, 0).height)
         assertEquals(144, PersonInput(9f/16, 90).height)

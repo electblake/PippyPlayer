@@ -1,5 +1,6 @@
 package app.pippyplayer.tv
 
+import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -16,6 +17,7 @@ import com.google.mediapipe.framework.image.ByteBufferExtractor
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.imagesegmenter.ImageSegmenter
 import kotlinx.coroutines.*
+import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 
@@ -29,6 +31,15 @@ internal class PersonInput(aspect: Float, rotation: Int) {
     val height = if (upright.width() / upright.height() >= 16f / 9f) 144 else 256
     val asset = if (height == 144) "selfie_segmenter_landscape.tflite" else "selfie_segmenter.tflite"
     private val inverse = Matrix()
+
+    fun modelBuffer(assets: AssetManager): ByteBuffer {
+        // Keep each graph independent of MediaPipe's shared, writable asset cache (SZ-358).
+        val bytes = assets.open(asset).use { it.readBytes() }
+        return ByteBuffer.allocateDirect(bytes.size).apply {
+            put(bytes)
+            rewind()
+        }
+    }
 
     init {
         val fit = Matrix()
@@ -142,7 +153,7 @@ internal class PersonPreview(private val owner: PlayerRuntime) {
             // Coalesce first-frame, geometry and playback callbacks before opening the model.
             delay(50)
             val options = ImageSegmenter.ImageSegmenterOptions.builder()
-                .setBaseOptions(BaseOptions.builder().setModelAssetPath(input.asset).build())
+                .setBaseOptions(BaseOptions.builder().setModelAssetBuffer(input.modelBuffer(owner.applicationContext.assets)).build())
                 .setOutputConfidenceMasks(true).setOutputCategoryMask(false).build()
             ImageSegmenter.createFromOptions(owner.applicationContext, options).use { segmenter ->
                 while (isActive) {
