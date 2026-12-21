@@ -57,8 +57,30 @@ class PlaybackResourcesTest {
         assertTrue(control.shouldContinueLoading(at(6f)))
         assertFalse(control.shouldStartPlayback(at(6f)))
         assertTrue(control.shouldStartPlayback(at(4f)))
-        assertFalse(control.shouldContinueLoading(at(0.5f)))
+        assertTrue(control.shouldContinueLoading(at(0.5f)))
         assertTrue(control.shouldStartPlayback(at(0.5f)))
+        control.onReleased(id)
+    }
+
+    @Test fun readAheadAnticipatesSpeedChangesWithoutDelayingStartupOrRefills() {
+        val control = PipLoadControl(3000)
+        val id = PlayerId("transition")
+        control.register(id.name, 3000)
+        control.onPrepared(id)
+        control.onTracksSelected(parameters(id, 0), TrackGroupArray.EMPTY, emptyArray())
+        fun slow(us: Long) = LoadControl.Parameters(
+            id, timeline, period, 0L, us, 0.5f, true, false, C.TIME_UNSET, C.TIME_UNSET)
+        assertTrue(control.shouldStartPlayback(slow(750_000)))
+        assertTrue(control.shouldContinueLoading(slow(9_000_000)))
+        assertTrue(control.shouldContinueLoading(slow(12_000_000)))
+        assertFalse(control.shouldContinueLoading(slow(20_000_000)))
+
+        control.register(id.name, 3000, 4f)
+        assertTrue(control.shouldStartPlayback(parameters(id, 3_000_000, true)))
+        assertTrue(control.shouldContinueLoading(parameters(id, 20_000_000)))
+        assertFalse(control.shouldContinueLoading(parameters(id, 80_000_000)))
+        control.register(id.name, 3000)
+        assertFalse(control.shouldContinueLoading(parameters(id, 20_000_000)))
         control.onReleased(id)
     }
 

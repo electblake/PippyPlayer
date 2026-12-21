@@ -351,7 +351,6 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
                 if (isNetwork) networkBytes.addAndGet(bytesTransferred.toLong())
             }
         })
-        playbackResources.loadControl.register(name, rebufferMs)
         val player = ExoPlayer.Builder(this@PlayerRuntime, renderers)
             .setMediaSourceFactory(mediaSources)
             .setLoadControl(playbackResources.loadControl)
@@ -408,6 +407,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         DiagnosticLog.write(this, "player=$id CREATE position=$position")
         if (type.supportsLocalSorting) queue.sort(settings.sorting)
         rebufferMs = settings.networkCacheMs
+        updateReadAhead()
         player = buildPlayer(id)
         player.setPlaybackSpeed(manualSpeed)
         videoSurface = createVideoView()
@@ -901,6 +901,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     fun configureFaceSpeed(enabled: Boolean, speed: Float, delayMs: Long) {
         settings.faceSpeedEnabled = enabled
         settings.absentSpeed = speed
+        updateReadAhead()
         if (settings.absentDelayMs != delayMs) faceSpeed.reset()
         settings.absentDelayMs = delayMs
         faceSpeed.playing()
@@ -911,8 +912,19 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         if (enabled != settings.secondSpeedEnabled || delayMs != settings.secondDelayMs) faceSpeed.resetSecond()
         settings.secondSpeedEnabled = enabled
         settings.secondSpeed = speed
+        updateReadAhead()
         settings.secondDelayMs = delayMs
         applySpeed()
+    }
+
+    private fun updateReadAhead() {
+        val speed = when {
+            !settings.faceSpeedEnabled -> 1f
+            settings.secondSpeedEnabled -> maxOf(settings.absentSpeed, settings.secondSpeed)
+            else -> settings.absentSpeed
+        }
+        playbackResources.loadControl.register(id, rebufferMs, speed)
+        playbackResources.loadControl.register("$id-incoming", rebufferMs, speed)
     }
 
     private fun applySpeed() {

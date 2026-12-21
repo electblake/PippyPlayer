@@ -41,6 +41,8 @@ Caching avoids repeated playlist downloads and parsing; it does not reduce the d
 
 Manual speed and both automatic stages use ExoPlayer's `setPlaybackSpeed` on the active and incoming players. The [default Media3 renderer](https://developer.android.com/reference/androidx/media3/exoplayer/DefaultRenderersFactory) decides when to discard late inputs and outputs. There is no fixed frame-skipping schedule.
 
+Startup and rebuffering use the current playback speed. To prepare for a speed change, forward loading targets 10–20 seconds at the fastest of normal speed, the current speed and the enabled automatic stages. A longer configured rebuffer threshold extends this target. The current speed and player count still determine the byte limits. This can fill more of the existing budget before a speed change.
+
 The load control measures remaining playback time at the effective speed. For example, 12 seconds of buffered media last 24 seconds at 0.5×, 3 seconds at 4× and 2 seconds at 6×. Sustaining 4× on a 5 Mbps stream requires about 20 Mbps on average. A larger buffer can cover brief dips in throughput. It still drains if delivery stays below consumption.
 
 Check `playableMs` and the buffering state when playback stalls. If data remains available, compare `queued`, `rendered`, `dropped`, `skippedInput`, `skippedOutput` and `droppedInput` to investigate decoding and presentation.

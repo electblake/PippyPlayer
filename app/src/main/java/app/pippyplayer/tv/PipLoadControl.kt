@@ -23,10 +23,13 @@ internal class PipLoadControl(private val rebufferMs: Int) : LoadControl {
         .setBackBuffer(0, false).build()
     private val active = linkedSetOf<PlayerId>()
     private val loading = mutableMapOf<PlayerId, Boolean>()
-    private val thresholds = ConcurrentHashMap<String, Int>()
+    private data class BufferPolicy(val rebufferMs: Int, val readAheadSpeed: Float)
+    private val policies = ConcurrentHashMap<String, BufferPolicy>()
     val allocatedBytes get() = allocator.totalBytesAllocated
-    fun register(name: String, thresholdMs: Int) { thresholds[name] = thresholdMs }
-    fun unregister(name: String) { thresholds.remove(name) }
+    fun register(name: String, thresholdMs: Int, automaticSpeed: Float = 1f) {
+        policies[name] = BufferPolicy(thresholdMs, maxOf(1f, automaticSpeed))
+    }
+    fun unregister(name: String) { policies.remove(name) }
     // At 6x, 16 MiB of 5 Mbps video lasts barely four seconds. A lone fast
     // decoder can use another 8 MiB. Keep headroom for a joining decoder.
     private fun targetBytes(speed: Float = 1f): Int {
@@ -46,8 +49,12 @@ internal class PipLoadControl(private val rebufferMs: Int) : LoadControl {
     override fun getBackBufferDurationUs(playerId: PlayerId) = 0L
     override fun retainBackBufferFromKeyframe(playerId: PlayerId) = false
     override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
-        val threshold = thresholds.getValue(parameters.playerId.name)
-        val bufferedMs = parameters.bufferedDurationUs / (1000 * parameters.playbackSpeed)
+        val policy = policies.getValue(parameters.playerId.name)
+        val threshold = policy.rebufferMs
+        // Read ahead for a return to normal speed or the next automatic stage.
+        // Only the active speed determines readiness and the allocation limit.
+        val readSpeed = maxOf(parameters.playbackSpeed, policy.readAheadSpeed)
+        val bufferedMs = parameters.bufferedDurationUs / (1000 * readSpeed)
         val wantsData = bufferedMs < maxOf(10_000, threshold) ||
             (bufferedMs < maxOf(20_000, threshold) && loading.getValue(parameters.playerId))
         loading[parameters.playerId] = wantsData
@@ -55,7 +62,7 @@ internal class PipLoadControl(private val rebufferMs: Int) : LoadControl {
             getAllocator(parameters.playerId).totalBytesAllocated < targetBytes(parameters.playbackSpeed)
     }
     override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
-        val threshold = if (parameters.rebuffering) thresholds.getValue(parameters.playerId.name) else 1500
+        val threshold = if (parameters.rebuffering) policies.getValue(parameters.playerId.name).rebufferMs else 1500
         val thresholdUs = if (parameters.targetLiveOffsetUs == C.TIME_UNSET) threshold * 1000L
             else minOf(threshold * 1000L, parameters.targetLiveOffsetUs / 2)
         return parameters.bufferedDurationUs / parameters.playbackSpeed >= thresholdUs ||
