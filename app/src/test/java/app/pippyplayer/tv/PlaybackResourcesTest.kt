@@ -43,6 +43,25 @@ class PlaybackResourcesTest {
     private fun parameters(id: PlayerId, us: Long, rebuffering: Boolean = false) =
         LoadControl.Parameters(id, timeline, period, 0L, us, 1f, true, rebuffering, C.TIME_UNSET, C.TIME_UNSET)
 
+    @Test fun changingSpeedReevaluatesTheSameBufferedMediaDuration() {
+        val control = PipLoadControl(3000)
+        val id = PlayerId("speed")
+        control.register(id.name, 3000)
+        control.onPrepared(id)
+        control.onTracksSelected(parameters(id, 0), TrackGroupArray.EMPTY, emptyArray())
+        fun at(speed: Float) = LoadControl.Parameters(
+            id, timeline, period, 0L, 12_000_000L, speed, true, true, C.TIME_UNSET, C.TIME_UNSET)
+
+        // 12 seconds of media cover 2 seconds at 6x, 3 at 4x and 24 at half speed.
+        assertFalse(control.shouldContinueLoading(at(1f)))
+        assertTrue(control.shouldContinueLoading(at(6f)))
+        assertFalse(control.shouldStartPlayback(at(6f)))
+        assertTrue(control.shouldStartPlayback(at(4f)))
+        assertFalse(control.shouldContinueLoading(at(0.5f)))
+        assertTrue(control.shouldStartPlayback(at(0.5f)))
+        control.onReleased(id)
+    }
+
     @Test fun aSingleFastDecoderUsesSpareBytesUntilAnotherPlayerJoins() {
         val control = PipLoadControl(3000)
         val id = PlayerId("fast")

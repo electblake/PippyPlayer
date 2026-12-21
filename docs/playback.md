@@ -8,7 +8,7 @@ Portrait, landscape, square and ultrawide videos retain their aspect ratio. Wind
 
 ## Buffering and rendition selection
 
-- Forward buffering targets 10–20 seconds, within a shared 32 MiB compressed-sample budget and no retained back buffer. Each active player receives at most 16 MiB or an equal share of the combined budget, whichever is smaller. Startup waits for 1.5 seconds; rebuffering defaults to 3 seconds. Media3 also considers byte limits and end of source when deciding readiness. These are targets, not guarantees or total process-memory limits.
+- Forward buffering targets 10–20 seconds, within a shared 32 MiB compressed-sample budget and no retained back buffer. A single player targets up to 16 MiB below 3× and 24 MiB at 3× or faster. With multiple players, each gets an equal share of the combined budget. Startup waits for 1.5 seconds; rebuffering defaults to 3 seconds. Media3 also considers byte limits and end of source when deciding readiness. These are targets, not guarantees or total process-memory limits.
 - Up to 3 seconds of the next playlist item is preloaded only with one active player, after its current buffer is filled and within its sample budget. Multiple active players do not preload upcoming items. In-flight reads can overshoot allocation targets; these are not codec/GPU or total process-memory limits.
 - HLS/DASH track selection prefers video within 1280×720 and 30 fps. This selects existing tracks; it does not resize encoded video. A single higher-resolution source still requires decoding its original resolution.
 - DLNA ranks advertised HTTP video resources: largest known resolution within 1280×720 (either orientation), then smallest known resolution above that budget, then resources with unknown resolution in server order. It does not request transcoding. Frame rate is constrained for adaptive tracks, not inferred from DLNA resolution metadata.
@@ -37,15 +37,17 @@ Clear playlist cache removes only cached playlist metadata. Saved sources, displ
 
 Caching avoids repeated playlist downloads and parsing; it does not reduce the decoder resources needed by simultaneous videos or establish a fix for a device-wide freeze.
 
-## High-speed playback
+## Playback speed and buffering
 
-At 3×, 4× and 6×, both automatic stages and the manual speed control use the same frame selection. When the source frame rate multiplied by playback speed exceeds 60 frames per second, the renderer targets every other frame. Above 120 it targets every fourth frame. It always keeps the frames needed to decode other pictures. The actual rate depends on the stream's reference structure.
+Manual speed and both automatic stages use ExoPlayer's `setPlaybackSpeed` on the active and incoming players. The [default Media3 renderer](https://developer.android.com/reference/androidx/media3/exoplayer/DefaultRenderersFactory) decides when to discard late inputs and outputs. There is no fixed frame-skipping schedule.
 
-This optimization requires a known frame rate, a known stream end and samples marked as disposable by Media3. It preserves key frames, stream boundaries, encrypted samples and supplemental data. It changes neither audio timestamps nor the amount of source data needed. Faster playback still needs enough network throughput. Below 3×, Media3 handles late frames as usual.
+The load control measures remaining playback time at the effective speed. For example, 12 seconds of buffered media last 24 seconds at 0.5×, 3 seconds at 4× and 2 seconds at 6×. Sustaining 4× on a 5 Mbps stream requires about 20 Mbps on average. A larger buffer can cover brief dips in throughput. It still drains if delivery stays below consumption.
 
-Server progress events distinguish deliberate input skips (`skippedInput`), skipped decoder outputs (`skippedOutput`) and late input drops (`droppedInput`). Compare them with `queued`, `rendered`, `dropped` and `playableMs` when investigating stalls.
+Check `playableMs` and the buffering state when playback stalls. If data remains available, compare `queued`, `rendered`, `dropped`, `skippedInput`, `skippedOutput` and `droppedInput` to investigate decoding and presentation.
 
-### Emulator comparison for SZ-368
+### Historical comparison of v0.67.0 and v0.67.1
+
+The v0.67.1 experiment selected every second or fourth frame when dependencies permitted. The current renderer uses the v0.67.0 policy.
 
 The Google TV API 36 x86_64 emulator used `c2.goldfish.h264.decoder` with a local 1080p30 H.264 MP4, three B frames between references and AAC audio. Each row compares v0.67.0 → v0.67.1 over about ten seconds after startup. Stage two followed 2×. Gap counts come from SurfaceFlinger presentation timestamps. CPU is app process time as a percentage of one core. PSS is a single process memory sample.
 
