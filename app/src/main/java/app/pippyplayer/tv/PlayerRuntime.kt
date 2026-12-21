@@ -24,6 +24,8 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import android.view.View
 import androidx.core.view.isVisible
+import androidx.core.view.doOnPreDraw
+import androidx.core.graphics.drawable.toDrawable
 import android.view.WindowManager
 import org.json.JSONObject
 import kotlinx.coroutines.CompletableDeferred
@@ -173,6 +175,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     private var incoming: Incoming? = null
+    val fading get() = incoming?.started == true
     // Alternate names keep both decoders distinct in the shared load control.
     private var alternate = false
     private val fadeTick = Runnable { advanceFade() }
@@ -202,6 +205,11 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         next.player.removeAnalyticsListener(next)
         next.player.release()
         picture.removeView(next.view)
+        videoSurface.alpha = 1f
+        if (next.started) {
+            restoreFraming()
+            personPreview.update()
+        }
         player.volume = volume / 100f
     }
 
@@ -249,12 +257,28 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         }
         if (!next.started && next.player.playbackState == Player.STATE_READY) {
             next.started = true
+            picture.removeCallbacks(animateFrame)
+            personPreview.stop(restore = false)
             next.player.play()
         }
         if (next.started && next.rendered) {
-            // Source-over gives the outgoing image weight 1 - t. Window alpha applies once.
+            // Fit the new aspect inside the stationary outgoing window until promotion.
+            val size = next.player.videoSize
+            if (size.width > 0 && size.height > 0) {
+                val ratio = size.width * size.pixelWidthHeightRatio / size.height / aspect
+                next.view.pivotX = next.view.width * position.column / 4f
+                next.view.pivotY = when (position.gravity and Gravity.VERTICAL_GRAVITY_MASK) {
+                    Gravity.TOP -> 0f
+                    Gravity.BOTTOM -> next.view.height.toFloat()
+                    else -> next.view.height / 2f
+                }
+                next.view.scaleX = minOf(1f, ratio)
+                next.view.scaleY = minOf(1f, 1f / ratio)
+            }
             next.weight = (1f - remaining / duration).coerceIn(0f, 1f)
             next.view.alpha = next.weight
+            // With different shapes the incoming layer cannot cover the old edges.
+            if (next.view.scaleX < .999f || next.view.scaleY < .999f) videoSurface.alpha = 1f - next.weight
             applyVolume()
         }
         main.postDelayed(fadeTick, 16)
@@ -272,12 +296,16 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
     private fun promote(next: Incoming) {
         main.removeCallbacks(fadeTick)
+        personPreview.stop(restore = false)
         incoming = null
         val outgoing = player
         val previous = videoSurface
         player = next.player
         alternate = !alternate
         videoSurface = next.view
+        videoSurface.scaleX = 1f
+        videoSurface.scaleY = 1f
+        restoreFraming()
         videoSurface.alpha = 1f
         queue.select(next.index)
         frameGeneration++
@@ -357,7 +385,6 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
     private fun applyFraming() {
         updateTransform(videoSurface)
-        incoming?.let { updateTransform(it.view) }
         personPreview.overlay.invalidate()
     }
 
@@ -419,7 +446,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             override fun gatherTransparentRegion(region: android.graphics.Region?): Boolean {
                 // SurfaceView enables region tracking for the lifetime of the window.
                 // Its axis-aligned hole would clip a rotated TextureView after switching.
-                if (videoSurface is TextureView) {
+                if (videoSurface is TextureView || picture.foreground != null) {
                     region?.setEmpty()
                     return false
                 }
@@ -462,6 +489,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             }
             override fun onRenderedFirstFrame() {
                 frameReady = true
+                revealAfterLayout()
                 personPreview.update()
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -474,6 +502,11 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
                 }
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady) faceSpeed.stop()
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
+                    player.pauseAtEndOfMediaItems && playWhenLoaded && !globallyPaused) {
+                    next()
+                }
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id PLAY_WHEN_READY value=$playWhenReady reason=$reason")
                 scheduleProgress()
             }
@@ -482,6 +515,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             }
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                 frameGeneration++
+                if (oldPosition.mediaItemIndex != newPosition.mediaItemIndex ||
+                    reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+                    resetItemFraming()
+                }
                 personPreview.update()
                 faceSpeed.reset()
                 face.skip.restart()
@@ -505,7 +542,12 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             }
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
-                    aspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                    val nextAspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                    if (settings.autoCenter && aspect != nextAspect) {
+                        coverFrame()
+                        if (frameReady) revealAfterLayout()
+                    }
+                    aspect = nextAspect
                     personPreview.update()
                     updateWindow()
                 }
@@ -797,14 +839,60 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         }
     }
 
+    // Gapless decoding can submit the next picture before the discontinuity
+    // callback reaches the UI. Resume at the boundary after resetting the view.
+    private fun updateItemBoundary() {
+        player.pauseAtEndOfMediaItems = settings.autoCenter && !settings.crossfade &&
+            !settings.repeatOne && queue.hasNext
+    }
+
+    private fun resetItemFraming() {
+        personPreview.stop(restore = false)
+        restoreFraming()
+    }
+
+    private fun coverFrame() {
+        picture.foreground = android.graphics.Color.BLACK.toDrawable()
+        // Recompute the SurfaceView hole when the shutter covers the decoder.
+        window.requestTransparentRegion(picture)
+    }
+
+    private fun revealAfterLayout() {
+        val cover = picture.foreground ?: return
+        // First-frame callbacks can precede the surface resize. Wait for the
+        // resized window to draw before revealing the new buffer.
+        picture.invalidate()
+        picture.doOnPreDraw {
+            picture.postOnAnimation {
+                if (picture.foreground === cover) {
+                    picture.foreground = null
+                    window.requestTransparentRegion(picture)
+                }
+            }
+        }
+    }
+
+    private fun prepareItemSeek() {
+        cancelFade()
+        // SurfaceView can retain its old buffer through an aspect change.
+        // Cover both surface types beneath the loading indicator until rendering.
+        if (settings.autoCenter) coverFrame()
+        frameReady = false
+        resetItemFraming()
+    }
+
     fun next() {
         if (!queue.hasNext) return
+        prepareItemSeek()
         if (settings.crossfade) jump(1)
-        else { player.seekToNextMediaItem(); resume() }
+        else {
+            player.seekToNextMediaItem()
+            resume()
+        }
     }
     fun previous() {
         if (queue.hasPrevious) {
-            cancelFade()
+            prepareItemSeek()
             player.seekToPreviousMediaItem()
             resume()
         }
@@ -888,6 +976,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         cancelFade()
         player.toggleRepeatOne()
         settings.repeatOne = player.repeatMode == Player.REPEAT_MODE_ONE
+        updateItemBoundary()
         updateCrossfadeClock()
     }
     fun stop() {
@@ -934,6 +1023,8 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         }
 
     private fun updateTransform(view: View) {
+        // The incoming decoder has no detections until promotion.
+        val framing = if (view === videoSurface) this.framing else motion.viewport.manual
         if (view is TextureView) {
             // Zoom the source first, then transform around the visible window after asymmetric cropping.
             val params = view.layoutParams as FrameLayout.LayoutParams
@@ -999,7 +1090,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         if (panY != null) settings.panY = panY
         if (centeringSeconds != null) settings.centeringSeconds = centeringSeconds
         if (centeringEasing != null) settings.centeringEasing = centeringEasing
-        if (autoCenter != null) settings.autoCenter = autoCenter
+        if (autoCenter != null) {
+            settings.autoCenter = autoCenter
+            updateItemBoundary()
+        }
         if (showPersonBounds != null) settings.showPersonBounds = showPersonBounds
         if (autoCenter != null || showPersonBounds != null || centeringSeconds != null || centeringEasing != null) personPreview.update()
         if (opacity != null) settings.opacity = opacity
@@ -1033,7 +1127,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     fun loadQueue() {
         faceSpeed.reset()
         cancelFade()
-        personPreview.stop()
+        resetItemFraming()
         frameReady = false
         frameGeneration++
         cancelErrorAction()
@@ -1045,6 +1139,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             return
         }
         updatingQueueWindow = true
+        updateItemBoundary()
         readRating()
         player.setMediaItems(queue.windowItems(includeNext = !settings.crossfade), queue.index - queue.windowStart, 0L)
         updatingQueueWindow = false
@@ -1059,6 +1154,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         cancelFade()
         DiagnosticLog.write(this, "player=$id QUEUE_WINDOW begin index=${queue.index} current=${player.currentMediaItem?.mediaId}")
         updatingQueueWindow = true
+        updateItemBoundary()
         val items = queue.windowItems(includeNext = !settings.crossfade)
         // Retain matching MediaSources, including the next item's preloaded samples.
         val wanted = items.map { it.mediaId }.toSet()
@@ -1109,6 +1205,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             " playWhenReady=${player.playWhenReady} suppression=${player.playbackSuppressionReason}" +
             " mediaId=${player.currentMediaItem?.mediaId} queueIndex=${queue.index}/${queue.count} prepared=${player.mediaItemCount}" +
             " positionMs=$position positionDeltaMs=${previousProgressPosition?.let { position - it }}" +
+            " speed=${player.playbackParameters.speed} playableMs=${(player.totalBufferedDuration / player.playbackParameters.speed).toLong()}" +
             " bufferedMs=${player.totalBufferedDuration} loading=${player.isLoading} sourceLoading=${sourceRequest.loading}" +
             " rendered=${counters?.renderedOutputBufferCount} renderedDelta=${counters?.let { current -> previous?.let { current.renderedOutputBufferCount - it.displayed } }}" +
             " queued=${counters?.queuedInputBufferCount} dropped=${counters?.droppedBufferCount}" +
@@ -1251,10 +1348,10 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         "suppression=${player.playbackSuppressionReason}  rendered=${player.videoDecoderCounters?.renderedOutputBufferCount}"
 
     fun release() {
+        cancelFade()
         personPreview.stop()
         face.skip.stop()
         faceSpeed.stop()
-        cancelFade()
         DiagnosticLog.write(this, "player=$id RELEASE begin")
         sourceRequest.cancel()
         clearRating()

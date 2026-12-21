@@ -79,6 +79,14 @@ internal class FaceSpeedMonitor(private val runtime: PlayerRuntime, private val 
     }
 
     fun playing() {
+        // Keep the requested rate through a rebuffer so load control budgets
+        // playable time at that rate instead of restarting both speed stages.
+        if (runtime.settings.faceSpeedEnabled && runtime.player.playWhenReady &&
+            runtime.player.playbackState == androidx.media3.common.Player.STATE_BUFFERING) {
+            job?.cancel()
+            job = null
+            return
+        }
         if (!runtime.settings.faceSpeedEnabled || !runtime.player.isPlaying) {
             stop()
             return

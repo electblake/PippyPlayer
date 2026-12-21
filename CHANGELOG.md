@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.65.1] - 2026-12-21
+
+### Fixed
+
+- Reset automatic pan and zoom between playlist items and preserved each video’s proportions during crossfades.
+- Moved video frame capture off the main thread so face detection no longer blocks remote input while waiting for a texture copy.
+- Kept automatic playback speed through buffering and allowed a single player at 3× or faster to use more of the shared buffer.
+
 ## [0.65.0] - 2026-12-20
 
 ### Added

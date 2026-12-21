@@ -165,6 +165,30 @@ class PlayerRuntimeTest {
         runtime.release()
     }
 
+    @Test fun navigationDropsTemporaryFramingAndPreservesManualZoom() {
+        val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
+        runtime.settings.centeringSeconds = 0f
+        runtime.configure(null, null, 1.2f, null, panX = 50, autoCenter = true)
+        runtime.queue.load(List(2) { PlaylistEntry("http://media.test/$it.mp4", null) })
+        runtime.loadQueue()
+        assertTrue(runtime.player.pauseAtEndOfMediaItems)
+        val surface = runtime.videoSurface
+        val manualX = surface.translationX
+        val edge = android.graphics.RectF(.8f, .4f, .9f, .6f)
+        runtime.follow(edge)
+        assertTrue(surface.scaleX > 2f)
+        runtime.next()
+        assertFalse(runtime.player.pauseAtEndOfMediaItems)
+        assertNotNull(runtime.picture.foreground)
+        assertEquals(1.2f, surface.scaleX)
+        assertEquals(manualX, surface.translationX)
+        runtime.follow(edge)
+        runtime.previous()
+        assertEquals(1.2f, surface.scaleX)
+        assertEquals(50, runtime.settings.panX)
+        runtime.release()
+    }
+
     @Test fun replacingVideoInvalidatesSamplesUntilFirstFrame() {
         val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
         val entry = PlaylistEntry("http://media.test/first.mp4", null)

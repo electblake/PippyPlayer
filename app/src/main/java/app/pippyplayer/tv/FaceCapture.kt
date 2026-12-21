@@ -4,6 +4,9 @@ import android.content.Context
 import android.util.Base64
 import java.io.ByteArrayOutputStream
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
 import android.os.SystemClock
 import android.view.PixelCopy
 import android.view.SurfaceView
@@ -22,19 +25,42 @@ internal suspend fun PlayerRuntime.frame(maxSide: Int = 960, raw: Boolean = fals
     val width = (view.width * scale).roundToInt()
     val height = (view.height * scale).roundToInt()
     val time = SystemClock.elapsedRealtime()
-    if (view is TextureView && !raw) return view.getBitmap(width, height)?.let { Sample(it, time) }
+    val generation = frameGeneration
+    val transform = if (view is TextureView && !raw) view.getTransform(Matrix()) else null
+    if (transform != null && !transform.isIdentity) {
+        transform.preScale(view.width.toFloat() / width, view.height.toFloat() / height)
+        transform.postScale(width.toFloat() / view.width, height.toFloat() / view.height)
+    }
     val surface = if (view is TextureView) android.view.Surface(view.surfaceTexture ?: return null)
         else (view as SurfaceView).holder.surface
     if (!surface.isValid) {
         if (view is TextureView) surface.release()
         return null
     }
+    // PixelCopy submission itself can wait for a GPU fence on older Android.
+    // Keep the owned texture surface alive until completion, even after cancellation.
     val image = createBitmap(width, height)
-    return suspendCancellableCoroutine { continuation ->
-        PixelCopy.request(surface, image, { status ->
-            if (view is TextureView) surface.release()
-            continuation.resume(if (status == PixelCopy.SUCCESS) Sample(image, time) else null)
-        }, main)
+    val status = suspendCancellableCoroutine { continuation ->
+        Dispatchers.IO.dispatch(continuation.context) {
+            PixelCopy.request(surface, image, { result ->
+                if (view is TextureView) surface.release()
+                continuation.resume(result)
+            }, main)
+        }
+    }
+    if (PlayerState.debugEnabled && view is TextureView) {
+        android.util.Log.d("FrameCopy", "id=$id generation=$generation status=$status ms=${SystemClock.elapsedRealtime() - time}")
+    }
+    if (status != PixelCopy.SUCCESS || generation != frameGeneration || view !== videoSurface) {
+        image.recycle()
+        return null
+    }
+    if (transform == null || transform.isIdentity) return Sample(image, time)
+    return withContext(Dispatchers.Default) {
+        val output = createBitmap(width, height)
+        Canvas(output).drawBitmap(image, transform, Paint(Paint.FILTER_BITMAP_FLAG))
+        image.recycle()
+        Sample(output, time)
     }
 }
 

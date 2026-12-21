@@ -43,6 +43,29 @@ class PlaybackResourcesTest {
     private fun parameters(id: PlayerId, us: Long, rebuffering: Boolean = false) =
         LoadControl.Parameters(id, timeline, period, 0L, us, 1f, true, rebuffering, C.TIME_UNSET, C.TIME_UNSET)
 
+    @Test fun aSingleFastDecoderUsesSpareBytesUntilAnotherPlayerJoins() {
+        val control = PipLoadControl(3000)
+        val id = PlayerId("fast")
+        val second = PlayerId("other")
+        control.register(id.name, 3000)
+        control.onPrepared(id)
+        control.onTracksSelected(parameters(id, 0), TrackGroupArray.EMPTY, emptyArray())
+        val allocator = control.getAllocator(id)
+        fun load(speed: Float) = control.shouldContinueLoading(LoadControl.Parameters(
+            id, timeline, period, 0L, 6_000_000L, speed, true, false, C.TIME_UNSET, C.TIME_UNSET))
+        val samples = List(16 * 1024 * 1024 / allocator.individualAllocationLength) { allocator.allocate() }
+        assertFalse(load(2f))
+        assertTrue(load(3f))
+        assertTrue(load(6f))
+        control.onPrepared(second)
+        assertFalse(load(6f))
+        control.onReleased(second)
+        val extra = List(8 * 1024 * 1024 / allocator.individualAllocationLength) { allocator.allocate() }
+        assertFalse(load(6f))
+        (samples + extra).forEach(allocator::release)
+        control.onReleased(id)
+    }
+
     @Test fun threePlayersShareBudgetAndCannotPreloadUntilOthersStop() {
         val control = PipLoadControl(3000)
         val ids = (1..3).map { PlayerId("$it") }

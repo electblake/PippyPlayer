@@ -27,7 +27,12 @@ internal class PipLoadControl(private val rebufferMs: Int) : LoadControl {
     val allocatedBytes get() = allocator.totalBytesAllocated
     fun register(name: String, thresholdMs: Int) { thresholds[name] = thresholdMs }
     fun unregister(name: String) { thresholds.remove(name) }
-    private fun targetBytes() = minOf(16 * 1024 * 1024, TOTAL_SAMPLE_BYTES / maxOf(1, active.size))
+    // At 6x, 16 MiB of 5 Mbps video lasts barely four seconds. A lone fast
+    // decoder can use another 8 MiB. Keep headroom for a joining decoder.
+    private fun targetBytes(speed: Float = 1f): Int {
+        val limit = if (speed >= 3f) 24 else 16
+        return minOf(limit * 1024 * 1024, TOTAL_SAMPLE_BYTES / maxOf(1, active.size))
+    }
     override fun onPrepared(playerId: PlayerId) { active.add(playerId); loading[playerId] = false; delegate.onPrepared(playerId) }
     override fun onTracksSelected(parameters: LoadControl.Parameters, trackGroups: TrackGroupArray,
         trackSelections: Array<out ExoTrackSelection?>) = delegate.onTracksSelected(parameters, trackGroups, trackSelections)
@@ -47,14 +52,14 @@ internal class PipLoadControl(private val rebufferMs: Int) : LoadControl {
             (bufferedMs < maxOf(20_000, threshold) && loading.getValue(parameters.playerId))
         loading[parameters.playerId] = wantsData
         return wantsData && allocatedBytes < TOTAL_SAMPLE_BYTES &&
-            getAllocator(parameters.playerId).totalBytesAllocated < targetBytes()
+            getAllocator(parameters.playerId).totalBytesAllocated < targetBytes(parameters.playbackSpeed)
     }
     override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
         val threshold = if (parameters.rebuffering) thresholds.getValue(parameters.playerId.name) else 1500
         val thresholdUs = if (parameters.targetLiveOffsetUs == C.TIME_UNSET) threshold * 1000L
             else minOf(threshold * 1000L, parameters.targetLiveOffsetUs / 2)
         return parameters.bufferedDurationUs / parameters.playbackSpeed >= thresholdUs ||
-            getAllocator(parameters.playerId).totalBytesAllocated >= targetBytes()
+            getAllocator(parameters.playerId).totalBytesAllocated >= targetBytes(parameters.playbackSpeed)
     }
     override fun shouldContinuePreloading(playerId: PlayerId, timeline: Timeline,
         mediaPeriodId: MediaPeriodId, bufferedDurationUs: Long): Boolean =

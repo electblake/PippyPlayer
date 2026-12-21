@@ -110,14 +110,14 @@ internal class PersonPreview(private val owner: PlayerRuntime) {
     private var current: Source? = null
     private data class Source(val generation: Long, val aspect: Float, val rotation: Int)
 
-    fun stop() {
+    fun stop(restore: Boolean = true) {
         if (current == null) return
         job?.cancel()
         job = null
         current = null
         lastSeen = 0L
         show(null)
-        owner.restoreFraming()
+        if (restore) owner.restoreFraming()
     }
 
     private fun show(box: RectF?) {
@@ -138,6 +138,7 @@ internal class PersonPreview(private val owner: PlayerRuntime) {
     }
 
     fun update() {
+        if (owner.fading) return
         if ((!owner.settings.showPersonBounds && !owner.settings.autoCenter) ||
             !owner.player.isPlaying || !owner.frameReady) return stop()
         val source = Source(owner.frameGeneration, owner.aspect, owner.settings.rotation)
@@ -168,6 +169,7 @@ internal class PersonPreview(private val owner: PlayerRuntime) {
                         }
                     }
                     withContext(Dispatchers.Main) {
+                        if (current !== source || owner.frameGeneration != source.generation) return@withContext
                         show(box)
                         retarget()
                     }
