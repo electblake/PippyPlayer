@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pair TV Device"
+  short_description: "Pair a physical Android TV over wireless ADB"
+  default_prompt: "Use $pair-tv-device to pair my TV and verify its ADB connection."

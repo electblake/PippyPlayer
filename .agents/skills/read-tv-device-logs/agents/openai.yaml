@@ -1,0 +1,4 @@
+interface:
+  display_name: "Read TV Device Logs"
+  short_description: "Inspect Android TV crash and freeze evidence"
+  default_prompt: "Use $read-tv-device-logs to investigate the last playback failure on my paired TV."
