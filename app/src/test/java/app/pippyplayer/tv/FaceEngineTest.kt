@@ -75,15 +75,14 @@ class FaceEngineTest {
         Robolectric.buildActivity(MainActivity::class.java).setup().close()
     }
 
-    @Test fun faceRunAppearsInRemoteAndTvLogsWithPrivateDetailsRedacted() {
+    @Test fun faceRunAppearsInRemoteLogsWithPrivateDetailsRedacted() {
         val app = RuntimeEnvironment.getApplication()
         val run = FaceRun(app, "sample-player")
         run.stage("test") { run.log("match=false https://example.org/private") }
-        for (report in listOf(DiagnosticLog.read(app), DiagnosticLog.tail(app))) {
-            assertTrue(report.contains("Facial Recognition run=${run.id} player=sample-player"))
-            assertTrue(report.contains("match=false [redacted]"))
-            assertFalse(report.contains("example.org/private"))
-        }
+        val report = DiagnosticLog.tail(app)
+        assertTrue(report.contains("Facial Recognition run=${run.id} player=sample-player"))
+        assertTrue(report.contains("match=false [redacted]"))
+        assertFalse(report.contains("example.org/private"))
     }
 
     @Test fun distancesUseNormalizedVectors() {

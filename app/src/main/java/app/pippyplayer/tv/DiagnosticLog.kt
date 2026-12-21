@@ -51,11 +51,6 @@ internal object DiagnosticLog {
         writer.submit {}.get()
     }
 
-    fun read(context: Context): String = writer.submit<String> {
-        context.filesDir.listFiles()!!.filter { it.name == CURRENT || it.name == PREVIOUS }
-            .sortedBy { if (it.name == PREVIOUS) 0 else 1 }.joinToString("") { redact(it.readText()) }
-    }.get()
-
     fun tail(context: Context): String = writer.submit<String> {
         var remaining = 64 * 1024
         val chunks = mutableListOf<String>()

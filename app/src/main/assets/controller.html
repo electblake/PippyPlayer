@@ -62,7 +62,10 @@ body.dark{
 }
 .player-heading:has(.player-kind[hidden])::before{margin-right:auto}
 #noPlayers:not([hidden]){display:flex;align-items:center;gap:12px;margin-block:16px}
-main{max-width:520px;margin:auto}
+#outage pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow:auto;user-select:text}
+.log-actions{display:flex;flex-wrap:wrap;gap:8px}
+.log-actions button{flex:auto;margin:0}
+main,#outage{max-width:520px;margin:auto}
 .card{background:var(--surface-container-low);border-radius:20px;padding:16px}
 label,legend,summary{display:block;font-size:14px;font-weight:600}
 summary{display:list-item;cursor:pointer;line-height:44px}
@@ -73,7 +76,7 @@ input,select,textarea{border-radius:10px}
 }
 button{box-sizing:border-box;--_size:48px;min-width:0;background:var(--accent);color:white}
 button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,textarea:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-.player-navigation>button,#copyLogs{background:linear-gradient(125deg,var(--brand-blue),var(--brand-purple))}
+.player-navigation>button,.log-actions button{background:linear-gradient(125deg,var(--brand-blue),var(--brand-purple))}
 .control-group[open]>summary{color:var(--primary)}
 .face-controls output{display:block;margin-block:8px;font-size:14px}
 .face-controls output:empty{display:none}
@@ -94,11 +97,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .playback [data-action=favourite]{font-size:24px}
 [data-control="nowPlaying"]{text-align:center;font-variant-numeric:tabular-nums}
 .playback svg{width:24px;height:24px;fill:currentColor}.playback .seek{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.playback .seek text{fill:currentColor;stroke:none;font:700 10px system-ui,sans-serif}.jump button{font-size:14px}.timeline{font-variant-numeric:tabular-nums}
-.frame-drops{display:flex;align-items:center;gap:8px;text-align:left}
-.frame-drops:has(span:empty){display:none}
-.frame-drops span{flex:1;min-width:0}
-.frame-drops .copy-message{flex:none;width:44px;height:44px;padding:10px;margin:0;background:transparent;color:var(--primary)}
-.frame-drops{font-size:13px;line-height:1.4;white-space:pre-line;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .playback.seek-times{grid-template-columns:repeat(4,minmax(0,1fr))}
 .loop-playlist{display:flex;align-items:center;justify-content:space-between;min-height:48px;cursor:pointer}
 .loop-playlist input[type=checkbox]{appearance:none;width:46px;height:28px;border-radius:16px;background:var(--surface-variant);border:2px solid var(--outline);cursor:pointer}
@@ -193,10 +191,6 @@ body.dark :is(.player-heading button:not([data-delete-player]),.reset-range){bac
 .playlist-actions button{padding:0 12px}
 [data-control="centeringSeconds"],[data-control="skipDelay"],[data-control="secondDelay"],[data-control="absentDelay"],[data-control="playlistLimit"]{width:100%;font-size:16px;padding:12px;border:1px solid var(--outline);background:var(--surface);color:var(--on-surface);margin:4px 0 8px}
 #developerTools>section+section{margin-top:24px}
-#logFilters{display:flex;flex-wrap:wrap;gap:0 16px;margin:8px 0}
-#logFilters label{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
-#logFilters input{width:18px;height:18px;accent-color:var(--primary)}
-#diagnosticLogs{width:100%;height:20rem;resize:vertical;overflow:auto;white-space:pre;font:12px/1.5 monospace;background:var(--surface);color:var(--on-surface);border:1px solid var(--outline);padding:8px;margin-top:12px}
 [data-type="DEFAULT"]{--accent:#205c99}
 [data-type="STASH_DLNA"]{--accent:#6b4c3a}
 [data-type="STASH_API"]{--accent:#8c4a15}
@@ -287,7 +281,6 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <label for="playbackSpeed">Default playback speed</label>
 <select id="playbackSpeed" data-row="speed"></select>
 <div class="range"><label for="volume">Volume <output id="volumeValue">50%</output></label><div class="slider"><input type="range" id="volume" name="volume" min="0" max="100" value="50"><span></span></div></div>
-<p class="frame-drops" data-row="frameDrops"><span></span><button type="button" class="copy-message" aria-label="Copy message" title="Copy message"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg></button></p>
 </details>
 <details name="controls" data-group="playlist" class="card control-group"><summary data-selection-title>Playlist</summary><label data-source-label for="url">Video URL</label><input id="url" name="url" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" required>
 <div id="tagFilter" hidden>
@@ -375,17 +368,24 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <label for="playbackErrors">Playback errors</label>
 <select id="playbackErrors"><option value="WAIT">Wait for Next</option><option value="NEXT">Next after 3 seconds</option><option value="TRANSCODE">Try transcode</option></select>
 <section><label for="debugEnabled" style="display:flex;align-items:center;gap:10px;margin:18px 0 0"><input id="debugEnabled" type="checkbox" role="switch" style="accent-color:var(--primary);width:20px;height:20px">Debug info on TV and remote</label><div id="debugPanel" hidden><pre id="debugInfo" style="white-space:pre-wrap;font-size:13px;overflow-wrap:anywhere"></pre></div></section>
-<section id="diagnosticPanel">
-<div id="logFilters" role="group" aria-label="Log sources">
-<label><input type="checkbox" value="remote" checked>Remote/UI</label>
-<label><input type="checkbox" value="server" checked>Server</label>
-<label><input type="checkbox" value="player" checked>Player</label>
-<label><input type="checkbox" value="app" checked>App/device</label>
-</div>
-<button id="copyLogs" aria-live="polite" type="button" disabled>Copy logs</button>
-<textarea id="diagnosticLogs" aria-label="Diagnostic logs" readonly spellcheck="false" wrap="off"></textarea>
+<section class="log-actions">
+<button id="copyServer" type="button" aria-live="polite">Copy server logs</button>
+<button id="copyRemote" type="button" aria-live="polite">Copy remote logs</button>
 </section>
 </details></main>
+<section id="outage" class="card" hidden aria-labelledby="offlineTitle">
+<h2 id="offlineTitle" tabindex="-1">TV server unavailable</h2>
+<p id="lastConnection"></p>
+<button id="checkConnection" type="button">Check connection</button>
+<p id="snapshotTime"></p>
+<pre id="serverReport"></pre>
+<details><summary>Remote errors</summary><pre id="browserReport"></pre></details>
+<div class="log-actions">
+<button id="copySnapshot" type="button" aria-live="polite">Copy server logs</button>
+<button id="sendLogs" type="button">Send logs</button>
+<button id="copyOffline" type="button" aria-live="polite">Copy remote logs</button>
+</div>
+</section>
 <script>
 const theme=matchMedia('(prefers-color-scheme: dark)');
 function updateTheme(){document.body.classList.toggle('dark',theme.matches);}
@@ -415,7 +415,7 @@ let activePlayerId;
 let latestRevision=-1;
 // Keep browser-side failures even if the controller cannot reach the TV.
 const connection=document.querySelector('#controllerError');
-const remoteErrors=[];
+const remoteLogs=[new Date().toISOString()+' REMOTE UI started'];
 const recorded=new WeakSet();
 function redact(text){
     return text.replace(/\b[\w+.-]+:\/\/[^\s)]+/gi,'[URL]')
@@ -431,9 +431,9 @@ function recordRemoteError(path,failure,method){
     }
     const detail=redact(failure?.stack??String(failure));
     const body='REMOTE '+method+' '+path.split('?')[0]+' '+detail;
-    remoteErrors.push({time:new Date().toISOString(),source:'remote',body,count:1});
-    if(remoteErrors.length>100)remoteErrors.shift();
-    if(developerTools.open)renderLogs();
+    remoteLogs.push(new Date().toISOString()+' '+body);
+    if(remoteLogs.length>100)remoteLogs.shift();
+    if(!outage.hidden)browserReport.textContent=remoteLogs.join('\n');
 }
 window.addEventListener('error',event=>recordRemoteError('script',event.error??event.message,'UI'));
 window.addEventListener('unhandledrejection',event=>recordRemoteError('promise',event.reason,'UI'));
@@ -445,7 +445,7 @@ async function sharedRequest(path,options,error=document.querySelector('#request
     const method=options?.method??'GET';
     let response;
     try {
-        response=await fetch(base+path,options);
+        response=await fetch(base+path,method==='POST'?{...options,signal:commands.signal}:options);
         if(!response.ok)throw new Error(response.status+' '+response.statusText+'\n'+await response.text());
         if(error.dataset.path===path)error.hidden=true;
         return response;
@@ -460,15 +460,60 @@ async function sharedRequest(path,options,error=document.querySelector('#request
         throw failure;
     }
 }
-let reconnecting;
+const main=document.querySelector('main');
+const outage=document.querySelector('#outage');
+const browserReport=document.querySelector('#browserReport');
+const checkConnection=document.querySelector('#checkConnection');
+const copySnapshot=document.querySelector('#copySnapshot');
+let commands=new AbortController();
+let failures=0,lastConnected,reconnecting;
+let serverLogs='',capturedAt,nextSnapshot=0;
+function rememberLogs(text){
+    serverLogs=redact(text);
+    capturedAt=new Date();
+    nextSnapshot=performance.now()+10000;
+}
+function showOutage(){
+    commands.abort();
+    nextSnapshot=0;
+    if(playerTypes.open)playerTypes.close();
+    main.hidden=true;
+    outage.hidden=false;
+    document.querySelector('#lastConnection').textContent=lastConnected?'Last connected '+lastConnected.toLocaleString():'No connection yet';
+    document.querySelector('#snapshotTime').textContent=serverLogs?'Server logs captured '+capturedAt.toLocaleString():'No TV logs received';
+    document.querySelector('#serverReport').textContent=serverLogs;
+    copySnapshot.disabled=!serverLogs;
+    browserReport.textContent=remoteLogs.join('\n');
+    document.querySelector('#offlineTitle').focus();
+}
+async function fetchState(){
+    const epoch=commands;
+    const checking=!outage.hidden;
+    const snapshot=performance.now()>=nextSnapshot;
+    let received=false;
+    try{
+        const response=await sharedRequest('/state',{signal:AbortSignal.timeout(5000),cache:'no-store',
+            headers:snapshot?{'X-Diagnostics':'snapshot'}:{}});
+        const state=await response.json();
+        received=true;
+        if(epoch!==commands||(!checking&&epoch.signal.aborted))return;
+        if(snapshot&&state.serverLogs!==undefined)rememberLogs(state.serverLogs);
+        lastConnected=new Date();
+        failures=0;
+        return state;
+    }finally{
+        if(!received&&epoch===commands&&++failures===2)showOutage();
+    }
+}
 async function readState(){
     if(reconnecting)return reconnecting;
-    const read=sharedRequest('/state',{signal:AbortSignal.timeout(8000)}).then(response=>response.json());
-    if(connection.hidden)return read;
-    reconnecting=read;
-    try{return await read;}
-    finally{reconnecting=undefined;}
+    if(connection.hidden&&!failures)return fetchState();
+    checkConnection.disabled=true;
+    reconnecting=fetchState();
+    try{return await reconnecting;}
+    finally{reconnecting=undefined;checkConnection.disabled=false;}
 }
+checkConnection.onclick=async()=>refresh(await readState());
 history.scrollRestoration='manual';
 const placeKey='pippy-navigation';
 let place=performance.getEntriesByType('navigation')[0]?.type==='reload'?JSON.parse(sessionStorage.getItem(placeKey)):null;
@@ -1123,7 +1168,8 @@ function showError(message,action){
 }
 async function request(action,body,signal){
     try {
-        const response=await fetch(playerBase+'/'+action,{method:'POST',body,signal});
+        const response=await fetch(playerBase+'/'+action,{method:'POST',body,
+            signal:signal?AbortSignal.any([signal,commands.signal]):commands.signal});
         const text=await response.text();
         if(!response.ok)showError(response.status+' '+response.statusText+'\n'+text,action);
         return response.ok;
@@ -1400,7 +1446,9 @@ async function apply(field,value,action='config'){
     }
     const body=new URLSearchParams(action==='link'?{field,enabled:value}:action==='rating-overlay'?{enabled:value}:{[field]:value});
     const edit={panel,action,body,queued:true};
+    const generation=commands;
     const send=()=>{
+        if(generation!==commands)return;
         edit.queued=false;
         return request(action,body);
     };
@@ -1589,9 +1637,6 @@ for(const button of jumps)button.onclick=async()=>{
     await request(navigation('jump'),new URLSearchParams({offset:button.dataset.jump}));
     refresh(await readState());
 };
-const frameDrops=panel.querySelector('.frame-drops span');
-const copyMessage=panel.querySelector('.copy-message');
-copyMessage.onclick=()=>copyText(frameDrops.textContent,copyMessage);
 const overlayGrids=panel.querySelectorAll('.overlay-grid');
 function selectOverlaySlot(grid,slot){
     for(const button of grid.children)button.setAttribute('aria-pressed',String(Number(button.value)===slot));
@@ -1796,7 +1841,6 @@ favouriteButton.title=s.favourite?'Remove current video from favourites':'Add cu
 favouriteButton.setAttribute('aria-label',favouriteButton.title);
 }
 if(sorting.isConnected&&!pendingFields.has('sorting'))sorting.value=s.sorting;
-if(frameDrops.textContent!==s.frameDrops)frameDrops.textContent=s.frameDrops;
 for(const grid of overlayGrids){
     const field=grid.dataset.positionField;
     if(!panelWrites.has(field))selectOverlaySlot(grid,s[field]);
@@ -1873,6 +1917,13 @@ for(const [button,path] of [[pauseAll,'/toggle-pause-all'],[hideAll,'/toggle-hid
     };
 }
 function refresh(s){
+    if(!s)return;
+    if(!outage.hidden){
+        commands=new AbortController();
+        latestRevision=-1;
+        outage.hidden=true;
+        main.hidden=false;
+    }
     connection.hidden=true;
     if(s.revision<=latestRevision)return;
     if(place)activePlayerId=place.id;
@@ -1945,60 +1996,6 @@ for(const choice of playerTypes.querySelectorAll('[data-type]'))choice.onclick=a
     }finally{updatePositionAvailability();}
 };
 const developerTools=document.querySelector('#developerTools');
-const diagnosticLogs=document.querySelector('#diagnosticLogs');
-const copyLogs=document.querySelector('#copyLogs');
-const filters=[...document.querySelectorAll('#logFilters input')];
-let readingLogs=false;
-let tvEvents=[];
-function parseEvents(logs){
-    const events=[];
-    for(const line of redact(logs).trimEnd().split('\n')){
-        const header=line.match(/^(\d{4}-\d\d-\d\dT[\d:.]+Z)\s+(?:\+\d+\s+)?(.*)$/);
-        if(!header&&events.length){events.at(-1).body+='\n'+line;continue;}
-        const body=header?header[2]:line;
-        const source=/^(player=|PLAYER\b)/i.test(body)?'player':/^(SERVER|SERVICE|REMOTE Stash)\b/.test(body)?'server':
-            /^REMOTE\b/.test(body)?'remote':'app';
-        events.push({time:header?.[1],body,source,count:1});
-    }
-    return events;
-}
-async function refreshLogs(){
-    if(!developerTools.open||document.hidden||readingLogs||!connection.hidden)return;
-    readingLogs=true;
-    try{
-        const logs=await(await sharedRequest('/diagnostics',{cache:'no-store',signal:AbortSignal.timeout(8000)})).text();
-        if(!developerTools.open||document.hidden)return;
-        tvEvents=parseEvents(logs);
-        renderLogs();
-    }finally{readingLogs=false;}
-}
-function renderLogs(){
-    const sources=new Set(filters.filter(input=>input.checked).map(input=>input.value));
-    const events=[...tvEvents,...remoteErrors];
-    events.sort((a,b)=>Date.parse(a.time)-Date.parse(b.time));
-    const rows=[];
-    for(const event of events){
-        const last=rows.at(-1);
-        if(last&&last.body===event.body&&last.source===event.source){
-            last.count+=event.count;
-            last.end=event.end??event.time;
-        }else rows.push({...event});
-    }
-    const logs=rows.filter(event=>sources.has(event.source)).map(({time,body,count,end})=>
-        (time?time+' ':'')+(count>1?'['+count+' occurrences through '+end+'] ':'')+body).join('\n');
-    const follow=diagnosticLogs.scrollHeight-diagnosticLogs.scrollTop-diagnosticLogs.clientHeight<24;
-    const top=diagnosticLogs.scrollTop;
-    if(diagnosticLogs.value!==logs){
-        diagnosticLogs.value=logs;
-        diagnosticLogs.scrollTop=follow?diagnosticLogs.scrollHeight:top;
-    }
-    copyLogs.disabled=!logs;
-}
-for(const input of filters)input.onchange=renderLogs;
-developerTools.ontoggle=()=>{
-    if(developerTools.open){renderLogs();refreshLogs();}
-};
-document.addEventListener('visibilitychange',refreshLogs);
 function copyText(text,button){
     const field=document.createElement('textarea');
     field.readOnly=true;
@@ -2012,18 +2009,43 @@ function copyText(text,button){
     button.focus({preventScroll:true});
     return copied;
 }
-let copiedTimer;
-copyLogs.onclick=()=>{
-    if(copyText(diagnosticLogs.value,copyLogs)){
-        clearTimeout(copiedTimer);
-        copyLogs.textContent='Copied';
-        copiedTimer=setTimeout(()=>{copyLogs.textContent='Copy logs';},1500);
-    }
+function copyLogs(button,text){
+    if(!text||!copyText(text,button))return;
+    const label=button.textContent;
+    button.disabled=true;
+    button.textContent='Copied';
+    setTimeout(()=>{button.textContent=label;button.disabled=false;},3000);
+}
+const copyServer=document.querySelector('#copyServer');
+copyServer.onclick=async()=>{
+    copyServer.disabled=true;
+    let text;
+    try{
+        const response=await sharedRequest('/diagnostics',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+        text=await response.text();
+    }finally{copyServer.disabled=false;}
+    if(!outage.hidden)return;
+    rememberLogs(text);
+    copyLogs(copyServer,serverLogs);
+};
+for(const button of document.querySelectorAll('#copyRemote,#copyOffline')){
+    button.onclick=()=>copyLogs(button,remoteLogs.join('\n'));
+}
+copySnapshot.onclick=()=>copyLogs(copySnapshot,serverLogs);
+document.querySelector('#sendLogs').onclick=()=>{
+    const text=['TV server unavailable',document.querySelector('#lastConnection').textContent,
+        document.querySelector('#snapshotTime').textContent,serverLogs,'Remote errors',browserReport.textContent].join('\n');
+    if(navigator.share)return navigator.share({title:'PippyPlayer logs',text});
+    const link=document.createElement('a');
+    link.download='pippyplayer-logs.txt';
+    link.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),10000);
 };
 async function start(){
     try{refresh(await readState());}
     finally{setTimeout(start,1500);}
-    refreshLogs();
+
 }
 start();
 </script></body></html>

@@ -6,7 +6,7 @@ test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
-const player=id=>({linkedFields:[],face:{saved:false,skipEnabled:false,skipDelay:3,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showPersonBounds:false,autoCenter:false,centeringSeconds:1,centeringEasing:'SMOOTH',panX:0,panY:0,showRatingOverlay:true,showSpeedOverlay:true,speedOverlayOpacity:100,ratingOverlayOpacity:100,speedOverlayPosition:3,ratingOverlayPosition:9,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,effectiveSpeed:1,faceSpeedEnabled:false,absentSpeed:2,absentDelay:1,secondSpeedEnabled:false,secondSpeed:3,secondDelay:5,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',frameDrops:'',debugText:''});
+const player=id=>({linkedFields:[],face:{saved:false,skipEnabled:false,skipDelay:3,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showPersonBounds:false,autoCenter:false,centeringSeconds:1,centeringEasing:'SMOOTH',panX:0,panY:0,showRatingOverlay:true,showSpeedOverlay:true,speedOverlayOpacity:100,ratingOverlayOpacity:100,speedOverlayPosition:3,ratingOverlayPosition:9,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,effectiveSpeed:1,faceSpeedEnabled:false,absentSpeed:2,absentDelay:1,secondSpeedEnabled:false,secondSpeed:3,secondDelay:5,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',debugText:''});
 
 test('manual capture is isolated per player and clearing removes the preview',async({page})=>{
     const players=[player('1'),player('2')];
@@ -451,13 +451,11 @@ test('HTTP response error stays readable even when state has no media error',asy
     await expect(page.locator('#player-panel-1 .primary')).toBeEnabled();
     await expect(page.locator('#player-1-status')).not.toHaveClass('loading');
     await page.getByText('Debug',{exact:true}).click();
-    const viewer=page.locator('#diagnosticLogs');
-    await expect(viewer).toHaveValue(/REMOTE POST \/players\/1\/source 500 Internal Server Error\nOriginal source failure/);
-    await page.getByRole('button',{name:'Copy logs'}).click();
+    await page.locator('#copyRemote').click();
     await page.evaluate(()=>{const paste=document.createElement('textarea');paste.id='copied';document.body.append(paste);paste.focus();});
     await page.keyboard.press('Control+V');
-    await expect(page.locator('#copied')).toHaveValue(await viewer.inputValue());
-    await expect(viewer).not.toHaveValue(/private|secret/);
+    await expect(page.locator('#copied')).toHaveValue(/REMOTE POST \/players\/1\/source 500 Internal Server Error\nOriginal source failure/);
+    await expect(page.locator("#copied")).not.toHaveValue(/private|secret/);
 
 });
 
@@ -1176,77 +1174,75 @@ test('playback error choices sync with TV settings',async({page})=>{
     await expect.poll(()=>state.playbackErrors).toBe('WAIT');
 });
 
-test('diagnostic logs tail only while shown, preserve scroll, and copy on the HTTP remote',async({page})=>{
-    const state={players:[player('1')],recentUrls:[],recentUrlNames:{},debugEnabled:false};
+async function pasteLogs(page,selector){
+    await page.locator(selector).click();
+    await expect(page.locator(selector)).toHaveText('Copied');
+    await page.evaluate(()=>{
+        const field=document.createElement('textarea');
+        field.id='pasted';
+        document.body.append(field);
+        field.focus();
+    });
+    await page.keyboard.press('Control+V');
+    return page.locator('#pasted').evaluate(field=>{field.remove();return field.value;});
+}
+
+test('Debug copies each source independently on demand over HTTP',async({page})=>{
     let reads=0;
-    let logs=Array.from({length:200},(_,i)=>`event ${i} <literal>`).join('\n');
     await page.route('http://pippy.test/**',route=>{
         const pathname=new URL(route.request().url()).pathname;
-        if(pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
-        if(pathname==='/session/diagnostics'){reads++;return route.fulfill({contentType:'text/plain',body:logs});}
-        return route.fulfill({json:stateResponse(state)});
+        if(pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(pathname==='/session/diagnostics')return route.fulfill({body:'2026-12-21T00:00:00Z SERVICE '+(++reads)+' token=secret'});
+        return route.fulfill({json:stateResponse({players:[player('1')],recentUrls:[],recentUrlNames:{}})});
     });
     await page.goto('http://pippy.test/session');
-    await expect(page.locator('#player-panel-1')).toBeVisible();
-    expect(reads).toBe(0);
-    const tools=page.locator('main > details:last-child');
-    const heading=tools.locator('summary');
-    await expect(heading).toHaveText('Debug');
-    await expect(tools.locator('#debugEnabled')).toBeHidden();
-    await expect(tools.getByRole('button',{name:'Clear playlist cache'})).toHaveCount(0);
-    await heading.click();
-    await expect(tools.getByRole('switch',{name:'Debug info on TV and remote'})).toBeVisible();
-    await expect(page.locator('details:has(> [data-selection-title]) [data-control="clearPlaylistCache"]')).toBeHidden();
-    const viewer=page.getByRole('textbox',{name:'Diagnostic logs',exact:true});
-    await expect(viewer).toHaveValue(logs);
-    expect(await viewer.evaluate(e=>e.scrollTop+e.clientHeight>=e.scrollHeight-2)).toBe(true);
-    await viewer.evaluate(e=>{e.scrollTop=0;});
-    logs+='\nnew live event';
-    await expect(viewer).toHaveValue(logs);
-    expect(await viewer.evaluate(e=>e.scrollTop)).toBe(0);
-    await page.getByRole('button',{name:'Copy logs'}).click();
-    await expect(page.locator('#copyLogs')).toHaveText('Copied');
-    await page.evaluate(()=>{const paste=document.createElement('textarea');paste.id='pasteCheck';document.body.append(paste);paste.focus();});
-    await page.keyboard.press('Control+V');
-    await expect(page.locator('#pasteCheck')).toHaveValue(logs);
-    await expect(page.locator('#copyLogs')).toHaveText('Copy logs');
-    await heading.click();
-    const collapsedAt=reads;
-    await page.waitForTimeout(2000);
-    expect(reads).toBe(collapsedAt);
-    logs+='\nresumed';
-    await heading.click();
-    await expect(viewer).toHaveValue(logs);
     await page.getByText('Debug',{exact:true}).click();
-    const stoppedAt=reads;
-    await page.waitForTimeout(3200);
-    expect(reads).toBe(stoppedAt);
-    await expect(viewer).toBeHidden();
+    await expect(page.locator('#developerTools textarea,#logFilters')).toHaveCount(0);
+    await page.evaluate(()=>window.dispatchEvent(new ErrorEvent('error',{message:'Browser only'})));
+    expect(reads).toBe(0);
+    const server=page.locator('#copyServer'),remote=page.locator('#copyRemote');
+    expect(await pasteLogs(page,'#copyServer')).toBe('2026-12-21T00:00:00Z SERVICE 1 [credential]');
+    await expect(server).toHaveText('Copied');
+    await expect(server).toBeDisabled();
+    await expect(remote).toBeEnabled();
+    const browser=await pasteLogs(page,'#copyRemote');
+    expect(browser).toContain('Browser only');
+    expect(browser).not.toContain('SERVICE');
+    await expect(remote).toBeDisabled();
+    await expect(remote).toHaveText('Copied');
+    await expect(server).toHaveText('Copy server logs');
+    await expect(remote).toHaveText('Copy remote logs');
+    expect(await pasteLogs(page,'#copyServer')).toContain('SERVICE 2');
+    await page.evaluate(()=>document.execCommand=()=>false);
+    await remote.click();
+    await expect(remote).toHaveText('Copy remote logs');
+    await expect(remote).toBeEnabled();
 });
 
-test('slow diagnostic requests never overlap and hiding ignores their late response',async({page})=>{
-    const state={players:[],recentUrls:[],recentUrlNames:{},debugEnabled:false};
-    let reads=0,release;
-    await page.route('http://pippy.test/**',async route=>{
-        const pathname=new URL(route.request().url()).pathname;
-        if(pathname==='/session')return route.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../app/src/main/assets/controller.html'),'utf8')});
-        if(pathname==='/session/diagnostics'){
-            reads++;
-            await new Promise(resolve=>{release=resolve;});
-            return route.fulfill({contentType:'text/plain',body:'late event'});
-        }
-        return route.fulfill({json:stateResponse(state)});
+test('a transient failure recovers and two hung checks expose the offline snapshot',async({page})=>{
+    let reads=0;
+    await page.route('http://pippy.test/session',route=>route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')}));
+    await page.route('http://pippy.test/session/state',route=>{
+        reads++;
+        if(reads===2)return route.abort();
+        if(reads>3)return;
+        const serverLogs=route.request().headers()['x-diagnostics']?'APP START https://private.test/a':'';
+        return route.fulfill({json:stateResponse({players:[player('1')],recentUrls:[],recentUrlNames:{},serverLogs})});
     });
     await page.goto('http://pippy.test/session');
-    await page.getByText('Debug',{exact:true}).click();
-    await expect.poll(()=>reads).toBe(1);
-    await page.waitForTimeout(3200);
-    expect(reads).toBe(1);
-    await page.getByText('Debug',{exact:true}).click();
-    release();
-    await expect(page.locator('#diagnosticPanel')).toBeHidden();
-    await expect(page.locator('#copyLogs')).toBeHidden();
-    await expect(page.locator('#diagnosticLogs')).toHaveValue('');
+    await expect(page.locator('#controllerError')).toBeVisible();
+    await expect(page.locator('#controllerError')).toBeHidden();
+    await expect(page.getByRole('tab')).toBeVisible();
+    await expect(page.locator('#outage')).toBeVisible({timeout:17000});
+    await expect(page.locator('main')).toBeHidden();
+    await expect(page.locator('#snapshotTime')).toContainText('Server logs captured');
+    expect(await pasteLogs(page,'#copySnapshot')).toBe('APP START [URL]');
+    expect(await pasteLogs(page,'#copyOffline')).toContain('REMOTE GET /state');
+    await page.evaluate(()=>Object.defineProperty(navigator,'share',{value:report=>window.sent=report.text}));
+    await page.locator('#sendLogs').click();
+    const report=await page.evaluate(()=>window.sent);
+    expect(report).toMatch(/APP START .*Remote errors.*REMOTE GET/s);
+    expect(report).not.toContain('private.test');
 });
 
 test('favourites are shared, searchable, playable and removable across players',async({page})=>{
@@ -1577,7 +1573,7 @@ test('playlist tags and rating visibility remain independent across players',asy
     await expect(mode).toHaveValue('include');
 });
 
-test('playback keeps the timeline, buttons and volume together with diagnostics last',async({page})=>{
+test('playback keeps the timeline, buttons and volume together without a dropped frames row',async({page})=>{
     const types=['DEFAULT','STASH_API','STASH_DLNA','STASH_TAG','STASH_PERFORMER','STASH_SCENES','STASH_PATH'];
     const players=types.map((type,i)=>({...player(String(i)),type,frameDrops:'Dropped frames: 2'}));
     const histories=Object.fromEntries(types.map(type=>[type,{recentUrls:[],recentUrlNames:{}}]));
@@ -1586,12 +1582,12 @@ test('playback keeps the timeline, buttons and volume together with diagnostics 
     await page.goto('http://pippy.test/session');
     const groups=page.locator('details:has(> .timeline)');
     await expect(groups).toHaveCount(types.length);
-    await expect(groups.locator(':scope > .face-speed + .second-speed + label + select[data-control=playbackSpeed] + .range:has([data-control=volume]) + .frame-drops:last-child')).toHaveCount(types.length);
+    await expect(groups.locator(':scope > .face-speed + .second-speed + label + select[data-control=playbackSpeed] + .range:has([data-control=volume]):last-child')).toHaveCount(types.length);
     await expect(groups.locator('.face-speed small,.face-speed output')).toHaveCount(0);
     await expect(groups.locator('[data-control=loopPlaylist],[data-control=showRatingOverlay]')).toHaveCount(0);
     await expect(page.locator('details:has(> [data-selection-title]) [data-control=loopPlaylist]')).toHaveCount(types.length);
     await expect(groups.locator('.timeline .slider + .row > [data-control=elapsed] + [data-control=nowPlaying] + [data-control=duration]')).toHaveCount(types.length);
-    await expect(groups.locator(':scope > .frame-drops:last-child')).toHaveCount(types.length);
+    await expect(groups.locator('.frame-drops,.copy-message')).toHaveCount(0);
 });
 
 test('Stash stars reflect server ratings across scene changes',async({page})=>{
@@ -1731,16 +1727,6 @@ test('archiving the last player and restoring it once retains loop and layout se
     const loop=page.getByRole('switch',{name:'Loop Playlist'});
     await expect(loop).toBeChecked();
     await page.getByText('Playback',{exact:true}).filter({visible:true}).click();
-    const drops=page.locator('.frame-drops');
-    await expect(drops).toBeHidden();
-    current.frameDrops='Dropped frames: 7 at 12s (video 2/4)\n3840×2160  test.decoder';
-    await expect(drops).toHaveText(current.frameDrops);
-    await page.getByRole('button',{name:'Copy message'}).click();
-    await page.evaluate(()=>{const field=document.createElement('textarea');field.id='pasteMessage';document.body.append(field);field.focus();});
-    await page.keyboard.press('Control+V');
-    await expect(page.locator('#pasteMessage')).toHaveValue(current.frameDrops);
-    current.frameDrops='';
-    await expect(drops).toBeHidden();
     await page.getByText('Playlist',{exact:true}).filter({visible:true}).click();
     await loop.click();
     await expect.poll(()=>current.loopPlaylist).toBe(false);
@@ -1920,15 +1906,17 @@ test('two outages reconnect once, keep local logs and never replay a command',as
         await expect(error).toBeVisible();
         await expect(error).toHaveText('Can’t connect to PippyPlayer on the TV.');
         await expect.poll(()=>checks,{timeout:7500}).toBeGreaterThan(before+1);
-        await expect(panel.locator('[role=alert]:visible')).toHaveCount(0);
+        await expect(page.locator('#outage')).toBeVisible();
+        await expect(panel).toBeHidden();
+        await expect(page.locator('#snapshotTime')).toHaveText('No TV logs received');
+        await expect(page.locator('#copySnapshot')).toBeDisabled();
         if(size===43){
-            await page.getByText('Debug',{exact:true}).click();
-            await expect(page.locator('#diagnosticLogs')).toHaveValue(/POST \/players\/2\/loop-playlist TypeError: Failed to fetch/);
-            await panel.getByText('Playlist',{exact:true}).click();
+            expect(await pasteLogs(page,'#copyOffline')).toContain('POST /players/2/loop-playlist');
             players.push(player('3'));
         }
         second.size=size;
         offline=false;
+        if(size===43)await page.locator('#checkConnection').click();
         await expect(error).toBeHidden({timeout:6000});
         await expect(page.getByRole('tab',{name:'Player 3'})).toBeVisible();
         await expect(panel.locator('[data-control=size]')).toHaveValue(String(size));
@@ -1937,37 +1925,6 @@ test('two outages reconnect once, keep local logs and never replay a command',as
     expect(peak).toBe(1);
     expect(commands).toBe(2);
     await page.getByText('Debug',{exact:true}).click();
-    await expect(page.locator('#diagnosticLogs')).toHaveValue(/occurrences through/);
-});
-
-test('Debug merges multiline events and copies only included sources',async({page})=>{
-    let logs='2025-01-01T00:00:00Z +1 DEVICE_INFO\nmodel\n2025-01-01T00:00:01Z +2 SERVER POST /players/1/play failed\nApiKey: secret\n2099-01-01T00:00:01Z +3 player=1 ERROR code=IO\nCaused by: offline';
-    await page.route('http://pippy.test/**',route=>{
-        const url=new URL(route.request().url());
-        if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
-        if(url.pathname==='/session/diagnostics')return route.fulfill({body:logs});
-        return route.fulfill({json:stateResponse({players:[],recentUrls:[],recentUrlNames:{}})});
-    });
-    await page.goto('http://pippy.test/session');
-    await page.evaluate(()=>window.dispatchEvent(new ErrorEvent('error',{message:'broken UI https://example.org/?token=secret'})));
-    await page.getByText('Debug',{exact:true}).click();
-    const viewer=page.locator('#diagnosticLogs');
-    await expect(viewer).toHaveValue(/DEVICE_INFO\nmodel.*SERVER.*REMOTE UI.*player=1 ERROR.*\nCaused by: offline/s);
-    await expect(viewer).not.toHaveValue(/secret/);
-    const filters=page.locator('#logFilters input');
-    for(const filter of await filters.all())await filter.uncheck();
-    await expect(viewer).toHaveValue('');
-    await filters.nth(2).check();
-    await expect(viewer).toHaveValue('2099-01-01T00:00:01Z player=1 ERROR code=IO\nCaused by: offline');
-    logs+='\n2099-01-01T00:00:02Z SERVER new\n2099-01-01T00:00:03Z player=1 STOP';
-    await expect(viewer).toHaveValue(/player=1 STOP/);
-    await expect(viewer).not.toHaveValue(/SERVER/);
-    await page.locator('#copyLogs').click();
-    await page.evaluate(()=>{const field=document.createElement('textarea');field.id='pasteFiltered';document.body.append(field);field.focus();});
-    await page.keyboard.press('Control+V');
-    await expect(page.locator('#pasteFiltered')).toHaveValue(await viewer.inputValue());
-    for(const filter of await filters.all())await filter.check();
-    await expect(viewer).toHaveValue(/DEVICE_INFO.*SERVER.*REMOTE UI.*SERVER new.*STOP/s);
 });
 
 test('branding keeps every player accent and selected tab color on mobile and desktop',async({page})=>{

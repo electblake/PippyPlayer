@@ -103,10 +103,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     val networkBytes = AtomicLong()
     var decoderName: String? = null
     var lastResume = "No resume requested"
-    private var frameDrops = ""
     val droppedFrames get() = player.videoDecoderCounters?.droppedBufferCount
-    private var sampledDrops = 0
-    private var sampledDecoder: androidx.media3.exoplayer.DecoderCounters? = null
     private var previousProgress: PlaybackSample? = null
     private var previousProgressPosition: Long? = null
     private val advanceAfterError = Runnable {
@@ -738,7 +735,6 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("seekable", player.isCurrentMediaItemSeekable && player.duration != C.TIME_UNSET)
             .put("error", sourceRequest.error ?: player.playerError?.toString() ?: JSONObject.NULL)
             .put("width", layout.width).put("height", layout.height)
-            .put("frameDrops", frameDrops)
             .put("debugText", debugText)
             .put("elapsed", player.currentPosition)
             .put("duration", player.duration)
@@ -761,7 +757,6 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         val key = shared.stashApiKey
         sourceRequest.load(url, server, requestId, trace) { entries ->
             ratingSource = RatingSource(if (type == PlayerType.STASH_API) url else shared.stashServer, key, url, server)
-            frameDrops = ""
             if (settings.positionReleased) configure(shared.availablePosition(position), null, null, null)
             val limit = settings.playlistLimit
             // Keep a specifically chosen favourite inside the limited list.
@@ -994,7 +989,6 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         clearRating()
         queue.clear()
         playlistTags = org.json.JSONArray()
-        frameDrops = ""
         settings.positionReleased = true
         resetDebugInfo()
         loadingListener.update()
@@ -1183,22 +1177,6 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         counters?.ensureUpdated()
         val previous = previousProgress
         val position = player.currentPosition
-        // Reuse this progress tick. No frame callbacks or extra polling.
-        if (counters !== sampledDecoder) {
-            sampledDecoder = counters
-            sampledDrops = 0
-        }
-        if (counters != null && queue.count > 0 && counters.droppedBufferCount > sampledDrops) {
-            val dropped = counters.droppedBufferCount - sampledDrops
-            sampledDrops = counters.droppedBufferCount
-            val format = player.videoFormat
-            frameDrops = buildString {
-                append("Dropped frames: ").append(dropped).append(" at ").append(position / 1000).append("s")
-                if (queue.count > 1) append(" (video ").append(queue.index + 1).append('/').append(queue.count).append(')')
-                if (format != null) append("\n").append(format.width).append('×').append(format.height)
-                decoderName?.let { append("  ").append(it) }
-            }
-        }
         val now = SystemClock.elapsedRealtime()
         val bytes = networkBytes.get()
         DiagnosticLog.write(this, "player=$id PROGRESS state=${playbackState()} playing=${player.isPlaying}" +

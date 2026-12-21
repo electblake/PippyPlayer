@@ -79,11 +79,12 @@ class PlayerServiceTest {
         }
         val executor = Executors.newSingleThreadExecutor()
         var controller = Robolectric.buildService(PlayerService::class.java).create()
-        fun request(path: String, method: String = "GET", body: String = "", expectedCode: Int = 200): String {
+        fun request(path: String, method: String = "GET", body: String = "", expectedCode: Int = 200, snapshot: Boolean = false): String {
             val base = "http://127.0.0.1:${PlayerState.controllerPort}/${PlayerState.token}"
             val future = executor.submit(Callable {
                 val connection = URI(base + path).toURL().openConnection() as HttpURLConnection
                 connection.requestMethod = method
+                if (snapshot) connection.setRequestProperty("X-Diagnostics", "snapshot")
                 if (method == "POST") {
                     connection.doOutput = true
                     connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
@@ -108,6 +109,9 @@ class PlayerServiceTest {
             DiagnosticLog.write(context, "REMOTE diagnostic test")
             assertTrue(request("/diagnostics").contains("REMOTE diagnostic test"))
             val firstState = JSONObject(request("/state"))
+            assertFalse(firstState.has("serverLogs"))
+            assertFalse(firstState.getJSONArray("players").getJSONObject(0).has("frameDrops"))
+            assertTrue(JSONObject(request("/state", snapshot = true)).getString("serverLogs").contains("REMOTE diagnostic test"))
             assertEquals("WAIT", firstState.getString("playbackErrors"))
             request("/playback-errors", "POST", "action=NEXT")
             assertEquals(PlaybackErrorAction.NEXT, PlaybackSettings(context).playbackErrors)

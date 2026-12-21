@@ -34,9 +34,11 @@ Enable **Auto-skip unmatched faces** to advance when a player shows only unmatch
 
 ### Remote behavior
 
-If the TV becomes unreachable, the remote checks for a connection automatically. It refreshes player controls from the TV when the connection returns. Failed commands are never replayed. Reloading the page restores the selected player, open group and scroll position when available.
+After two failed state checks, **TV server unavailable** replaces the controls. Each check times out after five seconds. The remote checks automatically, or tap **Check connection**. Controls return with fresh TV state. Failed commands are never replayed. If the service restarts, open its new QR link.
 
-Open **Debug** for the combined log. **Remote/UI**, **Server**, **Player** and **App/device** filter both the view and **Copy logs**. Filtering keeps the original history. The TV overlay switch works independently. To copy a dropped-frame message by itself, use the copy icon beside it in **Playback**.
+Under **Debug**, **Copy server logs** requests the latest redacted TV events. **Copy remote logs** copies browser errors from this tab. Each button reads **Copied** for three seconds after a successful copy.
+
+While connected, the remote periodically keeps the latest redacted TV events in memory even with **Debug** closed. During an outage, review the capture time and logs before reloading or closing the tab. **Send logs** shares the TV report and separate browser errors through the system share sheet or saves a text file on browsers without sharing. The TV can be offline.
 
 Performer and tag results close after 15 seconds or when you tap elsewhere. Use the up chevron to dismiss results immediately or **×** to clear both the name and results.
 
@@ -88,7 +90,7 @@ Recent URLs and their display names are shared among players of the same type. F
 
 On Google TV, open **Settings** and find **Import recent URLs**. Choose **Migrate recent URLs to Stash URL Player**, **Migrate recent URLs to Stash DLNA Player** or **Migrate recent URLs to Default Player**. Each button copies the original list into that type without filtering links. Newer entries stay first, duplicates appear once, and existing display names take priority. You can import into multiple types.
 
-When a playback sample detects new dropped frames, **Playback** shows the count for that interval, the playback time at sampling, the playlist item for multi-video queues, and the available video format and decoder. The last report stays visible until another drop is detected, playback stops or a new source loads. Progress sampling runs on playback state changes and every five seconds during playback.
+Dropped frames are recorded in the server’s playback progress events. Enable **Debug info on TV and remote** for periodic samples.
 
 The debug checkbox below the player controls applies to all players. Player settings and the player list survive a service restart, but videos must be started again. On the TV’s **Settings** screen, enter the DLNA **Server address** (IP or hostname only) and **Port** separately. Select **Save DLNA server** to apply them to all Stash DLNA players. Choose a player only for its buffer threshold and use **Save player buffer**. Restart the service to apply buffer changes.
 

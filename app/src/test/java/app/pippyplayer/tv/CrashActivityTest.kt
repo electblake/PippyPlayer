@@ -29,6 +29,8 @@ class CrashActivityTest {
             if (view is ViewGroup) for (index in 0 until view.childCount) visit(view.getChildAt(index))
         }
         visit(activity.findViewById(android.R.id.content))
+        assertEquals(listOf(R.string.crash_copy, R.string.updates_title, R.string.crash_reopen).map { activity.getString(it) },
+            buttons.map { it.text.toString() })
         buttons.single { it.text == activity.getString(R.string.updates_title) }.performClick()
         assertEquals(UpdateActivity::class.java.name, shadowOf(activity).nextStartedActivity.component!!.className)
         assertNull(shadowOf(app).nextStartedService)

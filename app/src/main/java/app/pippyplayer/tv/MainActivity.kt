@@ -121,7 +121,6 @@ class MainActivity : ComponentActivity() {
         action("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
         action("Pause sync") { startActivity(Intent(this, PauseSyncActivity::class.java)) }
         action(getString(R.string.face_title)) { startActivity(Intent(this, FaceActivity::class.java)) }
-        action("Diagnostic log") { startActivity(Intent(this, DiagnosticActivity::class.java)) }
         remoteTitle = label(remote, "", 20f).apply {
             setTextColor(getColor(R.color.brand_blue))
         }

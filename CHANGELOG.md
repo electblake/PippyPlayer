@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-21
+
+### Added
+
+- Added a connection screen with automatic and manual checks, the last connection time and a shareable snapshot of redacted TV logs.
+
+### Changed
+
+- Replaced the combined Debug log viewer and filters with separate buttons for copying server and remote logs.
+
+### Removed
+
+- Removed the TV diagnostic log viewer from the main menu and crash screen.
+- Removed dropped-frame messages from player controls. Server logs retained the playback counters.
+
 ## [0.65.1] - 2026-12-21
 
 ### Fixed

@@ -102,9 +102,13 @@ class PlayerService : Service() {
                             })
                             .put("favourites", shared.favouritesJson())
                             .put("playbackErrors", shared.playbackErrors.name)
-                            .put("debugEnabled", PlayerState.debugEnabled).toString()
+                            .put("debugEnabled", PlayerState.debugEnabled)
                     }
-                    call.respondText(state, ContentType.Application.Json)
+                    if (call.request.headers["X-Diagnostics"] == "snapshot") {
+                        state.put("serverLogs", withContext(Dispatchers.IO) { DiagnosticLog.tail(this@PlayerService) })
+                    }
+                    call.response.headers.append("Cache-Control", "no-store")
+                    call.respondText(state.toString(), ContentType.Application.Json)
                 }
                 get("/stash/scene-filters") {
                     val filters = withContext(Dispatchers.IO) {
