@@ -37,6 +37,41 @@ Clear playlist cache removes only cached playlist metadata. Saved sources, displ
 
 Caching avoids repeated playlist downloads and parsing; it does not reduce the decoder resources needed by simultaneous videos or establish a fix for a device-wide freeze.
 
+## High-speed playback
+
+At 3×, 4× and 6×, both automatic stages and the manual speed control use the same frame selection. When the source frame rate multiplied by playback speed exceeds 60 frames per second, the renderer targets every other frame. Above 120 it targets every fourth frame. It always keeps the frames needed to decode other pictures. The actual rate depends on the stream's reference structure.
+
+This optimization requires a known frame rate, a known stream end and samples marked as disposable by Media3. It preserves key frames, stream boundaries, encrypted samples and supplemental data. It changes neither audio timestamps nor the amount of source data needed. Faster playback still needs enough network throughput. Below 3×, Media3 handles late frames as usual.
+
+Server progress events distinguish deliberate input skips (`skippedInput`), skipped decoder outputs (`skippedOutput`) and late input drops (`droppedInput`). Compare them with `queued`, `rendered`, `dropped` and `playableMs` when investigating stalls.
+
+### Emulator comparison for SZ-368
+
+The Google TV API 36 x86_64 emulator used `c2.goldfish.h264.decoder` with a local 1080p30 H.264 MP4, three B frames between references and AAC audio. Each row compares v0.67.0 → v0.67.1 over about ten seconds after startup. Stage two followed 2×. Gap counts come from SurfaceFlinger presentation timestamps. CPU is app process time as a percentage of one core. PSS is a single process memory sample.
+
+| Speed and stage | Media seconds | 95th percentile gap (ms) | Gaps over 80 ms | CPU (%) | PSS (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1× manual | 10.0 → 10.0 | 35 → 35 | 0 → 0 | 29 → 22 | 115 → 154 |
+| 2× first | 20.0 → 20.0 | 40 → 41 | 0 → 0 | 66 → 63 | 148 → 188 |
+| 3× first | 30.1 → 29.9 | 44 → 42 | 0 → 1 | 105 → 80 | 158 → 196 |
+| 3× second | 30.1 → 30.0 | 44 → 41 | 0 → 0 | 112 → 75 | 169 → 203 |
+| 4× first | 34.9 → 39.9 | 61 → 28 | 11 → 4 | 133 → 111 | 152 → 206 |
+| 4× second | 36.0 → 40.1 | 52 → 28 | 7 → 6 | 137 → 106 | 162 → 181 |
+| 6× first | 37.1 → 60.1 | 99 → 36 | 23 → 2 | 140 → 97 | 179 → 206 |
+| 6× second | 36.3 → 60.0 | 103 → 42 | 28 → 2 | 142 → 81 | 175 → 206 |
+
+These are single emulator samples, sensitive to host load, display refresh and cache state. They do not predict performance on a physical TV. Only the active player ran during these samples. The 3× comparison was sensitive to load. In a separate run with selective skipping disabled at 3×, the two stages advanced 29.0 and 24.6 seconds with 8 and 21 gaps over 80 ms.
+
+First-stage progress counters near ten seconds of playback follow. These are cumulative counts from the renderer. Queued inputs include frames still in flight. Rendered and skipped outputs describe decoded buffers. The previous release did not log separate skip counts.
+
+| Speed | Queued | Rendered | Skipped before decode | Skipped after decode | Dropped | Playable buffer (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3× | 467 | 318 | 403 | 130 | 2 | 19.2 |
+| 4× | 600 | 554 | 535 | 25 | 6 | 13.9 |
+| 6× | 477 | 447 | 1229 | 11 | 2 | 9.5 |
+
+The optimized runs used less CPU at the higher speeds. PSS was 19–54 MiB higher, including 39–40 MiB at control speeds with no selective skipping. The samples include different cache and process histories, so they cannot isolate the cause. No network savings were measured. With a separate face clip, playback returned from the second stage to the selected 1.25× when faces reappeared. At 4×, a timecoded test clip tracked the playback clock with an active 48 kHz audio track. The headless emulator could not verify audible lip-sync.
+
 ## Playback diagnostics
 
 The TV and remote show **Loading…** during startup and **Buffering…** during refills. These indicators work with diagnostics disabled and hide during pause. They use Media3's buffering state; they do not label every decoder/rendering stall as buffering or invent a percentage.

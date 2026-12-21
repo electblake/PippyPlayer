@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.67.1] - 2026-12-21
+
+### Fixed
+
+- Reduced stutter at 3×, 4× and 6× by skipping disposable video frames before decoding when the stream identifies them. Audio and playback timing stay on the original timeline.
+
 ## [0.67.0] - 2026-12-21
 
 ### Changed
