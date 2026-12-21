@@ -121,7 +121,9 @@ internal class FaceSpeedMonitor(private val runtime: PlayerRuntime, private val 
         val sample = runtime.frame(320)
         val face = sample?.let {
             withContext(Dispatchers.Default) {
-                Tasks.await(detector.process(InputImage.fromBitmap(it.bitmap, 0))).isNotEmpty()
+                val faces = Tasks.await(detector.process(InputImage.fromBitmap(it.bitmap, 0)))
+                it.bitmap.recycle()
+                faces.isNotEmpty()
             }
         }
         if (version != revision || !runtime.player.isPlaying || runtime.sourceRequest.loading) return

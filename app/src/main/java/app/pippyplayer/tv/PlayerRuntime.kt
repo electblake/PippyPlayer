@@ -18,7 +18,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -338,7 +337,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
     private fun buildPlayer(name: String): ExoPlayer {
         // Keep decoder prewarming disabled; only compressed samples are preloaded.
-        val renderers = DefaultRenderersFactory(this@PlayerRuntime)
+        val renderers = PlaybackRenderers(this@PlayerRuntime)
             .setMediaCodecSelector { mime, secure, tunneling ->
                 MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
                     .filter { !mime.startsWith("video/") || it.hardwareAccelerated }

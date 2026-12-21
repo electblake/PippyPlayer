@@ -8,7 +8,7 @@ Portrait, landscape, square and ultrawide videos retain their aspect ratio. Wind
 
 ## Buffering and rendition selection
 
-- Forward buffering targets 10–20 seconds, within a shared 32 MiB compressed-sample budget and no retained back buffer. A single player targets up to 16 MiB below 3× and 24 MiB at 3× or faster. With multiple players, each gets an equal share of the combined budget. Startup waits for 1.5 seconds; rebuffering defaults to 3 seconds. Media3 also considers byte limits and end of source when deciding readiness. These are targets, not guarantees or total process-memory limits.
+- Forward buffering targets 10–20 seconds, within a shared 32 MiB compressed-sample budget and no retained back buffer. A single player targets up to 16 MiB, or 24 MiB when its current or enabled automatic speed reaches 3×. With multiple players, each gets an equal share of the combined budget. Startup waits for 1.5 seconds; rebuffering defaults to 3 seconds. Media3 also considers byte limits and end of source when deciding readiness. These are targets, not guarantees or total process-memory limits.
 - Up to 3 seconds of the next playlist item is preloaded only with one active player, after its current buffer is filled and within its sample budget. Multiple active players do not preload upcoming items. In-flight reads can overshoot allocation targets; these are not codec/GPU or total process-memory limits.
 - HLS/DASH track selection prefers video within 1280×720 and 30 fps. This selects existing tracks; it does not resize encoded video. A single higher-resolution source still requires decoding its original resolution.
 - DLNA ranks advertised HTTP video resources: largest known resolution within 1280×720 (either orientation), then smallest known resolution above that budget, then resources with unknown resolution in server order. It does not request transcoding. Frame rate is constrained for adaptive tracks, not inferred from DLNA resolution metadata.
@@ -39,17 +39,38 @@ Caching avoids repeated playlist downloads and parsing; it does not reduce the d
 
 ## Playback speed and buffering
 
-Manual speed and both automatic stages use ExoPlayer's `setPlaybackSpeed` on the active and incoming players. The [default Media3 renderer](https://developer.android.com/reference/androidx/media3/exoplayer/DefaultRenderersFactory) decides when to discard late inputs and outputs. There is no fixed frame-skipping schedule.
+Manual speed and both automatic stages use ExoPlayer's `setPlaybackSpeed` on the active and incoming players. Media3 handles late inputs and outputs. At 3× and above, PippyPlayer also checks H.264 samples before decoding through [Media3’s video renderer](https://developer.android.com/reference/androidx/media3/exoplayer/video/MediaCodecVideoRenderer). It uses the extractor’s dependency flag or [Media3’s H.264 dependency check](https://developer.android.com/reference/androidx/media3/container/NalUnitUtil) for transport streams that only mark keyframes.
 
-Startup and rebuffering use the current playback speed. To prepare for a speed change, forward loading targets 10–20 seconds at the fastest of normal speed, the current speed and the enabled automatic stages. A longer configured rebuffer threshold extends this target. The current speed and player count still determine the byte limits. This can fill more of the existing budget before a speed change.
+PippyPlayer compares presentation timestamps with the TV’s refresh interval at renderer creation. A disposable picture within one refresh of a recent required picture can be skipped before decoding. This reduces decoder work at the expense of some intermediate pictures. Streams with only reference pictures still need full decoding. Network demand is unchanged.
+
+Startup and rebuffering use the current playback speed. To prepare for a speed change, forward loading targets 10–20 seconds at the fastest of normal speed, the current speed and the enabled automatic stages. A longer configured rebuffer threshold extends this target. The byte target uses the same rate and remains subject to the shared budget.
 
 The load control measures remaining playback time at the effective speed. For example, 12 seconds of buffered media last 24 seconds at 0.5×, 3 seconds at 4× and 2 seconds at 6×. Sustaining 4× on a 5 Mbps stream requires about 20 Mbps on average. A larger buffer can cover brief dips in throughput. It still drains if delivery stays below consumption.
 
 Check `playableMs` and the buffering state when playback stalls. If data remains available, compare `queued`, `rendered`, `dropped`, `skippedInput`, `skippedOutput` and `droppedInput` to investigate decoding and presentation.
 
+### High-speed HLS comparison, v0.67.1 → v0.67.2
+
+One player on the API 36 x86_64 TV emulator (60 Hz, `c2.goldfish.h264.decoder`) played a local 1080p30 H.264/AAC transport stream with B pictures. Each automatic stage ran for about ten measured seconds after startup. Stage two followed 2×. Gaps use SurfaceFlinger presentation timestamps. CPU is a percentage of one core for the app process. Memory is a single PSS sample per run.
+
+| Stage | Media seconds | Longest gap (ms) | Gaps over 80 ms | CPU (%) | PSS (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3× first | 30.1 → 30.0 | 25 → 42 | 0 → 0 | 73 → 67 | 166 → 189 |
+| 4× first | 33.3 → 40.0 | 183 → 37 | 15 → 0 | 113 → 70 | 167 → 190 |
+| 6× first | 35.4 → 60.1 | 213 → 36 | 30 → 0 | 115 → 86 | 167 → 196 |
+| 3× second | 29.9 → 30.1 | 104 → 39 | 2 → 0 | 115 → 60 | 171 → 190 |
+| 4× second | 32.6 → 40.1 | 198 → 40 | 19 → 0 | 115 → 67 | 167 → 193 |
+| 6× second | 34.8 → 60.1 | 198 → 41 | 32 → 0 | 119 → 85 | 168 → 194 |
+
+At 3× in the first stage the earlier build presented about 60 frames per second and the candidate about 30. Both advanced at 3×. At 4× and 6× the reduction in long gaps came with a higher memory footprint. These short samples cannot establish sustained performance on another device, or whether memory is retained after stopping.
+
+In a separate test, the local HLS server held segment responses for 7.4 seconds during each of the six speed transitions. No state poll reported buffering after startup. At 6× the lowest sampled playable durations were 2.49 seconds in stage one and 1.95 seconds in stage two. This tests an interruption after read-ahead, not a persistently slow source.
+
+After each stop, allocated sample bytes returned to zero. Process PSS fell from about 196 MiB just after the sixth stop to 144 MiB five seconds later. After collection, both builds retained three player runtimes and three ExoPlayers for three configured players, two bitmaps, and no MediaCodec instances or sample allocations. This short test cannot rule out a leak during longer sessions.
+
 ### Historical comparison of v0.67.0 and v0.67.1
 
-The v0.67.1 experiment selected every second or fourth frame when dependencies permitted. The current renderer uses the v0.67.0 policy.
+The v0.67.1 experiment selected every second or fourth frame when dependencies permitted.
 
 The Google TV API 36 x86_64 emulator used `c2.goldfish.h264.decoder` with a local 1080p30 H.264 MP4, three B frames between references and AAC audio. Each row compares v0.67.0 → v0.67.1 over about ten seconds after startup. Stage two followed 2×. Gap counts come from SurfaceFlinger presentation timestamps. CPU is app process time as a percentage of one core. PSS is a single process memory sample.
 

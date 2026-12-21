@@ -52,14 +52,14 @@ internal class PipLoadControl(private val rebufferMs: Int) : LoadControl {
         val policy = policies.getValue(parameters.playerId.name)
         val threshold = policy.rebufferMs
         // Read ahead for a return to normal speed or the next automatic stage.
-        // Only the active speed determines readiness and the allocation limit.
+        // Use the same rate for both loading limits. Readiness uses the active speed.
         val readSpeed = maxOf(parameters.playbackSpeed, policy.readAheadSpeed)
         val bufferedMs = parameters.bufferedDurationUs / (1000 * readSpeed)
         val wantsData = bufferedMs < maxOf(10_000, threshold) ||
             (bufferedMs < maxOf(20_000, threshold) && loading.getValue(parameters.playerId))
         loading[parameters.playerId] = wantsData
         return wantsData && allocatedBytes < TOTAL_SAMPLE_BYTES &&
-            getAllocator(parameters.playerId).totalBytesAllocated < targetBytes(parameters.playbackSpeed)
+            getAllocator(parameters.playerId).totalBytesAllocated < targetBytes(readSpeed)
     }
     override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
         val threshold = if (parameters.rebuffering) policies.getValue(parameters.playerId.name).rebufferMs else 1500

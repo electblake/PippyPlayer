@@ -98,11 +98,16 @@ class PlaybackResourcesTest {
         assertFalse(load(2f))
         assertTrue(load(3f))
         assertTrue(load(6f))
+        control.register(id.name, 3000, 6f)
+        assertTrue(load(1f))
+        assertTrue(load(2f))
         control.onPrepared(second)
+        assertFalse(load(1f))
         assertFalse(load(6f))
         control.onReleased(second)
         val extra = List(8 * 1024 * 1024 / allocator.individualAllocationLength) { allocator.allocate() }
         assertFalse(load(6f))
+        assertFalse(load(2f))
         (samples + extra).forEach(allocator::release)
         control.onReleased(id)
     }

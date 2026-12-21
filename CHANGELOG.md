@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.67.2] - 2026-12-21
+
+### Fixed
+
+- Reduced stutter at 3×, 4× and 6× on H.264 videos, including HLS streams with disposable frames.
+- Buffered ahead for automatic speed changes and the return from slow motion. A single player can use its 24 MiB fast-playback allowance before switching speeds.
+- Released temporary face detection images as soon as playback speed analysis finished.
+
 ## [0.67.1] - 2026-12-21
 
 ### Fixed
