@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-22
+
+### Changed
+
+- Made **Play all** resume paused players and restart each stopped player's last playlist, even after an app restart. Players without a selection stay idle.
+
+### Fixed
+
+- Fixed **Play** in Playback so it restarts the last selected playlist after **Stop** or **Stop all**.
+- Fixed the remote toolbar to show **Pause all** only while at least one player is playing.
+
 ## [0.71.0] - 2026-12-22
 
 ### Added
