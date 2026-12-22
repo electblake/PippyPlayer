@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.70.1] - 2026-12-22
+
+### Changed
+
+- Made the remote QR code smaller and centered it between the heading and URL.
+- Grouped TV settings under one Save button. Switching players now keeps unsaved buffer edits for each player.
+
+### Removed
+
+- Removed the TV home screen’s Debug info button. The web remote still has the Debug switch and logs.
+
+### Fixed
+
+- Kept the keyboard closed until a field is selected and kept the active field and its label above the keyboard.
+- Preserved unrelated settings when saving edits and masked the saved Stash API key.
+
 ## [0.70.0] - 2026-12-22
 
 ### Added
