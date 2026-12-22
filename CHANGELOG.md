@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-22
+
+### Added
+
+- Added **Audio Detection** to the remote. Each player can set separate volume levels and confidence thresholds for music and talking. Music takes priority when both are present.
+- Added a one-time, on-device audio check near the start of each video. Each video starts at the player's regular volume. Both detection options are off by default.
+
 ## [0.68.0] - 2026-12-21
 
 ### Removed
