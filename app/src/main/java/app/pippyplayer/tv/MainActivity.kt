@@ -126,6 +126,7 @@ class MainActivity : ComponentActivity() {
             remote.post { remote.setPadding(padding, top, 0, 0) }
         }
         remoteTitle = label(remote, "", 20f).apply {
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
             setTextColor(getColor(R.color.brand_blue))
         }
         qr = ImageView(this).apply {
