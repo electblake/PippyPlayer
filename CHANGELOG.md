@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-22
+
 ### Added
 
 - Added a local build option (`-PselfUpdater=false`) that omits GitHub updates and the permission to install APKs. Standard builds still include updates.
