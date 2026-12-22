@@ -50,7 +50,6 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }) : android.content.ContextWrapper(context) {
     val type = settings.type
     val history = shared.history(type)
-    private var globallyPaused = false
     private var playWhenLoaded = true
     private var showWhenLoaded = true
     var size = settings.size
@@ -148,7 +147,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     internal fun scheduleErrorAction() {
         cancelFade()
         cancelErrorAction()
-        if (sourceRequest.loading || queue.count == 0 || !playWhenLoaded || globallyPaused) return
+        if (sourceRequest.loading || queue.count == 0 || !playWhenLoaded) return
         val action = shared.playbackErrors
         DiagnosticLog.write(this, "player=$id PLAYBACK_ERROR action=$action hasNext=${queue.hasNext} transcodeAvailable=${queue.current.transcodeUri != null}")
         when (action) {
@@ -339,7 +338,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         picture.removeView(previous)
         attachPlayer()
         applyVolume()
-        player.playWhenReady = playWhenLoaded && !globallyPaused
+        player.playWhenReady = playWhenLoaded
         window.keepScreenOn = player.isPlaying
         loadingListener.update()
         val size = player.videoSize
@@ -527,7 +526,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (!playWhenReady) faceSpeed.stop()
                 if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
-                    player.pauseAtEndOfMediaItems && playWhenLoaded && !globallyPaused) {
+                    player.pauseAtEndOfMediaItems && playWhenLoaded) {
                     next()
                 }
                 DiagnosticLog.write(this@PlayerRuntime, "player=$id PLAY_WHEN_READY value=$playWhenReady reason=$reason")
@@ -779,6 +778,15 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     suspend fun loadSource(url: String, requestId: String, favouriteUri: String? = null, selectionName: String? = null) {
+        loadPlaylist(url, requestId, favouriteUri)
+        settings.lastPlayedUrl = url
+        if (url != "favourites:") {
+            if (type.usesStashServer) history.recordSelection(url, selectionName!!)
+            else history.recordPlayedUrl(url)
+        }
+    }
+
+    private suspend fun loadPlaylist(url: String, requestId: String, favouriteUri: String?) {
         cancelErrorAction()
         faceSpeed.reset()
         face.skip.stop()
@@ -805,11 +813,6 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             }
             if (favouriteUri != null) queue.select(queue.entries.indexOfFirst { it.uri == favouriteUri })
             loadQueue()
-            settings.lastPlayedUrl = url
-            if (url != "favourites:") {
-                if (type.usesStashServer) history.recordSelection(url, selectionName!!)
-                else history.recordPlayedUrl(url)
-            }
             trace.record("loaded count=${queue.count}")
         }
     }
@@ -821,11 +824,17 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         settings.sorting = sorting
     }
 
-    fun setGlobalPause(paused: Boolean) {
-        globallyPaused = paused
-        if (queue.count == 0 || !playWhenLoaded) return
-        if (paused) cancelErrorAction()
-        player.playWhenReady = !paused
+    suspend fun play() {
+        if (sourceRequest.loading) {
+            playWhenLoaded = true
+            return
+        }
+        if (queue.count > 0) {
+            resume()
+            return
+        }
+        val url = settings.lastPlayedUrl
+        if (url.isNotEmpty()) loadPlaylist(url, java.util.UUID.randomUUID().toString(), null)
     }
 
     fun setGlobalHidden(hidden: Boolean) {
@@ -846,7 +855,11 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
         window.visibility = View.VISIBLE
-        player.playWhenReady = !globallyPaused
+        player.playWhenReady = true
+    }
+
+    fun pauseIfActive() {
+        if (playWhenLoaded && (sourceRequest.loading || queue.count > 0)) pause()
     }
 
     fun pause() {
@@ -1184,7 +1197,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         updatingQueueWindow = false
         if (playWhenLoaded) player.prepare()
         window.visibility = if (showWhenLoaded) View.VISIBLE else View.GONE
-        player.playWhenReady = playWhenLoaded && !globallyPaused
+        player.playWhenReady = playWhenLoaded
         updateCrossfadeClock()
     }
 

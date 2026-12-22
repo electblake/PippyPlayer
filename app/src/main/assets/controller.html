@@ -241,7 +241,7 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 #playerTypes form button{background:transparent;color:var(--primary)}
 @media(max-width:360px){body,.card{padding:8px}.playback{gap:3px}}
 </style></head><body><main><nav class="player-navigation" aria-label="Players"><div class="player-strip">
-<button type="button" id="pauseAll" class="circle" aria-label="Pause all" title="Pause all" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" style="stroke-width:4;stroke-linecap:butt"/></svg></button>
+<button type="button" id="pauseAll" class="circle" aria-label="Play all" title="Play all"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l13 8-13 8Z" fill="currentColor" stroke="none"/></svg></button>
 <button type="button" id="stopAll" class="circle" aria-label="Stop all" title="Stop all"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1" fill="currentColor" stroke="none"/></svg></button>
 <button type="button" id="hideAll" class="circle" aria-label="Hide all" title="Hide all" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM3 3l18 18"/><circle cx="12" cy="12" r="3"/></svg></button>
 <div id="playerTabs" class="tabs left-align" role="tablist" aria-label="Players"></div></div><button id="addPlayer" class="circle" type="button" aria-label="Add player" title="Add player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button><button type="button" id="scrollTop" class="circle" aria-label="Scroll to top" title="Scroll to top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button><button type="button" id="groupMenu" class="circle" aria-label="Control groups" title="Control groups" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button></nav>
@@ -1934,7 +1934,11 @@ if(!dragging&&!seeking){
 
 panel.querySelector('[data-control="nowPlaying"]').textContent=s.queueLength>1?`${s.queueIndex+1} / ${s.queueLength}`:'';
 panel.querySelector('[data-action=previous]').disabled=!s.hasPrevious;
-panel.querySelector('[data-action=play]').disabled=!s.queueLength;
+const play=panel.querySelector('[data-action=play]');
+play.disabled=sourceBusy||(!s.queueLength&&!s.url);
+const playLabel=s.playbackState==='Paused'?'Resume playback':'Play';
+play.title=playLabel;
+play.setAttribute('aria-label',playLabel);
 panel.querySelector('[data-action=pause]').disabled=!s.queueLength;
 panel.querySelector('[data-action=stop]').disabled=!s.queueLength&&!sourceBusy;panel.querySelector('[data-action=next]').disabled=!s.hasNext;
 if(s.playbackState==='Error')lastPlaybackError=s.error;
@@ -1957,19 +1961,22 @@ start();
 }
 const pauseAll=document.querySelector('#pauseAll');
 const hideAll=document.querySelector('#hideAll');
-const pauseIcon=pauseAll.innerHTML;
-const resumeIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l13 8-13 8Z" fill="currentColor" stroke="none"/></svg>';
+let transportTimer,bufferChecks=0;
+const playIcon=pauseAll.innerHTML;
+const pauseIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" style="stroke-width:4;stroke-linecap:butt"/></svg>';
 document.querySelector('#stopAll').onclick=async()=>{
     for(const controller of controllers.values())controller.cancelLocalSource();
     await sharedRequest('/stop-all',{method:'POST'});
     refresh(await readState());
 };
-for(const [button,path] of [[pauseAll,'/toggle-pause-all'],[hideAll,'/toggle-hide-all']]){
-    button.onclick=async()=>{
-        await sharedRequest(path,{method:'POST'});
-        refresh(await readState());
-    };
-}
+pauseAll.onclick=async()=>{
+    await sharedRequest(pauseAll.dataset.action,{method:'POST'});
+    refresh(await readState());
+};
+hideAll.onclick=async()=>{
+    await sharedRequest('/toggle-hide-all',{method:'POST'});
+    refresh(await readState());
+};
 function refresh(s){
     if(!s)return;
     if(!outage.hidden){
@@ -1982,13 +1989,25 @@ function refresh(s){
     if(s.revision<=latestRevision)return;
     if(place)activePlayerId=place.id;
     latestRevision=s.revision;
-    const action=s.pausedAll?'Resume all':'Pause all';
+    const playing=s.players.some(player=>player.playing);
+    // A command can finish before Media3 renders. Check briefly during startup
+    // and at the last track's end without speeding up steady-state polling.
+    clearTimeout(transportTimer);
+    const starting=!playing&&s.players.some(p=>p.playbackState==='Buffering');
+    if(!starting)bufferChecks=0;
+    const ending=s.players.filter(p=>p.playing&&!p.loopPlaylist&&!p.repeatOne&&!p.hasNext&&p.duration>p.elapsed);
+    const delay=starting&&bufferChecks<5?200:Math.min(...ending.map(p=>(p.duration-p.elapsed)/p.effectiveSpeed+50));
+    if(delay<1500){
+        if(starting)bufferChecks++;
+        transportTimer=setTimeout(async()=>refresh(await readState()),delay);
+    }
+    const action=playing?'Pause all':'Play all';
+    pauseAll.dataset.action=playing?'/pause-all':'/play-all';
     if(pauseAll.title!==action){
         pauseAll.title=action;
         pauseAll.setAttribute('aria-label',action);
-        pauseAll.innerHTML=s.pausedAll?resumeIcon:pauseIcon;
+        pauseAll.innerHTML=playing?pauseIcon:playIcon;
     }
-    pauseAll.setAttribute('aria-pressed',String(s.pausedAll));
     hideAll.setAttribute('aria-pressed',String(s.hiddenAll));
     renderArchive(s.archivedPlayers);
     const ids=s.players.map(player=>player.id);

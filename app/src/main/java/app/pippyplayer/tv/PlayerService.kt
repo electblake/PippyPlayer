@@ -21,6 +21,9 @@ import io.ktor.server.response.respondText
 import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -34,17 +37,9 @@ class PlayerService : Service() {
     private val players = linkedMapOf<String, PlayerRuntime>()
     private val faces by lazy { FaceCapture(this, players) }
     private lateinit var notification: Notification
-    private var pausedAll = false
     private var hiddenAll = false
 
-    private fun setPausedAll(value: Boolean) {
-        if (pausedAll == value) return
-        pausedAll = value
-        players.values.forEach { it.setGlobalPause(value) }
-    }
-
     private fun addPlayer(id: String): PlayerRuntime = PlayerRuntime(this, id, shared, playbackResources).also {
-        it.setGlobalPause(pausedAll)
         it.setGlobalHidden(hiddenAll)
         players[id] = it
         PlayerState.facePreviews.value++
@@ -88,7 +83,7 @@ class PlayerService : Service() {
                 get("/state") {
                     val state = withContext(Dispatchers.Main) {
                         JSONObject().put("revision", ++stateRevision).put("players", JSONArray(players.values.map { it.snapshot() }))
-                            .put("pausedAll", pausedAll).put("hiddenAll", hiddenAll)
+                            .put("hiddenAll", hiddenAll)
                             .put("faceCaptureReady", faces.captureReady)
                             .put("archivedPlayers", JSONArray(shared.archivedPlayers.map {
                                 JSONObject().put("id", it.id).put("name", it.name)
@@ -142,9 +137,18 @@ class PlayerService : Service() {
                     withContext(Dispatchers.Main) { players.values.forEach { it.stop() } }
                     call.respondText("OK")
                 }
-                post("/toggle-pause-all") {
+                post("/pause-all") {
                     withContext(Dispatchers.Main) {
-                        setPausedAll(!pausedAll)
+                        players.values.forEach { it.pauseIfActive() }
+                    }
+                    call.respondText("OK")
+                }
+                post("/play-all") {
+                    withContext(Dispatchers.Main.immediate) {
+                        // A stopped or failed source must not cancel the other players' loads.
+                        supervisorScope {
+                            players.values.map { async { it.play() } }
+                        }.awaitAll()
                     }
                     call.respondText("OK")
                 }
@@ -426,7 +430,7 @@ class PlayerService : Service() {
                         call.respondText("OK")
                     }
                     post("/play") {
-                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).resume() }
+                        withContext(Dispatchers.Main) { players.getValue(call.parameters["playerId"]!!).play() }
                         call.respondText("OK")
                     }
                     post("/pause") {

@@ -5,7 +5,7 @@ const path=require('node:path');
 test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
-const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
+const stateResponse=({recentUrls,recentUrlNames,...state})=>({hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
 const player=id=>({linkedFields:[],face:{saved:false,skipEnabled:false,skipDelay:3,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,detectMusic:false,musicConfidence:30,musicVolume:0,detectTalking:false,talkingConfidence:50,talkingVolume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showPersonBounds:false,autoCenter:false,centeringSeconds:1,centeringEasing:'SMOOTH',panX:0,panY:0,showRatingOverlay:true,showSpeedOverlay:true,speedOverlayOpacity:100,ratingOverlayOpacity:100,speedOverlayPosition:3,ratingOverlayPosition:9,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,effectiveSpeed:1,faceSpeedEnabled:false,absentSpeed:2,absentDelay:1,secondSpeedEnabled:false,secondSpeed:3,secondDelay:5,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',debugText:''});
 
 test('manual capture is isolated per player and clearing removes the preview',async({page})=>{
@@ -1825,13 +1825,36 @@ test('primary results expire, clear without editing and stay dismissed after lat
     await expect(list).toBeEmpty();
 });
 
-test('global controls precede the tabs and retain independent pressed states',async({page})=>{
-    const state={players:[player('1'),player('2')],recentUrls:[],recentUrlNames:{},pausedAll:false,hiddenAll:false};
+test('individual Play uses the saved selection and updates the toolbar as buffering ends',async({page})=>{
+    const saved={...player('1'),url:'http://media.test/saved.m3u',playing:false};
+    const state={players:[saved,player('2')],recentUrls:[],recentUrlNames:{}};
+    const commands=[];
+    await page.route('http://pippy.test/**',route=>{
+        const pathName=new URL(route.request().url()).pathname;
+        if(pathName==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(pathName==='/session/state')return route.fulfill({json:stateResponse(state)});
+        commands.push(pathName);
+        Object.assign(saved,{queueLength:2,playbackState:'Buffering'});
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    await page.getByText('Playback',{exact:true}).filter({visible:true}).click();
+    await page.getByRole('group',{name:'Playback controls'}).getByRole('button',{name:'Play',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Stop playback'})).toBeEnabled();
+    await expect(page.getByRole('button',{name:'Play all'})).toBeVisible();
+    Object.assign(saved,{playing:true,playbackState:'Playing'});
+    await expect(page.getByRole('button',{name:'Pause all'})).toBeVisible({timeout:1200});
+    expect(commands).toEqual(['/session/players/1/play']);
+});
+
+test('global play follows actual playback across tabs, reloads and playback ending',async({page})=>{
+    const state={players:[player('1'),player('2')],recentUrls:[],recentUrlNames:{},hiddenAll:false};
     await page.route('http://pippy.test/**',route=>{
         const url=new URL(route.request().url());
         if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
         if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
-        if(url.pathname.endsWith('/toggle-pause-all'))state.pausedAll=!state.pausedAll;
+        if(url.pathname.endsWith('/play-all'))state.players[1].playing=true;
+        if(url.pathname.endsWith('/pause-all'))state.players[1].playing=false;
         if(url.pathname.endsWith('/toggle-hide-all'))state.hiddenAll=!state.hiddenAll;
         return route.fulfill({body:'OK'});
     });
@@ -1842,17 +1865,24 @@ test('global controls precede the tabs and retain independent pressed states',as
     for(const button of [pause,hide]){
         const bounds=await button.boundingBox();
         expect(Math.abs(bounds.y-tab.y)).toBeLessThan(1);
-        await button.click();
-        await expect(button).toHaveAttribute('aria-pressed','true');
     }
-    await expect(pause).toHaveAccessibleName('Resume all');
+    await expect(pause).toHaveAccessibleName('Play all');
+    const playIcon=await pause.innerHTML();
+    await pause.click();
+    await expect(pause).toHaveAccessibleName('Pause all');
+    expect(await pause.innerHTML()).not.toBe(playIcon);
+    await hide.click();
     await page.getByRole('tab',{name:'Player 2'}).click();
     await page.reload();
-    await expect(pause).toHaveAccessibleName('Resume all');
+    await expect(pause).toHaveAccessibleName('Pause all');
     await page.getByRole('tab',{name:'Player 1'}).click();
     await pause.press('Space');
+    await expect(pause).toHaveAccessibleName('Play all');
+    expect(await pause.innerHTML()).toBe(playIcon);
+    await pause.click();
     await expect(pause).toHaveAccessibleName('Pause all');
-    await expect(pause).toHaveAttribute('aria-pressed','false');
+    state.players[1].playing=false;
+    await expect(pause).toHaveAccessibleName('Play all');
     await expect(hide).toHaveAttribute('aria-pressed','true');
     await hide.press('Enter');
     await expect(hide).toHaveAttribute('aria-pressed','false');
@@ -2518,10 +2548,10 @@ test('Audio Detection saves independent thresholds and volume per player',async(
 
 test.describe('Mobile control groups',()=>{
     test.use({hasTouch:true,viewport:{width:320,height:640}});
-    test('global actions fit a zoomed phone and stop every queue before resume',async({page})=>{
+    test('global actions fit a zoomed phone and replay only saved selections after Stop all',async({page})=>{
         await page.setViewportSize({width:287,height:600});
-        const state={players:[{...player('1'),playing:true,queueLength:1,playbackState:'Playing'},
-            {...player('2'),queueLength:1,playbackState:'Paused'},player('3')],recentUrls:[],recentUrlNames:{}};
+        const state={players:[{...player('1'),url:'one',playing:true,queueLength:1,playbackState:'Playing'},
+            {...player('2'),url:'two',queueLength:1,playbackState:'Paused'},player('3')],recentUrls:[],recentUrlNames:{}};
         const requests=[];
         await page.route('http://pippy.test/**',route=>{
             const pathName=new URL(route.request().url()).pathname;
@@ -2531,7 +2561,10 @@ test.describe('Mobile control groups',()=>{
             if(pathName==='/session/stop-all'){
                 for(const p of state.players)Object.assign(p,{queueLength:0,playing:false,playbackState:'Stopped'});
             }
-            if(pathName==='/session/toggle-pause-all')state.pausedAll=!state.pausedAll;
+            if(pathName==='/session/play-all'){
+                for(const p of state.players.filter(p=>p.url))Object.assign(p,{queueLength:1,playing:true,playbackState:'Playing'});
+            }
+            if(pathName==='/session/pause-all')for(const p of state.players)p.playing=false;
             return route.fulfill({body:'OK'});
         });
         await page.goto('http://pippy.test/session');
@@ -2545,11 +2578,13 @@ test.describe('Mobile control groups',()=>{
         }
         await stop.tap();
         await expect(page.locator('[data-action=stop]:disabled')).toHaveCount(3);
+        await expect(page.locator('[data-action=play]:enabled')).toHaveCount(2);
+        await page.getByRole('button',{name:'Play all'}).tap();
+        await expect(page.locator('[data-action=stop]:enabled')).toHaveCount(2);
         await page.getByRole('button',{name:'Pause all'}).tap();
-        await page.getByRole('button',{name:'Resume all'}).tap();
+        await expect(page.getByRole('button',{name:'Play all'})).toBeVisible();
         await expect(page.getByRole('tab')).toHaveCount(3);
-        await expect(page.locator('[data-action=stop]:disabled')).toHaveCount(3);
-        expect(requests).toEqual(['/session/stop-all','/session/toggle-pause-all','/session/toggle-pause-all']);
+        expect(requests).toEqual(['/session/stop-all','/session/play-all','/session/pause-all']);
     });
 
     test('visibility, drafts and reset work across player types and reloads',async({page})=>{

@@ -631,31 +631,55 @@ class PlayerRuntimeTest {
         second.release()
     }
 
-    @Test fun globalControlsPreserveIndividualChoicesAndApplyToNewSources() {
+    @Test fun playRestoresLatestPlaylistPerPlayerOnlyOnRequest() = runBlocking {
+        val shared = PlaybackSettings(context)
+        val secondId = shared.addPlayer()
+        val loads = mutableListOf<String>()
+        fun create(id: String) = PlayerRuntime(context, id, PlaybackSettings(context), resources,
+            sourceRequest = SourceRequest { url, _, _ ->
+                loads.add(url)
+                listOf(PlaylistEntry("http://127.0.0.1:1/$url.mp4", url))
+            })
+        val first = create("1")
+        val second = create(secondId)
+        first.play()
+        assertTrue(loads.isEmpty())
+        first.loadSource("one", "a")
+        second.loadSource("two", "b")
+        first.pause()
+        first.play()
+        assertEquals(listOf("one", "two"), loads)
+        first.loadSource("changed", "c")
+        first.stop()
+        second.stop()
+        first.play()
+        assertEquals("changed", loads.last())
+        assertEquals(0, second.queue.count)
+        first.release()
+        second.release()
+        val restored = listOf(create("1"), create(secondId))
+        assertTrue(restored.all { it.queue.count == 0 })
+        loads.clear()
+        restored.forEach { it.play() }
+        assertEquals(listOf("changed", "two"), loads)
+        restored.forEach { it.release() }
+    }
+
+    @Test fun globalHidePreservesIndividualVisibilityAndPlayback() {
         val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources)
-        runtime.setGlobalPause(true)
         runtime.setGlobalHidden(true)
         runtime.queue.load(List(6) { PlaylistEntry("http://127.0.0.1:1/$it.mp4", "$it") })
         runtime.loadQueue()
         runtime.jump(5)
-        assertFalse(runtime.player.playWhenReady)
-        assertEquals(0f, runtime.layout.alpha)
-        runtime.setGlobalPause(false)
         assertTrue(runtime.player.playWhenReady)
+        assertEquals(0f, runtime.layout.alpha)
         runtime.setGlobalHidden(false)
         assertEquals(1f, runtime.layout.alpha)
-        runtime.pause()
-        runtime.setGlobalPause(true)
-        runtime.setGlobalPause(false)
-        assertFalse(runtime.player.playWhenReady)
         runtime.toggleVisibility()
         runtime.setGlobalHidden(true)
         runtime.setGlobalHidden(false)
         assertEquals(android.view.View.GONE, runtime.window.visibility)
-        runtime.stop()
-        runtime.setGlobalPause(true)
-        runtime.setGlobalPause(false)
-        assertEquals(0, runtime.queue.count)
+        assertFalse(runtime.player.playWhenReady)
         runtime.release()
     }
 
@@ -719,6 +743,26 @@ class PlayerRuntimeTest {
         listOf("playback", "player_1", "player_2").forEach {
             context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit()
         }
+    }
+
+    @Test fun pauseAllCoversPendingPlaybackWithoutReloadingOrStartingIdlePlayers() = runBlocking {
+        val gate = CompletableDeferred<List<PlaylistEntry>>()
+        val runtime = PlayerRuntime(context, "1", PlaybackSettings(context), resources,
+            sourceRequest = SourceRequest { _, _, _ -> gate.await() })
+        runtime.settings.lastPlayedUrl = "saved"
+        val pending = async(start = CoroutineStart.UNDISPATCHED) { runtime.play() }
+        runtime.play()
+        assertEquals(1L, runtime.sourceRequest.revision)
+        runtime.pauseIfActive()
+        gate.complete(listOf(PlaylistEntry("http://media.test/video.mp4", null)))
+        pending.await()
+        assertFalse(runtime.player.playWhenReady)
+        runtime.play()
+        assertTrue(runtime.player.playWhenReady)
+        runtime.stop()
+        runtime.pauseIfActive()
+        assertEquals(0, runtime.queue.count)
+        runtime.release()
     }
 
     @Test fun stopDuringSourceLoadingCannotRestartPlaybackWhenTheResultArrives() = runBlocking {
