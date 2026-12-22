@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
         stop = action("Stop PippyPlayer") {
             stopService(Intent(this, PlayerService::class.java))
         }
-        action("App updates") { startActivity(Intent(this, UpdateActivity::class.java)) }
+        actions.addDistributionActions()
         action("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
         action(getString(R.string.face_title)) { startActivity(Intent(this, FaceActivity::class.java)) }
         start.addOnLayoutChangeListener { _, _, top, _, _, _, _, _, _ ->

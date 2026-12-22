@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class CrashActivityTest {
-    @Test fun updatesButtonOpensUpdaterWithoutPlaybackAndKeepsReport() {
+    @Test fun distributionActionsPreserveReportAndReopenTheApp() {
         val app = RuntimeEnvironment.getApplication()
         val report = File(app.filesDir, PippyPlayerApplication.CRASH_REPORT)
         report.writeText("Test startup crash")
@@ -29,13 +29,22 @@ class CrashActivityTest {
             if (view is ViewGroup) for (index in 0 until view.childCount) visit(view.getChildAt(index))
         }
         visit(activity.findViewById(android.R.id.content))
-        assertEquals(listOf(R.string.crash_copy, R.string.updates_title, R.string.crash_reopen).map { activity.getString(it) },
-            buttons.map { it.text.toString() })
-        buttons.single { it.text == activity.getString(R.string.updates_title) }.performClick()
-        assertEquals(UpdateActivity::class.java.name, shadowOf(activity).nextStartedActivity.component!!.className)
+        val enabled = System.getProperty("selfUpdater")!!.toBooleanStrict()
+        val expected = buildList {
+            add(activity.getString(R.string.crash_copy))
+            if (enabled) add("App updates")
+            add(activity.getString(R.string.crash_reopen))
+        }
+        assertEquals(expected, buttons.map { it.text.toString() })
+        if (enabled) {
+            buttons[1].performClick()
+            assertEquals("app.pippyplayer.tv.UpdateActivity", shadowOf(activity).nextStartedActivity.component!!.className)
+        }
         assertNull(shadowOf(app).nextStartedService)
         assertEquals("Test startup crash", report.readText())
+        buttons.last().performClick()
+        assertFalse(report.exists())
+        assertEquals(MainActivity::class.java.name, shadowOf(activity).nextStartedActivity.component!!.className)
         controller.destroy()
-        report.delete()
     }
 }

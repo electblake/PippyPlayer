@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val selfUpdater = providers.gradleProperty("selfUpdater").orElse("true").get().toBooleanStrict()
+if (!selfUpdater) {
+    layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("without-updater/app"))
+}
+
 abstract class TvArtwork : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
@@ -40,7 +45,24 @@ android {
         versionName = "0.70.1"
     }
     buildFeatures { compose = true }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    sourceSets {
+        if (selfUpdater) {
+            getByName("main").apply {
+                kotlin.directories.add("src/selfUpdater/kotlin")
+                res.directories.add("src/selfUpdater/res")
+            }
+            getByName("test").kotlin.directories.add("src/selfUpdaterTest/kotlin")
+            for (type in buildTypes) {
+                getByName(type.name).manifest.srcFile("src/selfUpdater/AndroidManifest.xml")
+            }
+        } else {
+            getByName("main").kotlin.directories.add("src/withoutUpdater/kotlin")
+        }
+    }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.systemProperty("selfUpdater", selfUpdater.toString()) }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

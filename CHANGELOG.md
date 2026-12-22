@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added a local build option (`-PselfUpdater=false`) that omits GitHub updates and the permission to install APKs. Standard builds still include updates.
+
+### Changed
+
+- Centered the Remote control heading above the QR code on the TV home screen.
+
 ## [0.70.1] - 2026-12-22
 
 ### Changed
