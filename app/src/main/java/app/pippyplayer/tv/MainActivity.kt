@@ -49,8 +49,6 @@ class MainActivity : ComponentActivity() {
                 permission.visibility = if (allowed) View.GONE else View.VISIBLE
                 start.isEnabled = allowed && !PlayerState.running
                 stop.isEnabled = PlayerState.running
-                debug.isEnabled = PlayerState.running
-                debug.text = if (PlayerState.debugEnabled) "Debug info: On" else "Debug info: Off"
                 val connected = PlayerState.running && controllerOrigin != null
                 remoteTitle.text = if (connected) "Remote control" else "Remote offline"
                 qr.visibility = if (connected) View.VISIBLE else View.GONE
@@ -69,13 +67,12 @@ class MainActivity : ComponentActivity() {
     private lateinit var permission: Button
     private lateinit var start: Button
     private lateinit var stop: Button
-    private lateinit var debug: Button
     private lateinit var qr: ImageView
     private lateinit var remoteTitle: TextView
     private lateinit var address: TextView
 
     private fun drawCode() {
-        val side = minOf(qr.width, qr.height)
+        val side = minOf(qr.width, qr.height) * 9 / 10
         if (side == 0 || address.text.isEmpty()) return
         val matrix = QRCodeWriter().encode(address.text.toString(), BarcodeFormat.QR_CODE, side, side)
         qr.setImageBitmap(createBitmap(side, side).apply {
@@ -122,9 +119,6 @@ class MainActivity : ComponentActivity() {
         stop = action("Stop PippyPlayer") {
             stopService(Intent(this, PlayerService::class.java))
         }
-        debug = action("Debug info: Off") {
-            startService(Intent(this, PlayerService::class.java).putExtra("debugEnabled", !PlayerState.debugEnabled))
-        }
         action("App updates") { startActivity(Intent(this, UpdateActivity::class.java)) }
         action("Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
         action(getString(R.string.face_title)) { startActivity(Intent(this, FaceActivity::class.java)) }
@@ -135,7 +129,7 @@ class MainActivity : ComponentActivity() {
             setTextColor(getColor(R.color.brand_blue))
         }
         qr = ImageView(this).apply {
-            contentDescription = "Scan to open your PippyPlayer controller"
+            contentDescription = "Remote QR code"
             scaleType = ImageView.ScaleType.CENTER
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> drawCode() }
             remote.addView(this, LinearLayout.LayoutParams(-1, 0, 1f))

@@ -13,11 +13,8 @@
     <string name="crash_copy">Copy crash log</string>
     <string name="crash_copied">Crash log copied</string>
     <string name="crash_reopen">Dismiss and reopen</string>
-    <string name="recent_import">Migrate recent URLs to %1$s</string>
     <string name="recent_count">%1$s recent URLs: %2$d</string>
-    <string name="save_dlna_server">Save DLNA server</string>
-    <string name="save_stash_api_key">Save Stash settings</string>
-    <string name="test_connection">Test Connection</string>
+    <string name="test_connection">Test connection</string>
     <string name="testing_connection">Testing connection…</string>
     <string name="connection_success">Connected to Stash</string>
     <string name="connection_failed">Connection test failed</string>
@@ -29,4 +26,5 @@
     <string name="face_download">Download %1$s</string>
     <string name="face_installed">%1$s\nInstalled  %2$s</string>
     <string name="face_progress">Downloading %1$d%%</string>
+    <string name="playlist_cache_cleared">Playlist cache cleared.</string>
 </resources>

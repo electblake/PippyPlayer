@@ -32,6 +32,53 @@ class SettingsActivityTest {
     private fun descendants(view: View): List<View> = listOf(view) +
         if (view is ViewGroup) (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) } else emptyList()
 
+    @Config(qualifiers = "television-notouch-dpad")
+    @Test fun navigationAndSavingUnchangedFieldsDoNotWriteDefaults() {
+        val settings = PlaybackSettings(context)
+        settings.upnpServer = "http://saved.test/path"
+        settings.stashApiKey = "existing"
+        val prefs = context.getSharedPreferences("playback", Context.MODE_PRIVATE)
+        val before = prefs.all
+        Robolectric.buildActivity(SettingsActivity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val views = descendants(activity.window.decorView)
+            shadowOf(Looper.getMainLooper()).idle()
+            val first = views.single { it.isFocusedByDefault }
+            assertEquals("Playback errors", first.contentDescription)
+            assertTrue(first is Spinner)
+            for (field in views.filterIsInstance<EditText>()) {
+                field.requestFocus()
+                assertFalse(field.showSoftInputOnFocus)
+                assertFalse(field.isCursorVisible)
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(before, prefs.all)
+            views.filterIsInstance<Button>().single { it.text == "Save" }.performClick()
+            assertEquals(before, prefs.all)
+            assertFalse(context.getSharedPreferences("player_1", Context.MODE_PRIVATE).contains("networkCacheMs"))
+        }
+    }
+
+    @Test fun bufferDraftsFollowTheSelectedPlayerAndOnlyEditedValuesAreSaved() {
+        val settings = PlaybackSettings(context)
+        val second = settings.addPlayer()
+        Robolectric.buildActivity(SettingsActivity::class.java).setup().use { controller ->
+            val views = descendants(controller.get().window.decorView)
+            val selector = views.filterIsInstance<Spinner>().single { it.contentDescription == "Player" }
+            val buffer = views.filterIsInstance<EditText>().single { it.contentDescription.startsWith("Resume") }
+            buffer.setText("4100")
+            selector.setSelection(1)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("3000", buffer.text.toString())
+            selector.setSelection(0)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("4100", buffer.text.toString())
+            views.filterIsInstance<Button>().single { it.text == "Save" }.performClick()
+            assertEquals(4100, settings.player("1").networkCacheMs)
+            assertFalse(context.getSharedPreferences("player_$second", Context.MODE_PRIVATE).contains("networkCacheMs"))
+        }
+    }
+
     @Test fun playbackErrorSelectionTracksTheSharedRemoteSetting() {
         val settings = PlaybackSettings(context)
         Robolectric.buildActivity(SettingsActivity::class.java).setup().use { controller ->
@@ -62,14 +109,14 @@ class SettingsActivityTest {
             val views = descendants(controller.get().window.decorView)
             val fields = views.filterIsInstance<EditText>()
             fields.single { it.contentDescription == "Stash server URL" }.setText("http://127.0.0.1:${server.address.port}")
-            val button = views.filterIsInstance<Button>().single { it.text == "Test Connection" }
+            val button = views.filterIsInstance<Button>().single { it.text == "Test connection" }
             for ((key, result) in listOf("secret" to "Connected to Stash", "" to "Connection test failed")) {
                 fields.single { it.contentDescription == "API key (optional)" }.setText(key)
                 button.performClick()
                 shadowOf(Looper.getMainLooper()).idle()
                 assertEquals(key, calls.poll(5, java.util.concurrent.TimeUnit.SECONDS))
                 val deadline = System.nanoTime() + 5_000_000_000L
-                while (!button.isEnabled && System.nanoTime() < deadline) shadowOf(Looper.getMainLooper()).idle()
+                while (!button.isClickable && System.nanoTime() < deadline) shadowOf(Looper.getMainLooper()).idle()
                 assertTrue(views.filterIsInstance<android.widget.TextView>().any { it.text == result })
                 assertFalse(controller.get().isFinishing)
                 assertEquals("", PlaybackSettings(context).stashServer)
@@ -91,7 +138,7 @@ class SettingsActivityTest {
                 assertEquals(settings.stashServer, server.text.toString())
                 server.setText("https://media.test:9999")
                 field.setText(value)
-                views.filterIsInstance<Button>().single { it.text == "Save Stash settings" }.performClick()
+                views.filterIsInstance<Button>().single { it.text == "Save" }.performClick()
                 assertEquals("https://media.test:9999", PlaybackSettings(context).stashServer)
                 assertEquals(value, PlaybackSettings(context).stashApiKey)
                 assertEquals("upnp://dlna.test:1338", settings.upnpServer)
@@ -118,7 +165,7 @@ class SettingsActivityTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals("new.test", server.text.toString())
             assertEquals("4321", port.text.toString())
-            views.filterIsInstance<Button>().single { it.text == "Save DLNA server" }.performClick()
+            views.filterIsInstance<Button>().single { it.text == "Save" }.performClick()
             assertEquals("upnp://new.test:4321", PlaybackSettings(context).upnpServer)
         }
         Robolectric.buildActivity(SettingsActivity::class.java).setup().use { controller ->
@@ -135,9 +182,9 @@ class SettingsActivityTest {
         Robolectric.buildActivity(SettingsActivity::class.java).setup().use { controller ->
             val views = descendants(controller.get().window.decorView)
             views.filterIsInstance<EditText>().single { it.contentDescription == "Playlist cache duration in hours" }
-                .setText("6")
-            views.filterIsInstance<Button>().single { it.text == "Save cache duration" }.performClick()
-            assertEquals(6, PlaybackSettings(context).playlistCacheHours)
+                .setText("14")
+            views.filterIsInstance<Button>().single { it.text == "Save" }.performClick()
+            assertEquals(14, PlaybackSettings(context).playlistCacheHours)
             assertEquals("http://saved.test", settings.upnpServer)
             assertEquals(37, settings.player("1").volume)
         }
@@ -155,13 +202,13 @@ class SettingsActivityTest {
         stash.nameRecentUrl("a", "Updated")
         Robolectric.buildActivity(SettingsActivity::class.java).setup().use { controller ->
             val buttons = descendants(controller.get().window.decorView).filterIsInstance<Button>()
-            repeat(2) { buttons.single { it.text == "Migrate recent URLs to Stash DLNA Player" }.performClick() }
+            repeat(2) { buttons.single { it.text == "Stash DLNA Player" }.performClick() }
             assertEquals(listOf("new", "a", "b", "c"), stash.recentUrls)
             assertEquals("Updated", stash.recentUrlNames.getString("a"))
             assertEquals("Named", stash.recentUrlNames.getString("b"))
             val direct = PlaybackSettings(context).history(PlayerType.DEFAULT)
             assertTrue(direct.recentUrls.isEmpty())
-            buttons.single { it.text == "Migrate recent URLs to Default Player" }.performClick()
+            buttons.single { it.text == "Default Player" }.performClick()
             assertEquals(listOf("a", "b", "c"), direct.recentUrls)
             assertEquals("Old", direct.recentUrlNames.getString("a"))
             assertEquals("Updated", stash.recentUrlNames.getString("a"))
@@ -174,7 +221,7 @@ class SettingsActivityTest {
             val views = descendants(controller.get().window.decorView)
             views.filterIsInstance<EditText>().single { it.contentDescription == "Server address" }
                 .setText("shared.test")
-            val save = views.filterIsInstance<Button>().single { it.text == "Save DLNA server" }
+            val save = views.filterIsInstance<Button>().single { it.text == "Save" }
             assertTrue(save.isEnabled)
             save.performClick()
             assertEquals("upnp://shared.test", PlaybackSettings(context).upnpServer)
