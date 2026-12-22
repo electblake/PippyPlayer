@@ -16,6 +16,13 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 @androidx.annotation.OptIn(UnstableApi::class)
 class PlayerPlaylistTest {
+    @Test fun playbackTitleUsesPlaylistThenMediaThenOnlyTheDecodedFilename() {
+        val entry = PlaylistEntry("https://media.test/private/A%2FB%20C+1.mp4?token=secret#fragment", "  ")
+        assertEquals("B C+1.mp4", entry.playbackTitle(null))
+        assertEquals("Embedded", entry.playbackTitle(" Embedded "))
+        assertEquals("Playlist", entry.copy(title = "Playlist").playbackTitle("Embedded"))
+    }
+
     private lateinit var player: ExoPlayer
     private val queue = PlaybackQueue()
 

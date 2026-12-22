@@ -110,7 +110,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 [data-overlay]+[data-overlay]{margin-top:20px}
 .timeline>.row{display:grid;grid-template-columns:1fr auto 1fr;margin-top:0;font-size:clamp(12px,3.8vw,16px);white-space:nowrap}
 .timeline [data-control="duration"]{grid-column:3;text-align:right}
-.timeline [data-control="nowPlaying"]:empty{display:none}
+.timeline [data-control="playbackTitle"]{overflow-wrap:anywhere;white-space:normal;unicode-bidi:plaintext}
+.timeline [data-control="playbackTitle"]:empty,.timeline [data-control="nowPlaying"]:empty{display:none}
 .delay-step{display:grid;grid-template-columns:minmax(0,1fr) 48px 48px;align-items:center;gap:8px}
 .delay-step button{padding:0;font-size:22px}
 .delay-step input{min-width:0}
@@ -265,6 +266,7 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 <p id="noPlayers" hidden>No players</p><p id="controllerError" role="alert" hidden>Can’t connect to PippyPlayer on the TV.</p><pre id="requestFailure" role="alert" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;color:CanvasText"></pre><div id="playerPanels"></div><template id="playerTemplate"><form id="controls"><div class="player-heading"><span class="player-kind"></span><button type="button" data-archive-player><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg></button><button type="button" data-delete-player><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button></div>
 <details name="controls" data-group="playback" class="card control-group"><summary>Playback</summary>
 <div class="range timeline">
+<div id="playbackTitle" dir="auto"></div>
 <div class="slider"><input type="range" id="scrubber" aria-label="Playback position" min="0" step="1" value="0" disabled><span></span></div>
 <div class="row"><span id="elapsed"></span><span id="nowPlaying" aria-live="polite"></span><span id="duration"></span></div>
 </div>
@@ -1932,6 +1934,7 @@ if(!dragging&&!seeking){
     preview();
 }
 
+panel.querySelector('[data-control="playbackTitle"]').textContent=s.playbackTitle;
 panel.querySelector('[data-control="nowPlaying"]').textContent=s.queueLength>1?`${s.queueIndex+1} / ${s.queueLength}`:'';
 panel.querySelector('[data-action=previous]').disabled=!s.hasPrevious;
 const play=panel.querySelector('[data-action=play]');

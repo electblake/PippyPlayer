@@ -81,6 +81,14 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         private set
     lateinit var player: ExoPlayer
     val queue = PlaybackQueue()
+    private var playbackTitle = ""
+
+    private fun rememberTitle() {
+        if (player.isPlaying && queue.count > 0) {
+            playbackTitle = queue.current.playbackTitle(player.mediaMetadata.title)
+        }
+    }
+
     val main = Handler(Looper.getMainLooper())
     internal val stars = overlayLabel()
     internal val speedLabel = overlayLabel()
@@ -323,6 +331,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         restoreFraming()
         videoSurface.alpha = 1f
         queue.select(next.index)
+        rememberTitle()
         frameGeneration++
         frameReady = next.rendered
         player.removeListener(next)
@@ -500,6 +509,11 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         player.addListener(loadingListener)
         player.addListener(PlayerVisibilityListener(window))
         player.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
+                        Player.EVENT_MEDIA_METADATA_CHANGED)) rememberTitle()
+            }
+
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
                 if (settings.crossfade && player.isPlaying) updateCrossfadeClock()
             }
@@ -729,6 +743,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("playlistTags", playlistTags).put("tagId", queue.tagId).put("excludeTag", queue.excludeTag)
             .put("allSkipped", queue.allSkipped)
             .put("queueLength", queue.count)
+            .put("playbackTitle", playbackTitle)
             .put("sceneId", if (queue.count > 0) queue.current.sceneId else null)
             .put("favourite", queue.count > 0 && shared.favourites.any { it.uri == queue.current.uri })
             .put("preparedItems", player.mediaItemCount)

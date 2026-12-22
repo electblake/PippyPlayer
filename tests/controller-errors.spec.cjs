@@ -1296,6 +1296,24 @@ test('favourites are shared, searchable, playable and removable across players',
     await expect(page.locator('#player-1-favouriteCount')).toHaveText('(0)');
     await expect(page.locator('#player-panel-1 [data-action="favourite"]')).toBeEnabled();
 });
+test('Playback shows only the player title above the slider and wraps long filenames',async({page})=>{
+    await page.setViewportSize({width:320,height:760});
+    const current={...player('1'),queueLength:2,playbackTitle:''};
+    await page.route('http://pippy.test/session',route=>route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')}));
+    await page.route('http://pippy.test/session/state',route=>route.fulfill({json:stateResponse({players:[current],recentUrls:[],recentUrlNames:{}})}));
+    await page.goto('http://pippy.test/session');
+    const title=page.locator('.timeline [data-control=playbackTitle]');
+    await expect(page.getByLabel('Playback position')).toBeVisible();
+    await expect(title).toBeHidden();
+    current.playbackTitle='<b>First</b>';
+    await expect(title).toHaveText(current.playbackTitle);
+    current.playbackTitle='clip'.repeat(48)+'.mp4';
+    await expect(title).toHaveText(current.playbackTitle);
+    expect(await title.evaluate(el=>el.scrollWidth<=el.clientWidth &&
+        el.getBoundingClientRect().right<=innerWidth &&
+        el.getBoundingClientRect().bottom<=el.nextElementSibling.getBoundingClientRect().top)).toBe(true);
+});
+
 test('Playback centers the counter between unequal times at phone width',async({page})=>{
     await page.setViewportSize({width:320,height:760});
     const current={...player('1'),elapsed:42000,duration:360000000,queueLength:123456,queueIndex:99998};
