@@ -57,6 +57,25 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         private set
     var zoom = settings.zoom
         private set
+    private val audio = mutableMapOf<ExoPlayer, AudioDetection>()
+    @Volatile private var rules = settings.audioRules
+
+    fun configureAudio(fields: Map<String, String>) {
+        val next = rules.copy(
+            detectMusic = fields["detectMusic"]?.toBooleanStrict() ?: rules.detectMusic,
+            musicConfidence = fields["musicConfidence"]?.toInt() ?: rules.musicConfidence,
+            musicVolume = fields["musicVolume"]?.toInt() ?: rules.musicVolume,
+            detectTalking = fields["detectTalking"]?.toBooleanStrict() ?: rules.detectTalking,
+            talkingConfidence = fields["talkingConfidence"]?.toInt() ?: rules.talkingConfidence,
+            talkingVolume = fields["talkingVolume"]?.toInt() ?: rules.talkingVolume,
+        )
+        if (rules == next) return
+        rules = next
+        settings.audioRules = next
+        audio.values.forEach { it.update() }
+        applyVolume()
+    }
+
     var volume = settings.volume
         private set
     var position = settings.position
@@ -199,6 +218,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         incoming = null
         next.player.removeListener(next)
         next.player.removeAnalyticsListener(next)
+        audio.remove(next.player)!!.clear()
         next.player.release()
         picture.removeView(next.view)
         videoSurface.alpha = 1f
@@ -206,7 +226,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             restoreFraming()
             personPreview.update()
         }
-        player.volume = volume / 100f
+        applyVolume()
     }
 
     private fun updateCrossfadeClock() {
@@ -281,12 +301,12 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
     }
 
     private fun applyVolume() {
-        val level = volume / 100f
+        val level = audio.getValue(player).volume(volume)
         val next = incoming
         if (next == null) player.volume = level
         else {
             player.volume = level * (1f - next.weight)
-            next.player.volume = level * next.weight
+            next.player.volume = audio.getValue(next.player).volume(volume) * next.weight
         }
     }
 
@@ -308,6 +328,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         frameReady = next.rendered
         player.removeListener(next)
         player.removeAnalyticsListener(next)
+        audio.remove(outgoing)!!.clear()
         outgoing.release()
         face.skip.stop()
         faceSpeed.stop()
@@ -337,7 +358,11 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
 
     private fun buildPlayer(name: String): ExoPlayer {
         // Keep decoder prewarming disabled; only compressed samples are preloaded.
-        val renderers = PlaybackRenderers(this@PlayerRuntime)
+        val detection = AudioDetection(playbackResources.audioClassifier, { rules }) { detail ->
+            applyVolume()
+            if (detail != null) DiagnosticLog.write(this, "player=$name AUDIO $detail")
+        }
+        val renderers = PlaybackRenderers(this@PlayerRuntime, detection)
             .setMediaCodecSelector { mime, secure, tunneling ->
                 MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
                     .filter { !mime.startsWith("video/") || it.hardwareAccelerated }
@@ -356,6 +381,8 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .setPlaybackLooper(playbackResources.playbackLooper)
             .setName(name)
             .build()
+        audio[player] = detection
+        player.addListener(detection)
         player.preloadConfiguration = ExoPlayer.PreloadConfiguration(3_000_000L)
         player.setAudioAttributes(AudioAttributes.DEFAULT, false)
         player.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
@@ -686,6 +713,13 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
             .put("centeringEasing", settings.centeringEasing.name)
             .put("showPersonBounds", settings.showPersonBounds)
             .put("zoom", zoom).put("volume", volume)
+            .put("effectiveVolume", player.volume * 100)
+            .put("detectMusic", rules.detectMusic)
+            .put("musicConfidence", rules.musicConfidence)
+            .put("musicVolume", rules.musicVolume)
+            .put("detectTalking", rules.detectTalking)
+            .put("talkingConfidence", rules.talkingConfidence)
+            .put("talkingVolume", rules.talkingVolume)
             .put("playlistLimit", settings.playlistLimit).put("skipStars", settings.skipStars)
             .put("showRatingOverlay", settings.showRatingOverlay)
             .put("showSpeedOverlay", settings.showSpeedOverlay)
@@ -1347,6 +1381,7 @@ internal class PlayerRuntime(context: android.content.Context, val id: String, p
         clearRating()
         player.stop()
         manager.removeView(window)
+        audio.remove(player)!!.clear()
         player.release()
         main.removeCallbacksAndMessages(null)
         playbackResources.loadControl.unregister(id)

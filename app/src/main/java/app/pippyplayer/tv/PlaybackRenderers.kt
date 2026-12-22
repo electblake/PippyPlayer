@@ -10,6 +10,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.container.NalUnitUtil
 import androidx.media3.decoder.DecoderInputBuffer
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
@@ -18,7 +19,10 @@ import java.nio.ByteBuffer
 import kotlin.math.abs
 
 @UnstableApi
-internal class PlaybackRenderers(context: Context) : DefaultRenderersFactory(context) {
+internal class PlaybackRenderers(context: Context, private val detection: AudioDetection) : DefaultRenderersFactory(context) {
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+        detection.wrap(super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)!!)
+
     override fun buildVideoRenderers(
         context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector,
         enableDecoderFallback: Boolean, eventHandler: Handler, eventListener: VideoRendererEventListener,

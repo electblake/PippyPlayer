@@ -27,6 +27,19 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerRuntimeTest {
+    @Test fun audioOverridesPersistWithoutChangingNormalVolumeOrOtherPlayers() {
+        val shared = PlaybackSettings(context)
+        val a = PlayerRuntime(context, "1", shared, resources)
+        val b = PlayerRuntime(context, shared.addPlayer(), shared, resources)
+        a.configureAudio(mapOf("detectMusic" to "true", "musicVolume" to "6", "talkingVolume" to "39"))
+        a.configureAudio(mapOf("detectTalking" to "true", "talkingConfidence" to "62"))
+        assertEquals(AudioRules(true, 30, 6, true, 62, 39), PlayerSettings(context, "1").audioRules)
+        assertEquals(50, a.snapshot().getInt("volume"))
+        assertEquals(AudioRules(), b.settings.audioRules)
+        a.release()
+        b.release()
+    }
+
     @Test fun linkedRequestsUseTheIntersectionOfBothPlayersFields() {
         val shared = PlaybackSettings(context)
         val a = PlayerRuntime(context, "1", shared, resources)

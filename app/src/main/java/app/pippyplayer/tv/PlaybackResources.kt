@@ -24,6 +24,7 @@ import java.io.File
 internal class PlaybackResources(private val context: Context) {
     private val thread = HandlerThread("PippyPlayback", Process.THREAD_PRIORITY_AUDIO).apply { start() }
     val playbackLooper get() = thread.looper
+    val audioClassifier = AudioClassifier(context)
     val loadControl = PipLoadControl(3000)
     private val database = StandaloneDatabaseProvider(context)
     private val cache = SimpleCache(File(context.cacheDir, "media-v1"),
@@ -51,6 +52,7 @@ internal class PlaybackResources(private val context: Context) {
     }
 
     fun release() {
+        audioClassifier.release()
         cache.release()
         database.close()
         thread.quitSafely()

@@ -268,6 +268,8 @@ class PlayerService : Service() {
                         val fields = call.receiveParameters()
                         withContext(Dispatchers.Main) {
                             val source = players.getValue(call.parameters["playerId"]!!)
+                            val changes = fields.names().associateWith { fields[it]!! }
+                            source.configureAudio(changes)
                             source.configure(
                                 panX = fields["panX"]?.toInt(), panY = fields["panY"]?.toInt(),
                                 autoCenter = fields["autoCenter"]?.toBooleanStrict(),
@@ -285,7 +287,7 @@ class PlayerService : Service() {
                                 flipVertical = fields["flipVertical"]?.toBooleanStrict(),
                                 rotation = fields["rotation"]?.toInt(),
                                 opacity = fields["opacity"]?.toInt(), edgeSoftness = fields["edgeSoftness"]?.toInt(),
-                                edgeFields = fields.names().associateWith { fields[it]!! },
+                                edgeFields = changes,
                                 offsetX = fields["offsetX"]?.toInt(), offsetY = fields["offsetY"]?.toInt(),
                                 cropTop = fields["cropTop"]?.toInt(), cropRight = fields["cropRight"]?.toInt(),
                                 cropBottom = fields["cropBottom"]?.toInt(), cropLeft = fields["cropLeft"]?.toInt())

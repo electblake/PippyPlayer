@@ -6,7 +6,7 @@ test.use({channel:'msedge',viewport:{width:390,height:844}});
 
 let responseRevision=0;
 const stateResponse=({recentUrls,recentUrlNames,...state})=>({pausedAll:false,hiddenAll:false,archivedPlayers:[],favourites:[],histories:{DEFAULT:{recentUrls,recentUrlNames}},...state,revision:++responseRevision});
-const player=id=>({linkedFields:[],face:{saved:false,skipEnabled:false,skipDelay:3,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showPersonBounds:false,autoCenter:false,centeringSeconds:1,centeringEasing:'SMOOTH',panX:0,panY:0,showRatingOverlay:true,showSpeedOverlay:true,speedOverlayOpacity:100,ratingOverlayOpacity:100,speedOverlayPosition:3,ratingOverlayPosition:9,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,effectiveSpeed:1,faceSpeedEnabled:false,absentSpeed:2,absentDelay:1,secondSpeedEnabled:false,secondSpeed:3,secondDelay:5,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',debugText:''});
+const player=id=>({linkedFields:[],face:{saved:false,skipEnabled:false,skipDelay:3,capturing:false,message:''},type:'DEFAULT',favourite:false,sourceRevision:0,sourceRequestId:'',sourceLoading:false,id,name:'Player '+id,url:'',size:30,zoom:1,opacity:100,flipHorizontal:false,flipVertical:false,rotation:0,edgeSoftness:0,fadeFalloff:50,cornerRadius:0,volume:50,detectMusic:false,musicConfidence:30,musicVolume:0,detectTalking:false,talkingConfidence:50,talkingVolume:50,positionReleased:false,position:'BOTTOM_RIGHT',offsetX:0,offsetY:0,cropTop:0,cropRight:0,cropBottom:0,cropLeft:0,sorting:'DEFAULT',repeatOne:false,loopPlaylist:true,showPersonBounds:false,autoCenter:false,centeringSeconds:1,centeringEasing:'SMOOTH',panX:0,panY:0,showRatingOverlay:true,showSpeedOverlay:true,speedOverlayOpacity:100,ratingOverlayOpacity:100,speedOverlayPosition:3,ratingOverlayPosition:9,playlistTags:[],tagId:'',excludeTag:false,playlistLimit:750,skipStars:1,speed:1,effectiveSpeed:1,faceSpeedEnabled:false,absentSpeed:2,absentDelay:1,secondSpeedEnabled:false,secondSpeed:3,secondDelay:5,queueLength:0,queueIndex:0,visible:false,seekable:false,hasPrevious:false,hasNext:false,error:null,loading:false,playbackState:'Stopped',debugText:''});
 
 test('manual capture is isolated per player and clearing removes the preview',async({page})=>{
     const players=[player('1'),player('2')];
@@ -334,7 +334,7 @@ test('saved scene filters scroll to the last selection without typing',async({pa
     await page.goto('http://pippy.test/session');
     const search=page.getByLabel('Saved scene filter'),buttons=page.locator('.suggestions button');
     const groups=page.getByRole('tabpanel').locator(':scope > details.card');
-    await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Face Detection','Person Detection','Sizing','Display','Overlays','Cropping','Flip and Rotate']);
+    await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Face Detection','Person Detection','Audio Detection','Sizing','Display','Overlays','Cropping','Flip and Rotate']);
     await expect(groups.nth(1).locator('label').first()).toHaveText('Saved scene filter');
     await expect(groups.nth(1).getByLabel('Orientation')).toBeVisible();
     await search.focus();
@@ -913,7 +913,7 @@ test.describe('mobile remote',()=>{
         await panel.getByRole('button',{name:'Clear playlist cache'}).tap();
         await expect(panel.getByText(/Playlist cache cleared/)).toBeVisible();
         await panel.getByText('Cropping',{exact:true}).tap();
-        await expect(panel.locator('.reset-range svg')).toHaveCount(25);
+        await expect(panel.locator('.reset-range svg')).toHaveCount(29);
         const expected=[];
         for(const [field,label,value] of [['volume','volume',50],['offsetX','horizontal screen offset',0],['offsetY','vertical screen offset',0],['size','size',30],['zoom','zoom',1],['panX','horizontal pan',0],['panY','vertical pan',0],['opacity','opacity',100],['edgeSoftness','edge softness',0],['fadeFalloff','fade falloff',50],['cornerRadius','corner radius',0],['cropTop','top crop',0],['cropRight','right crop',0],['cropBottom','bottom crop',0],['cropLeft','left crop',0],['rotation','rotation',0]]){
             await panel.locator('#player-1-'+field).evaluate(input=>input.closest('details').open=true);
@@ -1407,7 +1407,7 @@ test('adding players selects their source, color and shared history by type',asy
     await expect(page.locator('#player-4-url')).toHaveAccessibleName('Stash URL');
     for(const id of [1,2,4]){
         const groups=page.locator('#player-panel-'+id+' > details.card');
-        await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent URLs/,'Position','Face Detection','Person Detection','Sizing','Display','Overlays','Cropping','Flip and Rotate']);
+        await expect(groups.locator(':scope > summary')).toHaveText(['Playback','Playlist',/^Recent URLs/,'Position','Face Detection','Person Detection','Audio Detection','Sizing','Display','Overlays','Cropping','Flip and Rotate']);
         await expect(groups.nth(1).locator('[data-control="url"]')).toHaveCount(1);
         if(id===4)await expect(groups.first().locator('[data-control="sorting"]')).toHaveCount(0);
         else await expect(groups.first().locator('[data-control="sorting"] option[value="RANDOM"]')).toHaveText('Random');
@@ -1644,7 +1644,7 @@ for(const kind of ['Tag','Performer']){
         const groups=panel.locator(':scope > details.card');
         const summary=groups.last().locator(':scope > summary');
         const headers=groups.locator(':scope > summary');
-        await expect(headers).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Face Detection','Person Detection','Sizing','Display','Overlays','Cropping','Flip and Rotate','Saved scene filter']);
+        await expect(headers).toHaveText(['Playback','Playlist',/^Recent selections/,'Position','Face Detection','Person Detection','Audio Detection','Sizing','Display','Overlays','Cropping','Flip and Rotate','Saved scene filter']);
         const source=groups.nth(1);
         await expect(source.locator('label').first()).toHaveText(kind+' name');
         await expect(source.locator('input:visible,select:visible').evaluateAll(controls=>
@@ -2479,4 +2479,31 @@ test('person bounds are optional and independent of face settings and other play
     await expect(easing).toHaveValue('EASE_OUT');
     await page.getByRole('tab',{name:'Player 2'}).click();
     await expect(page.locator('#player-panel-2 [data-control=centeringEasing]')).toHaveValue('SMOOTH');
+});
+
+test('Audio Detection saves independent thresholds and volume per player',async({page})=>{
+    const state={players:[player('1'),player('2')],recentUrls:[],recentUrlNames:{}};
+    await page.route('http://pippy.test/**',route=>{
+        const req=route.request(),url=new URL(req.url());
+        if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+        if(url.pathname==='/session/state')return route.fulfill({json:stateResponse(state)});
+        expect(url.pathname).toBe('/session/players/1/config');
+        for(const [key,value] of new URLSearchParams(req.postData()))state.players[0][key]=JSON.parse(value);
+        return route.fulfill({body:'OK'});
+    });
+    await page.goto('http://pippy.test/session');
+    const first=page.locator('#player-panel-1 [data-group=audio]');
+    await first.locator('summary').click();
+    await expect(first.getByRole('switch')).toHaveCount(2);
+    await expect(first.getByRole('slider')).toHaveCount(4);
+    await first.getByRole('switch',{name:'Detect music'}).click();
+    await first.getByRole('switch',{name:'Detect talking'}).click();
+    const edits={musicConfidence:36,musicVolume:7,talkingConfidence:71,talkingVolume:82};
+    for(const [key,value] of Object.entries(edits))await page.locator('#player-1-'+key).fill(String(value));
+    await expect.poll(()=>state.players[0]).toMatchObject({...edits,detectMusic:true,detectTalking:true,volume:50});
+    await first.getByRole('button',{name:'Reset music volume'}).click();
+    await expect.poll(()=>state.players[0].musicVolume).toBe(0);
+    await page.getByRole('tab',{name:'Player 2'}).click();
+    await expect(page.locator('#player-2-detectMusic')).not.toBeChecked();
+    await expect(page.locator('#player-2-talkingVolume')).toHaveValue('50');
 });

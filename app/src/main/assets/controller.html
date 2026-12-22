@@ -323,6 +323,14 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 </select></div>
 <label class="loop-playlist">Show person bounds<input type="checkbox" role="switch" id="showPersonBounds"></label>
 </details>
+<details name="controls" data-group="audio" class="card control-group"><summary>Audio Detection</summary>
+<label class="loop-playlist">Detect music<input type="checkbox" role="switch" id="detectMusic"></label>
+<div class="range"><label for="musicConfidence">Music confidence <output id="musicConfidenceValue">30%</output></label><div class="slider"><input type="range" id="musicConfidence" name="musicConfidence" min="0" max="100" value="30"><span></span></div></div>
+<div class="range"><label for="musicVolume">Music volume <output id="musicVolumeValue">0%</output></label><div class="slider"><input type="range" id="musicVolume" name="musicVolume" min="0" max="100" value="0"><span></span></div></div>
+<label class="loop-playlist">Detect talking<input type="checkbox" role="switch" id="detectTalking"></label>
+<div class="range"><label for="talkingConfidence">Talking confidence <output id="talkingConfidenceValue">50%</output></label><div class="slider"><input type="range" id="talkingConfidence" name="talkingConfidence" min="0" max="100" value="50"><span></span></div></div>
+<div class="range"><label for="talkingVolume">Talking volume <output id="talkingVolumeValue">50%</output></label><div class="slider"><input type="range" id="talkingVolume" name="talkingVolume" min="0" max="100" value="50"><span></span></div></div>
+</details>
 <details name="controls" data-group="sizing" class="card control-group"><summary>Sizing</summary>
 <div class="range"><label for="size">Size <output id="sizeValue">30%</output></label><div class="slider"><input type="range" id="size" name="size" min="15" max="90" value="30"><span></span></div></div>
 <div class="range"><label for="zoom">Zoom <output id="zoomValue">1.0×</output></label><div class="slider"><input type="range" id="zoom" name="zoom" min="1" max="3" step="0.1" value="1"><span></span></div></div>
@@ -1130,7 +1138,7 @@ const stash=initial.type.startsWith('STASH_');
 if(!stash)panel.querySelector('[data-overlay="rating"]').remove();
 const overlayFields=Array.from(panel.querySelectorAll('[data-overlay] input[type=range]'),input=>input.dataset.control);
 const panFields=['panX','panY'];
-const rangeFields = [...panFields,...displayFields,...overlayFields,'size','zoom','volume','offsetX','offsetY','cropTop','cropRight','cropBottom','cropLeft'];
+const rangeFields = [...panFields,...displayFields,...overlayFields,'size','zoom','volume','musicConfidence','musicVolume','talkingConfidence','talkingVolume','offsetX','offsetY','cropTop','cropRight','cropBottom','cropLeft'];
 let position = 'BOTTOM_RIGHT';
 let confirmedPosition;
 let positionWrites=0;
@@ -1750,6 +1758,11 @@ function showFace(s){
     face.preview.hidden=!f.preview;
     face.status.textContent=f.message||(f.saved&&!f.preview?'Face saved':'');
 }
+const audioToggles=['detectMusic','detectTalking'].map(id=>{
+    const input=panel.querySelector('[data-control="'+id+'"]');
+    input.onchange=()=>apply(id,input.checked);
+    return input;
+});
 const crossfade=panel.querySelector('[data-control="crossfade"]');
 crossfade.onchange=async()=>{
     pendingFields.add('crossfade');
@@ -1849,6 +1862,10 @@ for(const input of displaySwitches){
     if(!pendingFields.has(input.dataset.control)&&!panelWrites.has(input.dataset.control))input.checked=s[input.dataset.control];
 }
 if(!loopPlaylist.disabled)loopPlaylist.checked=s.loopPlaylist;
+for(const input of audioToggles){
+    const id=input.dataset.control;
+    if(!pendingFields.has(id))input.checked=s[id];
+}
 if(!pendingFields.has('crossfade'))crossfade.checked=s.crossfade;
 firstSpeed(s);
 secondSpeed(s);

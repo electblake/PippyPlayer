@@ -183,6 +183,24 @@ class PlayerSettings internal constructor(context: Context, val id: String) {
     }
 
     val networkCacheMs: Int get() = preferences.getInt("networkCacheMs", 3000)
+    internal var audioRules: AudioRules
+        get() = AudioRules(
+            detectMusic = preferences.getBoolean("detectMusic", false),
+            musicConfidence = preferences.getInt("musicConfidence", 30),
+            musicVolume = preferences.getInt("musicVolume", 0),
+            detectTalking = preferences.getBoolean("detectTalking", false),
+            talkingConfidence = preferences.getInt("talkingConfidence", 50),
+            talkingVolume = preferences.getInt("talkingVolume", 50),
+        )
+        set(value) = preferences.edit {
+            putBoolean("detectMusic", value.detectMusic)
+            putInt("musicConfidence", value.musicConfidence)
+            putInt("musicVolume", value.musicVolume)
+            putBoolean("detectTalking", value.detectTalking)
+            putInt("talkingConfidence", value.talkingConfidence)
+            putInt("talkingVolume", value.talkingVolume)
+        }
+
     var volume: Int
         get() = preferences.getInt("volume", 50)
         set(value) { preferences.edit { putInt("volume", value) } }
