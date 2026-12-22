@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-22
+
+### Added
+
+- Added each player's current video title above the playback slider in the remote. The title stays visible after playback stops or ends. Videos without a title show the filename.
+
 ## [0.72.0] - 2026-12-22
 
 ### Changed
