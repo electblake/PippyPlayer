@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-22
+
+### Added
+
+- Added **Stop all** to stop every player, including paused players, while keeping tabs and settings.
+- Added a **Control groups** menu to show, hide, and reorder groups across player tabs. The browser remembers the layout for each TV address. **Reset to defaults** restores the original layout.
+
+### Changed
+
+- Changed the global pause button to show a Play icon and **Resume all** when paused.
+- Moved the player tabs below the toolbar on narrow screens to keep all actions within reach.
+
 ## [0.69.0] - 2026-12-22
 
 ### Added
