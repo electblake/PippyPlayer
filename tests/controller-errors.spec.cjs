@@ -618,6 +618,8 @@ test('renaming a tab updates its labels across remotes and preserves the player 
     await page.keyboard.press('Tab');
     await expect(page.locator('#scrollTop')).toBeFocused();
     await page.keyboard.press('Tab');
+    await expect(page.locator('#groupMenu')).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(pencil).toBeFocused();
     page.once('dialog',dialog=>dialog.dismiss());
     await page.keyboard.press('Enter');
@@ -702,7 +704,7 @@ test('limit and cancel target only the pending playlist, including after reload'
     await expect(cancel).toBeHidden();
     await limit.fill('12');
     await page.getByLabel('Video URL',{exact:true}).fill('http://media.test/list.m3u');
-    await page.locator('.primary').click();
+    await page.locator('#player-panel-1 .primary').click();
     await expect(cancel).toBeVisible();
     await expect.poll(()=>submitted?.limit).toBe('12');
     await cancel.click();
@@ -1002,7 +1004,7 @@ test.describe('mobile remote',()=>{
         await page.route('http://pippy.test/session/state',route=>route.fulfill({json:stateResponse({players:[current],recentUrls:[],recentUrlNames:{},debugEnabled:false})}));
         await page.goto('http://pippy.test/session');
         await expect(page.getByRole('tab')).toBeVisible();
-        const targets=page.locator('[role=tab],.rename-player,#addPlayer,#scrollTop,#pauseAll,#hideAll,.playback button');
+        const targets=page.locator('[role=tab],.rename-player,#addPlayer,#scrollTop,#pauseAll,#stopAll,#groupMenu,#hideAll,.playback button');
         await page.getByText('Playback',{exact:true}).filter({visible:true}).click();
         for(const button of await targets.all()){
             const {x,width,height}=await button.boundingBox();
@@ -1834,16 +1836,22 @@ test('global controls precede the tabs and retain independent pressed states',as
         return route.fulfill({body:'OK'});
     });
     await page.goto('http://pippy.test/session');
-    const pause=page.getByRole('button',{name:'Pause all'}),hide=page.getByRole('button',{name:'Hide all'});
-    await expect(page.locator('.player-strip > *').evaluateAll(nodes=>nodes.map(n=>n.id))).resolves.toEqual(['pauseAll','hideAll','playerTabs']);
-    const tab=await page.getByRole('tab',{selected:true}).boundingBox();
+    const pause=page.locator('#pauseAll'),hide=page.getByRole('button',{name:'Hide all'});
+    await expect(page.locator('.player-strip > *').evaluateAll(nodes=>nodes.map(n=>n.id))).resolves.toEqual(['pauseAll','stopAll','hideAll','playerTabs']);
+    const tab=await page.getByRole('button',{name:'Stop all'}).boundingBox();
     for(const button of [pause,hide]){
         const bounds=await button.boundingBox();
         expect(Math.abs(bounds.y-tab.y)).toBeLessThan(1);
         await button.click();
         await expect(button).toHaveAttribute('aria-pressed','true');
     }
+    await expect(pause).toHaveAccessibleName('Resume all');
+    await page.getByRole('tab',{name:'Player 2'}).click();
+    await page.reload();
+    await expect(pause).toHaveAccessibleName('Resume all');
+    await page.getByRole('tab',{name:'Player 1'}).click();
     await pause.press('Space');
+    await expect(pause).toHaveAccessibleName('Pause all');
     await expect(pause).toHaveAttribute('aria-pressed','false');
     await expect(hide).toHaveAttribute('aria-pressed','true');
     await hide.press('Enter');
@@ -2506,4 +2514,120 @@ test('Audio Detection saves independent thresholds and volume per player',async(
     await page.getByRole('tab',{name:'Player 2'}).click();
     await expect(page.locator('#player-2-detectMusic')).not.toBeChecked();
     await expect(page.locator('#player-2-talkingVolume')).toHaveValue('50');
+});
+
+test.describe('Mobile control groups',()=>{
+    test.use({hasTouch:true,viewport:{width:320,height:640}});
+    test('global actions fit a zoomed phone and stop every queue before resume',async({page})=>{
+        await page.setViewportSize({width:287,height:600});
+        const state={players:[{...player('1'),playing:true,queueLength:1,playbackState:'Playing'},
+            {...player('2'),queueLength:1,playbackState:'Paused'},player('3')],recentUrls:[],recentUrlNames:{}};
+        const requests=[];
+        await page.route('http://pippy.test/**',route=>{
+            const pathName=new URL(route.request().url()).pathname;
+            if(pathName==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+            if(pathName==='/session/state')return route.fulfill({json:stateResponse(state)});
+            requests.push(pathName);
+            if(pathName==='/session/stop-all'){
+                for(const p of state.players)Object.assign(p,{queueLength:0,playing:false,playbackState:'Stopped'});
+            }
+            if(pathName==='/session/toggle-pause-all')state.pausedAll=!state.pausedAll;
+            return route.fulfill({body:'OK'});
+        });
+        await page.goto('http://pippy.test/session');
+        const stop=page.getByRole('button',{name:'Stop all'});
+        const toolbar=page.locator('.player-navigation > button,.player-strip > button');
+        await expect(toolbar).toHaveCount(6);
+        const top=(await stop.boundingBox()).y;
+        for(const button of await toolbar.all()){
+            await expect(button).toBeInViewport({ratio:1});
+            expect((await button.boundingBox()).y).toBeCloseTo(top);
+        }
+        await stop.tap();
+        await expect(page.locator('[data-action=stop]:disabled')).toHaveCount(3);
+        await page.getByRole('button',{name:'Pause all'}).tap();
+        await page.getByRole('button',{name:'Resume all'}).tap();
+        await expect(page.getByRole('tab')).toHaveCount(3);
+        await expect(page.locator('[data-action=stop]:disabled')).toHaveCount(3);
+        expect(requests).toEqual(['/session/stop-all','/session/toggle-pause-all','/session/toggle-pause-all']);
+    });
+
+    test('visibility, drafts and reset work across player types and reloads',async({page})=>{
+        const players=[{...player('1'),volume:23},{...player('2'),type:'STASH_TAG'}];
+        const histories={DEFAULT:{recentUrls:[],recentUrlNames:{}},STASH_TAG:{recentUrls:[],recentUrlNames:{}}};
+        const writes=[];
+        await page.route(/^http:\/\/pippy\.test(:\d+)?\//,route=>{
+            const req=route.request(),url=new URL(req.url());
+            if(req.method()==='POST')writes.push(url.pathname);
+            if(url.pathname==='/session')return route.fulfill({path:path.join(__dirname,'../app/src/main/assets/controller.html')});
+            if(url.pathname==='/session/state')return route.fulfill({json:stateResponse({players,histories})});
+            return route.fulfill({json:[]});
+        });
+        await page.goto('http://pippy.test/session');
+        const menu=page.getByRole('button',{name:'Control groups'});
+        const dialog=page.getByRole('dialog');
+        const order=dialog.getByRole('switch',{name:'Reorder control groups'});
+        const action=name=>dialog.getByRole('button',{name,exact:true}).tap();
+        const rows=dialog.locator('#groupRows > *');
+        const active=page.getByRole('tabpanel');
+        const groups=active.locator(':scope > details:visible');
+        const open=active.locator(':scope > details[open]');
+        await expect(menu).toBeInViewport({ratio:1});
+        await active.getByText('Position',{exact:true}).tap();
+        await menu.tap();
+        await expect(dialog).toBeInViewport({ratio:1});
+        await dialog.getByRole('checkbox',{name:'Playback'}).tap();
+        await order.tap();
+        await expect(rows.first()).toHaveText('Playback');
+        await expect(rows.last()).toHaveText('Debug');
+        await expect(rows.last().getByRole('button')).toHaveCount(0);
+        await expect(dialog.getByRole('button',{name:'Move Saved scene filter down'})).toBeDisabled();
+        await action('Move Playlist up');
+        await expect(rows.first()).toHaveText('Playlist');
+        await order.tap();
+        await expect(rows.first()).toHaveText('Playback');
+        await order.tap();
+        await action('Move Playlist up');
+        await action('Cancel');
+        await expect(open).toHaveAttribute('data-group','position');
+        await menu.tap();
+        await expect(rows.first()).toHaveText('Playback');
+        await order.tap();
+        await action('Move Playlist up');
+        await action('Move Recent up');
+        await action('Move Recent up');
+        await action('Save');
+        await expect(open).toHaveAttribute('data-group','position');
+        await expect(groups.first()).toHaveAttribute('data-group','recent');
+        await page.getByRole('tab',{name:'Player 2'}).tap();
+        await page.reload();
+        await expect(groups.first()).toHaveAttribute('data-group','recent');
+        await expect(groups.last()).toHaveAttribute('data-group','savedFilter');
+        await page.goto('http://pippy.test:8123/session');
+        await expect(groups.first()).toHaveAttribute('data-group','recent');
+        await page.getByRole('tab',{name:'Player 2'}).tap();
+        await expect(groups.last()).toHaveAttribute('data-group','savedFilter');
+        await expect(active.locator('[data-group=playback]')).toBeHidden();
+        await menu.tap();
+        const boxes=dialog.locator('#groupRows input');
+        await expect(boxes).toHaveCount(14);
+        for(const input of await boxes.all()){
+            if(await input.isChecked())await input.tap();
+            await expect(input).not.toBeChecked();
+        }
+        await action('Close');
+        await expect(groups).toHaveCount(0);
+        await expect(page.locator('#developerTools')).toBeHidden();
+        await menu.tap();
+        await action('Reset to defaults');
+        await expect(dialog.getByRole('checkbox',{checked:false})).toHaveCount(0);
+        await action('Close');
+        await page.goto('http://pippy.test/session');
+        await expect(groups.first()).toHaveAttribute('data-group','playback');
+        await expect(page.locator('#developerTools')).toBeVisible();
+        await page.getByRole('tab',{name:'Player 1'}).tap();
+        await expect(groups).toHaveCount(12);
+        await expect(page.locator('#player-1-volume')).toHaveValue('23');
+        expect(writes).toEqual([]);
+    });
 });

@@ -138,6 +138,10 @@ class PlayerService : Service() {
                     call.response.headers.append("Cache-Control", "no-store")
                     call.respondText(logs, ContentType.Text.Plain)
                 }
+                post("/stop-all") {
+                    withContext(Dispatchers.Main) { players.values.forEach { it.stop() } }
+                    call.respondText("OK")
+                }
                 post("/toggle-pause-all") {
                     withContext(Dispatchers.Main) {
                         setPausedAll(!pausedAll)

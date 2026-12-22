@@ -211,6 +211,27 @@ body.dark :is(.player-heading button:not([data-delete-player]),.reset-range){bac
 .suggestions button{display:block;height:auto;min-height:48px;padding-block:8px;width:100%;text-align:left;overflow-wrap:anywhere;margin-top:4px}
 body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 .player-kind{display:block;font-size:13px;font-weight:600;color:var(--on-surface-variant)}
+#stopAll{background:color-mix(in srgb,var(--accent) 14%,var(--surface));color:var(--on-surface)}
+@media(max-width:520px){
+    .player-navigation{margin-inline:-6px;display:grid;grid-template-columns:repeat(6,minmax(0,48px));justify-content:space-between;gap:4px}
+    .player-strip{display:contents}
+    .player-navigation>button,.player-strip>button{width:100%;max-height:48px;height:auto;aspect-ratio:1}
+    #playerTabs{grid-column:1/-1;grid-row:2;min-width:0;overflow-x:auto;padding-block:4px}
+    #playerTabs:empty{display:none}
+    .control-group,.control-group :is(summary,button,input,select,textarea){scroll-margin-top:124px}
+}
+#groupDialog{width:min(380px,96vw);min-width:0;max-height:92dvh;padding:16px;margin:auto}
+#groupDialog[open]{display:flex;flex-direction:column;gap:6px}
+#groupDialog h2{font-size:21px;margin:0}
+#groupDialog svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#groupDialog button.circle{width:48px;height:48px;display:grid;place-items:center;flex:none;padding:0}
+#groupDialog::backdrop{background:var(--overlay)}
+#groupRows{overflow-y:auto;overscroll-behavior:contain;border-block:1px solid var(--outline-variant)}
+.group-header,#groupRows>*,#groupDialog>.loop-playlist{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:50px}
+#groupRows label{cursor:pointer}
+#groupRows span{flex:1}
+#groupRows input{appearance:auto;accent-color:var(--accent);height:22px;width:22px;margin-inline:12px}
+#groupDialog>button,#orderActions{flex:none}
 #playerTypes{width:min(360px,94vw);min-width:0;margin:0}
 #playerTypes::backdrop{background:var(--overlay)}
 #archive h3{font-size:16px;margin:16px 0 4px}
@@ -221,8 +242,16 @@ body[data-type]{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 @media(max-width:360px){body,.card{padding:8px}.playback{gap:3px}}
 </style></head><body><main><nav class="player-navigation" aria-label="Players"><div class="player-strip">
 <button type="button" id="pauseAll" class="circle" aria-label="Pause all" title="Pause all" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" style="stroke-width:4;stroke-linecap:butt"/></svg></button>
+<button type="button" id="stopAll" class="circle" aria-label="Stop all" title="Stop all"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1" fill="currentColor" stroke="none"/></svg></button>
 <button type="button" id="hideAll" class="circle" aria-label="Hide all" title="Hide all" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM3 3l18 18"/><circle cx="12" cy="12" r="3"/></svg></button>
-<div id="playerTabs" class="tabs left-align" role="tablist" aria-label="Players"></div></div><button id="addPlayer" class="circle" type="button" aria-label="Add player" title="Add player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button><button type="button" id="scrollTop" class="circle" aria-label="Scroll to top" title="Scroll to top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button></nav>
+<div id="playerTabs" class="tabs left-align" role="tablist" aria-label="Players"></div></div><button id="addPlayer" class="circle" type="button" aria-label="Add player" title="Add player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button><button type="button" id="scrollTop" class="circle" aria-label="Scroll to top" title="Scroll to top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button><button type="button" id="groupMenu" class="circle" aria-label="Control groups" title="Control groups" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button></nav>
+<dialog id="groupDialog" aria-labelledby="groupTitle">
+<div class="group-header"><h2 id="groupTitle">Control groups</h2><button type="button" class="circle" id="groupClose" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+<label class="loop-playlist">Reorder control groups<input type="checkbox" role="switch" id="reorderGroups"></label>
+<div id="groupRows"></div>
+<div id="orderActions" class="row" hidden><button type="button" id="cancelOrder">Cancel</button><button type="button" id="saveOrder" class="primary">Save</button></div>
+<button type="button" id="resetGroups">Reset to defaults</button>
+</dialog>
 <dialog id="playerTypes" aria-labelledby="addTitle"><h2 id="addTitle">New player</h2>
 <button type="button" data-type="DEFAULT">Default Player</button>
 <button type="button" data-type="STASH_DLNA">Stash DLNA Player</button>
@@ -548,7 +577,7 @@ function rememberGroups(panel){
 function showGroups(panel){
     for(const child of panel.querySelectorAll('details details'))child.open=expanded.has(groupPath(child));
     const current=panel.querySelector(':scope > details[open]');
-    const next=panel.querySelector(':scope > details[data-group="'+groupKey+'"]');
+    const next=panel.querySelector(':scope > details:not([hidden])[data-group="'+groupKey+'"]');
     if(current&&current!==next)current.open=false;
     if(next)next.open=true;
     return next;
@@ -626,7 +655,7 @@ function selectPlayer(id,focus=false,adding=false){
         controller.button.tabIndex=selected?0:-1;
         if(selected&&focus){
             controller.button.focus({preventScroll:true});
-            const strip=controller.button.closest('.player-strip');
+            const strip=matchMedia('(max-width:520px)').matches?controller.button.closest('#playerTabs'):controller.button.closest('.player-strip');
             const tab=controller.button.getBoundingClientRect(),area=strip.getBoundingClientRect();
             if(tab.left<area.left)strip.scrollLeft+=tab.left-area.left;
             if(tab.right>area.right)strip.scrollLeft+=tab.right-area.right;
@@ -636,7 +665,7 @@ function selectPlayer(id,focus=false,adding=false){
     if(place&&place.id===id){
         groupKey=place.groupKey;
         for(const path of place.expanded)expanded.add(path);
-        developerTools.open=groupKey==='debug';
+        developerTools.open=!developerTools.hidden&&groupKey==='debug';
         if(panel)showGroups(panel);
         window.scrollTo(0,place.top);
     }else if(panel&&(switching||adding)){
@@ -1209,7 +1238,7 @@ function syncUrlOrder(){
     if(collection)urlOrder.read(new URL(urlInput.value).searchParams);
 }
 function submitSource(url,name){
-    if(!form.querySelector(':scope > .control-group[open]'))form.querySelector('[data-selection-title]').parentElement.open=true;
+    if(!hiddenGroups.has('playlist')&&!form.querySelector(':scope > .control-group[open]'))form.querySelector('[data-selection-title]').parentElement.open=true;
     selectionName=name;
     urlInput.value=url;urlDirty=true;
     if(urlOrder)syncUrlOrder();
@@ -1918,15 +1947,23 @@ const emptySelection=s.sourceRequestId&&!s.queueLength&&errorView.hidden;
 status.textContent=sourceBusy?loadingMessage:s.allSkipped?'All videos skipped by rating.':emptySelection&&s.tagId?'No matching videos.':emptySelection&&s.type==='STASH_TAG'?'No scenes match this tag and the current filters.':
     emptySelection&&s.type==='STASH_PATH'?'No matching scenes in this folder.':
     s.playing?'Playing':s.loading&&errorView.hidden?s.loadingText:s.queueLength?s.playbackState:'';}
+applyGroupLayout(panel);
 if(initial.id===activePlayerId&&!place&&!developerTools.open){
     const initialGroup=initial.queueLength&&!initial.sourceLoading?'playback':'playlist';
-    panel.querySelector('[data-group="'+initialGroup+'"]').open=true;
+    if(!hiddenGroups.has(initialGroup))panel.querySelector('[data-group="'+initialGroup+'"]').open=true;
 }
 start();
-    controllers.set(initial.id,{panel,tab,button,showStatus,pendingPosition:()=>positionWrites>0?position:null,reservedPositions:()=>[confirmedPosition,position].filter(Boolean),dispose:cancelLocalSource});
+    controllers.set(initial.id,{panel,tab,button,showStatus,pendingPosition:()=>positionWrites>0?position:null,reservedPositions:()=>[confirmedPosition,position].filter(Boolean),cancelLocalSource});
 }
 const pauseAll=document.querySelector('#pauseAll');
 const hideAll=document.querySelector('#hideAll');
+const pauseIcon=pauseAll.innerHTML;
+const resumeIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l13 8-13 8Z" fill="currentColor" stroke="none"/></svg>';
+document.querySelector('#stopAll').onclick=async()=>{
+    for(const controller of controllers.values())controller.cancelLocalSource();
+    await sharedRequest('/stop-all',{method:'POST'});
+    refresh(await readState());
+};
 for(const [button,path] of [[pauseAll,'/toggle-pause-all'],[hideAll,'/toggle-hide-all']]){
     button.onclick=async()=>{
         await sharedRequest(path,{method:'POST'});
@@ -1945,6 +1982,12 @@ function refresh(s){
     if(s.revision<=latestRevision)return;
     if(place)activePlayerId=place.id;
     latestRevision=s.revision;
+    const action=s.pausedAll?'Resume all':'Pause all';
+    if(pauseAll.title!==action){
+        pauseAll.title=action;
+        pauseAll.setAttribute('aria-label',action);
+        pauseAll.innerHTML=s.pausedAll?resumeIcon:pauseIcon;
+    }
     pauseAll.setAttribute('aria-pressed',String(s.pausedAll));
     hideAll.setAttribute('aria-pressed',String(s.hiddenAll));
     renderArchive(s.archivedPlayers);
@@ -1952,7 +1995,7 @@ function refresh(s){
     const previousIds=[...controllers.keys()];
     const previousIndex=previousIds.indexOf(activePlayerId);
     for(const [id,controller] of controllers){
-        if(!ids.includes(id)){controller.dispose();controller.panel.remove();controller.tab.remove();controllers.delete(id);}
+        if(!ids.includes(id)){controller.cancelLocalSource();controller.panel.remove();controller.tab.remove();controllers.delete(id);}
     }
     if(!ids.includes(activePlayerId))activePlayerId=ids[Math.max(0,Math.min(previousIndex,ids.length-1))];
     document.querySelector('#noPlayers').hidden=ids.length>0;
@@ -2013,6 +2056,117 @@ for(const choice of playerTypes.querySelectorAll('[data-type]'))choice.onclick=a
     }finally{updatePositionAvailability();}
 };
 const developerTools=document.querySelector('#developerTools');
+const groupDialog=document.querySelector('#groupDialog');
+const groupRows=document.querySelector('#groupRows');
+const reorderGroups=document.querySelector('#reorderGroups');
+const orderActions=document.querySelector('#orderActions');
+const resetGroups=document.querySelector('#resetGroups');
+const groupLabels=new Map([...template.querySelectorAll('form > details')].map(group=>
+    [group.dataset.group,group.querySelector('summary').firstChild.textContent.trim()]));
+groupLabels.set('recent','Recent');
+groupLabels.set('savedFilter','Saved scene filter');
+const defaultOrder=[...groupLabels.keys()];
+groupLabels.set('debug','Debug');
+// The TV picks a new HTTP port on restart. Persist only group IDs, scoped to this host.
+const layoutCookie='pippy-control-groups=';
+const storedLayout=document.cookie.split('; ').find(item=>item.startsWith(layoutCookie));
+const [savedOrder,hidden]=storedLayout?storedLayout.slice(layoutCookie.length).split('~').map(part=>part.split('.').filter(Boolean)):[[],[]];
+let groupOrder=[...new Set([...savedOrder,...defaultOrder])].filter(key=>defaultOrder.includes(key));
+const hiddenGroups=new Set(hidden);
+let draftOrder;
+
+function applyGroupLayout(panel){
+    const groups=new Map([...panel.querySelectorAll(':scope > details')].map(group=>[group.dataset.group,group]));
+    for(const key of groupOrder){
+        const group=groups.get(key);
+        if(!group)continue;
+        group.hidden=hiddenGroups.has(key);
+        if(group.hidden)group.open=false;
+        panel.append(group);
+    }
+}
+function updateGroups(){
+    developerTools.hidden=hiddenGroups.has('debug');
+    if(developerTools.hidden)developerTools.open=false;
+    for(const {panel} of controllers.values())applyGroupLayout(panel);
+}
+function saveGroups(){
+    const value=groupOrder.join('.')+'~'+[...hiddenGroups].join('.');
+    document.cookie=layoutCookie+value+'; Path=/; Max-Age=31536000; SameSite=Strict';
+    updateGroups();
+}
+function groupRow(key){
+    const row=document.createElement(draftOrder?'div':'label');
+    const label=groupLabels.get(key);
+    const title=document.createElement('span');
+    title.textContent=label;
+    row.append(title);
+    if(!draftOrder){
+        const input=document.createElement('input');
+        input.type='checkbox';
+        input.checked=!hiddenGroups.has(key);
+        input.onchange=()=>{
+            if(input.checked)hiddenGroups.delete(key);
+            else hiddenGroups.add(key);
+            saveGroups();
+        };
+        row.append(input);
+    }else if(key!=='debug'){
+        for(const step of [-1,1]){
+            const button=document.createElement('button');
+            button.type='button';
+            button.className='circle';
+            button.setAttribute('aria-label','Move '+label+(step<0?' up':' down'));
+            button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(step<0?'M6 15l6-6 6 6':'M6 9l6 6 6-6')+'"/></svg>';
+            button.disabled=!draftOrder[draftOrder.indexOf(key)+step];
+            button.onclick=()=>{
+                const index=draftOrder.indexOf(key);
+                draftOrder.splice(index,1);
+                draftOrder.splice(index+step,0,key);
+                renderGroupRows();
+                const moved=groupRows.children[index+step];
+                const buttons=moved.querySelectorAll('button');
+                const next=buttons[step<0?0:1];
+                (next.disabled?moved.querySelector('button:enabled'):next).focus({preventScroll:true});
+                moved.scrollIntoView({block:'nearest'});
+            };
+            row.append(button);
+        }
+    }
+    return row;
+}
+function renderGroupRows(){
+    groupRows.replaceChildren(...[...(draftOrder??groupOrder),'debug'].map(groupRow));
+    orderActions.hidden=!draftOrder;
+    resetGroups.hidden=!!draftOrder;
+}
+function setOrdering(enabled){
+    reorderGroups.checked=enabled;
+    draftOrder=enabled?[...groupOrder]:null;
+    renderGroupRows();
+    groupRows.scrollTop=0;
+}
+developerTools.hidden=hiddenGroups.has('debug');
+document.querySelector('#groupMenu').onclick=()=>{
+    setOrdering(false);
+    groupDialog.showModal();
+};
+reorderGroups.onchange=()=>setOrdering(reorderGroups.checked);
+document.querySelector('#saveOrder').onclick=()=>{
+    groupOrder=draftOrder;
+    saveGroups();
+    groupDialog.close();
+};
+document.querySelector('#cancelOrder').onclick=()=>groupDialog.close();
+document.querySelector('#groupClose').onclick=()=>groupDialog.close();
+groupDialog.onclose=()=>setOrdering(false);
+resetGroups.onclick=()=>{
+    document.cookie=layoutCookie+'; Path=/; Max-Age=0; SameSite=Strict';
+    hiddenGroups.clear();
+    groupOrder=defaultOrder;
+    updateGroups();
+    setOrdering(false);
+};
 function copyText(text,button){
     const field=document.createElement('textarea');
     field.readOnly=true;
